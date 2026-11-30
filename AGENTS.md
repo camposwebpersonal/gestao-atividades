@@ -686,3 +686,8 @@
 ## PDF da ficha da Mulher (26/11/2026)
 - `mulherPdf` mostra TODOS os campos do cadastro (FICHA) em 4 cartões coloridos, mesmo vazios: vazio = linha pontilhada para preencher à mão; opções curtas = ○/●; listas (multi) = ☐/☑. Topo com 4 sinais (situação, medida, nº ocorrências, último registro); linha do tempo com título em negrito. Logo respeita a proporção (w/h do loadB64). Meta: caber em 1 página.
 - 26/11/2026: dados cadastrais das 77 fichas completados a partir dos documentos (BOE/INFOPOL "Envolvidos", termos de declaração, imagens de qualificação dos e-mails do TJPE, relatórios CREAS/CRAS/hospital). Merge com `novo || extra_fields` (o que já existia na ficha prevalece). Renomeadas: GILVANEIDE → GILVANEIDE DOS SANTOS SILVA, MARIA DO CARMO (idosa) → MARIA DO CARMO CARDOSO RIBEIRO, MARIA CRISTINA GALINDO VAZ → CRISTINA GALINDO VAZ VERAS DE QUEIROZ.
+
+
+## Regra permanente de usabilidade (30/11/2026)
+
+Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PBA ou em qualquer projeto), pergunte a si mesmo: **"Está fácil de entender? Uma pessoa que olha pela primeira vez entende o que fazer?"** Se não for um sim claro, simplifique antes de publicar. Sempre com neuroarquitetura (padrão-ouro Casa Lilás).
