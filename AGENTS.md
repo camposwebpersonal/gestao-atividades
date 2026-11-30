@@ -691,3 +691,11 @@
 ## Regra permanente de usabilidade (30/11/2026)
 
 Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PBA ou em qualquer projeto), pergunte a si mesmo: **"Está fácil de entender? Uma pessoa que olha pela primeira vez entende o que fazer?"** Se não for um sim claro, simplifique antes de publicar. Sempre com neuroarquitetura (padrão-ouro Casa Lilás).
+
+### Conceitos permanentes do Ricardo (valem para todos os projetos)
+
+- Relatórios sempre em **duas versões caprichadas: visual na web e PDF**.
+- Ao importar dados, **criar na interface tudo o que for preciso** (combobox com busca, cadastros, filtros) para ficar no padrão.
+- Quando houver muitos lançamentos, oferecer **lançamento em lote** (vários de uma vez, inclusive com valores diferentes por linha; colar da planilha).
+- **Logomarca dos relatórios escolhida numa lista**; uma é a padrão e vale **daquele momento em diante** (trocar muda só dali para a frente, com histórico).
+- Datas em dd/mm/aaaa, contraste AA, botão Voltar e trilha sempre visíveis.
