@@ -715,3 +715,8 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
   quando há as duas, urgentes e mais antigos primeiro, cada pedido com "Pedido em dd/mm/aaaa · aguarda há N dias").
   Numeração recomeça em cada lista; selos redundantes saem. Todo relatório novo com situação (feito × pendente) segue
   isso: ser entendido em 5 segundos por quem nunca viu o sistema.
+
+## Secretaria da Mulher — medida protetiva (regra permanente)
+- Cada ficha destaca: nº do processo, data da concessão, prazo/validade ("Medida válida até", calculada a partir do prazo), distância mínima (m), tornozeleira (Determinada/Concedida/Instalada-entregue) e PR/UPR da vítima (Determinado/Concedido/Entregue) — múltipla escolha.
+- Alerta de vencimento: ≤45 dias verde, ≤30 amarelo, ≤15 vermelho, vencida cinza — na lista, na ficha web, na Casa Lilás e na faixa "MEDIDA PROTETIVA" do PDF (`mulherMedidaAlerta`).
+- Nunca inventar validade: sem prazo na decisão, deixar em branco.
