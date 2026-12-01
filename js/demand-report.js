@@ -46,6 +46,12 @@ export function demandRecord(record, number, level, opts = {}) {
     badges.push({text: statusOf(record), tone: 'pending'});
     const deadline = String(record.deadline_date || '').slice(0, 10);
     if (deadline) badges.push(deadline < today ? {text: 'Atrasado · prazo ' + fmtDay(deadline), tone: 'late'} : {text: 'Prazo ' + fmtDay(deadline), tone: 'info'});
+    // há quanto tempo o pedido espera (só no lançamento principal): ajuda quem lê a priorizar
+    const pedido = String(record.created_at || '').slice(0, 10);
+    if (!level && /^\d{4}-\d{2}-\d{2}$/.test(pedido)) {
+      const dias = Math.max(0, Math.round((Date.parse(today) - Date.parse(pedido)) / 864e5));
+      badges.push({text: 'Pedido em ' + fmtDay(pedido) + (dias > 0 ? ' · aguarda há ' + dias + (dias === 1 ? ' dia' : ' dias') : ' · hoje'), tone: 'muted'});
+    }
   }
   const fields = [];
   if (record.responsaveis) fields.push({label: 'Responsável', value: record.responsaveis});
@@ -65,7 +71,7 @@ export function demandRecord(record, number, level, opts = {}) {
   return {
     num: number, level, title: record.description || 'Sem descrição', badges, fields,
     note: record.observacao || '', meta: meta.join('  ·  '),
-    priority: !!attendanceValue(record, 'prioritario', false), urgency, done,
+    priority: !!attendanceValue(record, 'prioritario', false), urgency, done, createdAt: String(record.created_at || '').slice(0, 10),
     late: !done && !!record.deadline_date && String(record.deadline_date).slice(0, 10) < today,
   };
 }

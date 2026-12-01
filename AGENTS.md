@@ -708,3 +708,10 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
   `doc.save` (pinta a faixa inteira do rodapé, substituindo o rodapé antigo). Secretaria: passada pela tela ou
   descoberta pela trilha (`.nav-trail`). PDF novo: SEMPRE chamar `pdfRodape.todas` antes de salvar. Dados da
   Prefeitura em `D` dentro do arquivo (fonte: Receita Federal/PNCP e site da prefeitura).
+- **PDF separa SEMPRE o que já foi feito do que falta** (regra do Ricardo, 01/12/2026 — pedido da chefe para as caixas
+  d'água; a prefeita lê esses relatórios): `js/demand-pdf.js` abre com UMA FRASE da situação ("Dos 9 pedidos, 3 já foram
+  atendidos e 6 ainda aguardam…"), barra verde/âmbar, fichas Pedidos · Atendidos · Aguardando · Urgentes · Atrasados e
+  depois duas listas com faixa própria: ✔ JÁ ATENDIDOS (verde, com data) e ⏱ AINDA NÃO ATENDIDOS (âmbar, em folha nova
+  quando há as duas, urgentes e mais antigos primeiro, cada pedido com "Pedido em dd/mm/aaaa · aguarda há N dias").
+  Numeração recomeça em cada lista; selos redundantes saem. Todo relatório novo com situação (feito × pendente) segue
+  isso: ser entendido em 5 segundos por quem nunca viu o sistema.

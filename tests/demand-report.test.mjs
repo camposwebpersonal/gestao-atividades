@@ -7,7 +7,8 @@ test('relatório de demandas: situação em etiquetas, campos preenchidos e subi
   const subs = [{id: 's1', item_id: 'i1', parent_id: 'i1', parent_type: 'item', description: 'Confirmar abastecimento', status: 'andamento', order_num: 0, concluded: 1, conclusion_date: '2026-10-08'}];
   const rows = buildDemandRecords(items, subs, {group: {id: 'g', demanda_secretaria_id: 'sec'}, secretarias: [{id: 'sec', name: 'Agricultura'}]});
   assert.equal(rows.length, 2);
-  assert.deepEqual(rows[0].badges.map(b => b.text), ['Urgente', 'Prioritário', 'Pendente']);
+  assert.deepEqual(rows[0].badges.map(b => b.text).slice(0, 3), ['Urgente', 'Prioritário', 'Pendente']);
+  assert.match(rows[0].badges[3].text, /^Pedido em 06\/10\/2026 · aguarda há \d+ dias$/, 'pedido pendente mostra há quanto tempo espera');
   assert.deepEqual(rows[0].fields, [{label: 'Responsável', value: 'Antônio Almeida'}, {label: 'Solicitante', value: 'Evandro'}, {key: 'Código local', label: 'Código local', value: 'ABC'}], 'secretaria igual à do grupo e campos internos não aparecem');
   assert.equal(rows[0].note, 'Água para as caixas');
   assert.equal(rows[0].meta, '', 'registro só aparece quando pedido');
