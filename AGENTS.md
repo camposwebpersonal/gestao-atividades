@@ -699,3 +699,4 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 - Quando houver muitos lançamentos, oferecer **lançamento em lote** (vários de uma vez, inclusive com valores diferentes por linha; colar da planilha).
 - **Logomarca dos relatórios escolhida numa lista**; uma é a padrão e vale **daquele momento em diante** (trocar muda só dali para a frente, com histórico).
 - Datas em dd/mm/aaaa, contraste AA, botão Voltar e trilha sempre visíveis.
+- **Tabelas de lançamento sempre como o Excel** (01/12/2026): setas, Enter desce, Shift/arrastar seleciona, Ctrl+C/Ctrl+V (até do Excel), Ctrl+D repete o de cima, Delete limpa, ⧉ duplicar e ✕ remover por linha; ↓/Enter criam linhas sem o cursor fugir para o menu; datas dd/mm/aaaa e hora 24h mesmo com o navegador em inglês. Referência pronta: `pbatransportes/sys/js/planilha-excel.js`.
