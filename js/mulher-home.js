@@ -102,6 +102,14 @@
       <section class="mh-pulso" aria-label="Pulso do cuidado">
         ${[['🤝', em, 'em acompanhamento', 'lilac'], ['🛡️', mp, 'com medida protetiva', 'rose'], ['🕊️', oc30, 'ocorrências em 30 dias', 'sky'], ['📅', semana, 'retornos nesta semana', 'mint']].map(([i, n, l, t]) => `<div class="mh-bolha is-${t}"><span aria-hidden="true">${i}</span><b>${n}</b><small>${l}</small></div>`).join('')}
       </section>
+      ${(() => { // medidas protetivas perto de vencer: 45 dias verde · 30 amarelo · 15 vermelho · vencida
+        const al = window.mulherMedidaAlerta; if (!al || !cad) return '';
+        const lista = mulheres.map(m => ({m, a: al(m)})).filter(x => x.a?.alerta).sort((p, q) => p.a.dias - q.a.dias);
+        if (!lista.length) return '';
+        return `<section class="mh-painel mh-prazos"><header><h2>⏰ Medidas protetivas perto de vencer</h2><small>alerta em 45, 30 e 15 dias</small></header>
+          <ol class="mh-prazo-lista">${lista.slice(0, 10).map(x => `<li class="nv-${x.a.nivel}"><button type="button" onclick="mulherVer(${arg(cad.id)},${arg(x.m.id)})"><b>${esc(x.m.description || '')}</b><span>${esc(x.a.texto)} · até ${dBR(x.a.ate)}</span></button></li>`).join('')}</ol>
+          ${lista.length > 10 ? `<small class="mh-mais">e mais ${lista.length - 10}…</small>` : ''}</section>`;
+      })()}
       <div class="mh-duo">
         <section class="mh-painel"><header><h2>📅 Agenda de retornos</h2><small>próximos 14 dias</small></header>
           ${retornos.length ? `<ol class="mh-agenda">${retornos.slice(0, 8).map(x => `<li class="${x.d < 0 ? 'is-late' : x.d === 0 ? 'is-today' : ''}"><button type="button" onclick="mulherVer(${arg(cad.id)},${arg(x.o.item_id)})"><span class="mh-dia"><b>${dBR(val(x.o, 'Próximo retorno'))}</b><small>${x.d < 0 ? `há ${-x.d} d` : x.d === 0 ? 'hoje' : x.d === 1 ? 'amanhã' : `em ${x.d} d`}</small></span><span class="mh-ag-txt"><b>${esc(nomeDe(x.o.item_id))}</b><small>${esc(x.o.description || val(x.o, 'Tipo') || '')}</small></span></button></li>`).join('')}</ol>` : '<p class="mh-calma">🌿 Nenhum retorno marcado para os próximos dias.</p>'}

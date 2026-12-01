@@ -51,6 +51,14 @@
       {k: 'Situação do acompanhamento', t: 'pills', o: ['Em acompanhamento', 'Encaminhada', 'Encerrado']},
       {k: 'Tipos de violência', t: 'multi', o: ['Física', 'Psicológica', 'Sexual', 'Patrimonial', 'Moral']},
       {k: 'Medida protetiva', t: 'pills', o: ['Não', 'Solicitada', 'Concedida', 'Vencida']},
+      // detalhes da medida (01/12/2026): aparecem com Solicitada/Concedida/Vencida; no PDF vão para a faixa "MEDIDA PROTETIVA"
+      {k: 'Nº do processo', t: 'text', mp: 1, se: ['Medida protetiva', 'Solicitada|Concedida|Vencida']},
+      {k: 'Medida concedida em', t: 'date', mp: 1, se: ['Medida protetiva', 'Solicitada|Concedida|Vencida']},
+      {k: 'Prazo da medida', t: 'text', mp: 1, dica: 'ex.: 90 dias, 6 meses, 1 ano ou enquanto durar o processo', se: ['Medida protetiva', 'Solicitada|Concedida|Vencida']},
+      {k: 'Medida válida até', t: 'date', mp: 1, dica: 'se vazio, é calculado pelo prazo', se: ['Medida protetiva', 'Solicitada|Concedida|Vencida']},
+      {k: 'Distância mínima do agressor (metros)', t: 'text', mode: 'numeric', mp: 1, se: ['Medida protetiva', 'Solicitada|Concedida|Vencida']},
+      {k: 'Tornozeleira eletrônica (agressor)', t: 'multi', o: ['Determinada', 'Concedida', 'Instalada / entregue'], mp: 1, se: ['Medida protetiva', 'Solicitada|Concedida|Vencida']},
+      {k: 'PR / UPR (dispositivo da vítima)', t: 'multi', o: ['Determinado', 'Concedido', 'Entregue'], mp: 1, se: ['Medida protetiva', 'Solicitada|Concedida|Vencida']},
       {k: 'Relação com o autor', t: 'select', o: ['Companheiro', 'Ex-companheiro', 'Namorado / ex-namorado', 'Familiar', 'Conhecido', 'Desconhecido', 'Outro']},
       {k: 'Encaminhamentos', t: 'multi', o: ['CRM', 'CREAS', 'CRAS', 'DEAM / Delegacia', 'Patrulha Maria da Penha', 'Defensoria Pública', 'Ministério Público', 'CAPS', 'Saúde / Hospital', 'Outros']},
       {k: 'Técnica de referência', t: 'text'}]},
@@ -83,7 +91,7 @@
   }
   // campos condicionais (ex.: "Qual deficiência" só com "Sim") — revelação progressiva
   function bindConditional(root) {
-    const upd = () => root.querySelectorAll('[data-se]').forEach(l => { const src = root.querySelector(`[data-mk="${CSS.escape(l.dataset.se)}"]`); const cur = src?.querySelector('input:checked')?.value ?? src?.value; l.hidden = cur !== l.dataset.seV; });
+    const upd = () => root.querySelectorAll('[data-se]').forEach(l => { const src = root.querySelector(`[data-mk="${CSS.escape(l.dataset.se)}"]`); const cur = src?.querySelector('input:checked')?.value ?? src?.value; l.hidden = !String(l.dataset.seV).split('|').includes(cur); });
     root.addEventListener('change', upd); upd();
   }
 
@@ -91,6 +99,29 @@
   const mulheres = gid => (S().items || []).filter(i => i.atividade_id === gid).sort((a, b) => String(a.description || '').localeCompare(String(b.description || ''), 'pt-BR'));
   const ocorrencias = item => (S().subitems || []).filter(s => s.item_id === item.id).sort((a, b) => String(val(b, 'Data') || b.created_at || '').localeCompare(String(val(a, 'Data') || a.created_at || '')));
   const ultima = item => ocorrencias(item)[0];
+
+  // ── prazo da medida protetiva: alerta 45 (verde) · 30 (amarelo) · 15 (vermelho) dias; vencida = vermelho forte ──
+  // "Prazo da medida" em texto ("90 dias", "6 meses", "1 ano") + data da concessão calculam a validade quando ela não foi digitada.
+  function validadePeloPrazo(inicio, prazo) {
+    const m = String(inicio || '').match(/^(\d{4})-(\d{2})-(\d{2})/), p = norm(prazo).match(/(\d+)\s*(dia|mes|ano)/);
+    if (!m || !p) return '';
+    const d = new Date(+m[1], +m[2] - 1, +m[3]), n = +p[1];
+    if (p[2] === 'dia') d.setDate(d.getDate() + n); else if (p[2] === 'mes') d.setMonth(d.getMonth() + n); else d.setFullYear(d.getFullYear() + n);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+  const validadeMedida = m => val(m, 'Medida válida até') || validadePeloPrazo(val(m, 'Medida concedida em'), val(m, 'Prazo da medida'));
+  function medidaAlerta(m) {
+    const ate = validadeMedida(m), med = val(m, 'Medida protetiva');
+    if (!ate || med === 'Não' || val(m, 'Situação do acompanhamento') === 'Encerrado') return null;
+    const [y, mo, d] = ate.split('-').map(Number), hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    const dias = Math.round((new Date(y, mo - 1, d) - hoje) / 864e5);
+    const nivel = dias < 0 ? 'vencida' : dias <= 15 ? 'vermelho' : dias <= 30 ? 'amarelo' : dias <= 45 ? 'verde' : 'ok';
+    const texto = dias < 0 ? `vencida há ${-dias} dia${dias === -1 ? '' : 's'}` : dias === 0 ? 'vence HOJE' : `vence em ${dias} dia${dias === 1 ? '' : 's'}`;
+    return {ate, dias, nivel, texto, alerta: nivel !== 'ok'};
+  }
+  window.mulherMedidaAlerta = medidaAlerta;
+  const ALERTA_COR = {verde: {c: [21, 128, 61], bg: [220, 252, 231]}, amarelo: {c: [133, 77, 14], bg: [254, 243, 199]}, vermelho: {c: [185, 28, 28], bg: [254, 226, 226]}, vencida: {c: [255, 255, 255], bg: [153, 27, 27]}, ok: {c: [30, 64, 175], bg: [219, 234, 254]}};
+  const dispositivos = m => [['Tornozeleira', arr(val(m, 'Tornozeleira eletrônica (agressor)'))], ['PR/UPR', arr(val(m, 'PR / UPR (dispositivo da vítima)'))]].filter(([, v]) => v.length).map(([k, v]) => `${k}: ${v.join(', ').toLowerCase()}`);
   const st = {};
 
   // ════════════ CADASTRO DAS MULHERES ════════════
@@ -100,7 +131,8 @@
     const mp = list.filter(m => ['Concedida', 'Solicitada'].includes(val(m, 'Medida protetiva')));
     const lim = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
     const oc30 = list.flatMap(ocorrencias).filter(o => String(val(o, 'Data') || o.created_at || '').slice(0, 10) >= lim);
-    const filtro = m => (s.f === 'todas' || s.f === 'acomp' && val(m, 'Situação do acompanhamento') !== 'Encerrado' || s.f === 'medida' && ['Concedida', 'Solicitada'].includes(val(m, 'Medida protetiva')) || s.f === 'encerradas' && val(m, 'Situação do acompanhamento') === 'Encerrado')
+    const vencendo = list.filter(m => medidaAlerta(m)?.alerta);
+    const filtro = m => (s.f === 'todas' || s.f === 'vence' && medidaAlerta(m)?.alerta || s.f === 'acomp' && val(m, 'Situação do acompanhamento') !== 'Encerrado' || s.f === 'medida' && ['Concedida', 'Solicitada'].includes(val(m, 'Medida protetiva')) || s.f === 'encerradas' && val(m, 'Situação do acompanhamento') === 'Encerrado')
       && (!s.q || norm([m.description, val(m, 'Nome social'), val(m, 'CPF'), val(m, 'Telefone'), val(m, 'Bairro / localidade'), val(m, 'NIS')].join(' ')).includes(norm(s.q)));
     const vis = list.filter(filtro), sib = siblings(), nome = String(S().me?.display_name || '').split(/\s+/)[0];
     const h = new Date().getHours(), saud = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
@@ -109,9 +141,9 @@
       ${tabs(sib, 'cad')}
       <section class="mu-hero"><div><span class="mu-hello">${saud}${nome ? ', ' + esc(nome) : ''} 💜</span>
         <h2>${list.length ? `${em.length} mulher${em.length === 1 ? '' : 'es'} em acompanhamento` : 'Vamos cadastrar a primeira mulher?'}</h2>
-        <p>${list.length ? `${oc30.length ? `${oc30.length} ocorrência(s) registradas nos últimos 30 dias` : 'Nenhuma ocorrência nos últimos 30 dias'}${mp.length ? ` · ${mp.length} com medida protetiva` : ''}. Cada ficha tem o histórico completo e um PDF com QR.` : 'Toque em “＋ Cadastrar mulher”: o formulário é dividido em 4 passos curtos.'}</p></div>
+        <p>${list.length ? `${oc30.length ? `${oc30.length} ocorrência(s) registradas nos últimos 30 dias` : 'Nenhuma ocorrência nos últimos 30 dias'}${mp.length ? ` · ${mp.length} com medida protetiva` : ''}${vencendo.length ? ` · <b class="mu-vence-frase">⏰ ${vencendo.length} medida${vencendo.length > 1 ? 's' : ''} vencendo ou vencida${vencendo.length > 1 ? 's' : ''}</b>` : ''}. Cada ficha tem o histórico completo e um PDF com QR.` : 'Toque em “＋ Cadastrar mulher”: o formulário é dividido em 4 passos curtos.'}</p></div>
         ${can(g) ? `<button type="button" class="mu-cta" onclick="mulherFicha('${gid}')">＋ Cadastrar mulher</button>` : ''}</section>
-      <div class="mu-kpis">${kpi('', '👩', 'cadastradas', list.length, '', 'todas')}${kpi('is-teal', '🤝', 'em acompanhamento', em.length, '', 'acomp')}${kpi('is-amber', '🛡️', 'com medida protetiva', mp.length, '', 'medida')}${kpi('is-calm', '✔️', 'encerrados', list.length - em.length, '', 'encerradas')}</div>
+      <div class="mu-kpis">${kpi('', '👩', 'cadastradas', list.length, '', 'todas')}${kpi('is-teal', '🤝', 'em acompanhamento', em.length, '', 'acomp')}${kpi('is-amber', '🛡️', 'com medida protetiva', mp.length, '', 'medida')}${kpi('is-calm', '✔️', 'encerrados', list.length - em.length, '', 'encerradas')}${kpi(vencendo.some(m => ['vermelho', 'vencida'].includes(medidaAlerta(m).nivel)) ? 'is-red' : vencendo.some(m => medidaAlerta(m).nivel === 'amarelo') ? 'is-yellow' : 'is-green', '⏰', 'medidas vencendo (45 dias)', vencendo.length, '', 'vence')}</div>
       <div class="mu-tools"><input type="search" id="mu-busca" value="${esc(s.q)}" placeholder="🔍 Buscar por nome, CPF, NIS, telefone ou bairro…" aria-label="Buscar mulher" oninput="mulherBusca('${gid}',this.value)"><span class="mu-count">${vis.length} de ${list.length}</span></div>
       <section class="mu-list">${vis.map(m => linha(gid, m)).join('') || `<p class="mu-empty">${list.length ? 'Nenhuma ficha com esse filtro.' : '💜 Ainda não há mulheres cadastradas.'}</p>`}</section>
     </div>`);
@@ -129,7 +161,7 @@
         <span class="mu-av" aria-hidden="true">${esc(ini)}</span>
         <span class="mu-row-txt"><b>${esc(m.description || 'Sem nome')}${val(m, 'Nome social') ? ` <i>(${esc(val(m, 'Nome social'))})</i>` : ''}</b>
           <small>${[a != null ? a + ' anos' : '', val(m, 'Bairro / localidade'), val(m, 'Telefone')].filter(Boolean).map(esc).join(' · ') || 'Ficha sem detalhes ainda'}</small></span>
-        <span class="mu-chips">${sit ? `<em class="c-${norm(sit).split(' ')[0]}">${esc(sit)}</em>` : ''}${['Concedida', 'Solicitada'].includes(med) ? `<em class="c-medida">🛡️ ${esc(med)}</em>` : ''}<em class="c-oc">${n ? `${n} ocorrência${n > 1 ? 's' : ''}${u ? ' · última ' + dBR(val(u, 'Data') || u.created_at) : ''}` : 'sem ocorrências'}</em></span>
+        <span class="mu-chips">${sit ? `<em class="c-${norm(sit).split(' ')[0]}">${esc(sit)}</em>` : ''}${['Concedida', 'Solicitada'].includes(med) ? `<em class="c-medida">🛡️ ${esc(med)}</em>` : ''}${(al => al ? `<em class="c-prazo c-prazo-${al.nivel}" title="Medida protetiva válida até ${dBR(al.ate)}">⏰ ${al.alerta ? esc(al.texto) : 'até ' + dBR(al.ate)}</em>` : '')(medidaAlerta(m))}${val(m, 'Distância mínima do agressor (metros)') ? `<em class="c-dist">↔ ${esc(val(m, 'Distância mínima do agressor (metros)'))} m</em>` : ''}${arr(val(m, 'Tornozeleira eletrônica (agressor)')).length || arr(val(m, 'PR / UPR (dispositivo da vítima)')).length ? `<em class="c-disp" title="${esc(dispositivos(m).join(' · '))}">📡 monitoramento</em>` : ''}<em class="c-oc">${n ? `${n} ocorrência${n > 1 ? 's' : ''}${u ? ' · última ' + dBR(val(u, 'Data') || u.created_at) : ''}` : 'sem ocorrências'}</em></span>
       </button>
       ${can(groupOf(gid)) ? `<button type="button" class="mu-row-add" onclick="mulherOcorrencia('${gid}','${esc(m.id)}')" title="Registrar ocorrência">＋ Ocorrência</button>` : ''}
     </article>`;
@@ -157,6 +189,7 @@
     const base = m ? ef(m) : {};
     FICHA.flatMap(p => p.campos).forEach(c => { if (!(c.k in campos)) delete base[c.k]; });
     const extra = {...base, ...campos, mulher_token: base.mulher_token || token()};
+    if (!extra['Medida válida até']) { const calc = validadePeloPrazo(extra['Medida concedida em'], extra['Prazo da medida']); if (calc) extra['Medida válida até'] = calc; }
     const btn = document.getElementById('mu-salvar'); btn.disabled = true; btn.textContent = 'Salvando…';
     try {
       let novoId = id;
@@ -172,7 +205,7 @@
   window.mulherVer = function (gid, id) {
     const m = (S().items || []).find(i => i.id === id); if (!m) return;
     const a = idade(val(m, 'Data de nascimento')), oc = ocorrencias(m), g = groupOf(gid), pode = can(g);
-    const blocos = FICHA.map(p => { const rows = p.campos.map(c => [c.k, val(m, c.k)]).filter(([, v]) => Array.isArray(v) ? v.length : String(v).trim()); return rows.length ? `<section class="mu-sec"><h4>${p.passo}</h4><dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(Array.isArray(v) ? v.join(', ') : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? dBR(v) + (k === 'Data de nascimento' && a != null ? ` (${a} anos)` : '') : v)}</dd></div>`).join('')}</dl></section>` : ''; }).join('');
+    const blocos = FICHA.map(p => { const rows = p.campos.filter(c => !c.mp).map(c => [c.k, val(m, c.k)]).filter(([, v]) => Array.isArray(v) ? v.length : String(v).trim()); return rows.length ? `<section class="mu-sec"><h4>${p.passo}</h4><dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(Array.isArray(v) ? v.join(', ') : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? dBR(v) + (k === 'Data de nascimento' && a != null ? ` (${a} anos)` : '') : v)}</dd></div>`).join('')}</dl></section>` : ''; }).join('');
     const html = `<div class="mu-ficha">
       <header class="mu-ficha-head"><span class="mu-av lg" aria-hidden="true">${esc(String(m.description || '?').trim().split(/\s+/).map(p => p[0]).slice(0, 2).join('').toUpperCase())}</span>
         <div><h3>${esc(m.description)}</h3><small>${[a != null ? a + ' anos' : '', val(m, 'Bairro / localidade'), val(m, 'Telefone')].filter(Boolean).map(esc).join(' · ')}</small></div></header>
@@ -180,12 +213,29 @@
         <button type="button" class="btn-action" onclick="mulherCompartilhar('${gid}','${esc(id)}','pdf')">📄 PDF com QR</button>
         <button type="button" class="btn-action" onclick="mulherCompartilhar('${gid}','${esc(id)}','link')">🔗 Criar link</button>
         ${pode && window.userCanDeleteItems?.() ? `<button type="button" class="btn-action mu-del" onclick="deleteItem('${esc(id)}',false)">🗑️</button>` : ''}</div>
+      ${medidaBloco(m)}
       ${blocos || '<p class="mu-empty">Ficha sem detalhes — toque em ✏️ Editar ficha para completar.</p>'}
       ${m.observacao ? `<section class="mu-sec"><h4>📝 Observações</h4><p>${esc(m.observacao)}</p></section>` : ''}
       <section class="mu-sec"><h4>🕊️ Ocorrências <em>${oc.length}</em></h4>${oc.length ? `<ol class="mu-tl">${oc.map(o => ocItem(gid, m, o, pode)).join('')}</ol>` : '<p class="mu-empty">Nenhuma ocorrência registrada ainda.</p>'}</section>
     </div>`;
     window.openModal('💜 Ficha', 'Secretaria da Mulher · Mulheres cadastradas', html);
   };
+  // destaque da medida protetiva no topo da ficha: prazo com a cor do alerta, distância e dispositivos
+  function medidaBloco(m) {
+    const med = val(m, 'Medida protetiva'); if (!med || med === 'Não') return '';
+    const al = medidaAlerta(m), dist = val(m, 'Distância mínima do agressor (metros)');
+    const disp = (k, ops) => { const v = arr(val(m, k)); return `<span class="mu-disp">${ops.map(o => `<i class="${v.includes(o) ? 'on' : ''}">${v.includes(o) ? '☑' : '☐'} ${esc(o)}</i>`).join('')}</span>`; };
+    return `<section class="mu-medida ${al ? 'nv-' + al.nivel : ''}">
+      <div class="mu-medida-top"><b>🛡️ Medida protetiva · ${esc(med)}</b>${val(m, 'Nº do processo') ? `<small>Processo ${esc(val(m, 'Nº do processo'))}</small>` : ''}</div>
+      <div class="mu-medida-grid">
+        <div class="mu-prazo-box"><small>Validade</small><strong>${al ? (al.alerta ? esc(al.texto) : 'em vigor') : 'sem data'}</strong><span>${al ? 'até ' + dBR(al.ate) : 'informe “Medida válida até” ou o prazo'}${val(m, 'Medida concedida em') ? ' · concedida em ' + dBR(val(m, 'Medida concedida em')) : ''}${val(m, 'Prazo da medida') ? ' · ' + esc(val(m, 'Prazo da medida')) : ''}</span></div>
+        <div><small>Distância mínima</small><strong>${dist ? esc(dist) + ' m' : '—'}</strong><span>do agressor</span></div>
+        <div><small>Tornozeleira (agressor)</small>${disp('Tornozeleira eletrônica (agressor)', ['Determinada', 'Concedida', 'Instalada / entregue'])}</div>
+        <div><small>PR / UPR (vítima)</small>${disp('PR / UPR (dispositivo da vítima)', ['Determinado', 'Concedido', 'Entregue'])}</div>
+      </div>
+      <p class="mu-legenda"><i class="l-verde"></i> até 45 dias <i class="l-amarelo"></i> até 30 dias <i class="l-vermelho"></i> até 15 dias / vencida</p>
+    </section>`;
+  }
   function ocItem(gid, m, o, pode) {
     const tipo = val(o, 'Tipo') || 'Registro';
     return `<li class="mu-tl-i"><span class="mu-tl-ico" aria-hidden="true">${TIPO_ICO[tipo] || '📝'}</span><div>
@@ -325,6 +375,32 @@
     sinais.forEach(([r, v, cor, bg], i) => { const x = mx + i * (sw + 3); doc.setFillColor(...bg); doc.roundedRect(x, y, sw, 13, 2.2, 2.2, 'F'); doc.setFillColor(...cor); doc.roundedRect(x, y, 1.4, 13, .7, .7, 'F');
       font('bold', 6.2, MUT); doc.text(r, x + 4, y + 4.6); let fs = 10; font('bold', fs, cor); while (fs > 7 && doc.getTextWidth(v) > sw - 6) { fs -= .5; doc.setFontSize(fs); } doc.text(v, x + 4, y + 10); });
     y += 17;
+    // ── faixa MEDIDA PROTETIVA: validade com a cor do alerta (45 verde · 30 amarelo · 15 vermelho), distância e dispositivos ──
+    if (med && med !== 'Não') {
+      const al = medidaAlerta(m), A = ALERTA_COR[al ? al.nivel : 'ok'], hB = 21;
+      doc.setFillColor(255, 255, 255); doc.setDrawColor(...(al?.alerta ? (al.nivel === 'vencida' ? A.bg : A.c) : LINE)); doc.setLineWidth(al?.alerta ? .7 : .3); doc.roundedRect(mx, y, cw, hB, 2.4, 2.4, 'FD');
+      // caixa do prazo
+      const pw = 58; doc.setFillColor(...A.bg); doc.roundedRect(mx + 1.2, y + 1.2, pw, hB - 2.4, 1.8, 1.8, 'F');
+      font('bold', 6.2, A.c); doc.text('MEDIDA PROTETIVA · ' + limpa(med).toUpperCase(), mx + 4, y + 5.2);
+      let fs = 13; const big = al ? (al.alerta ? al.texto.toUpperCase() : 'EM VIGOR') : 'SEM DATA DE VALIDADE'; font('bold', fs, A.c); while (fs > 8 && doc.getTextWidth(big) > pw - 6) { fs -= .5; doc.setFontSize(fs); } doc.text(big, mx + 4, y + 11.6);
+      font('bold', 7, A.c); doc.text(doc.splitTextToSize(al ? `válida até ${dBR(al.ate)}${val(m, 'Prazo da medida') ? '  ·  ' + limpa(val(m, 'Prazo da medida')) : ''}` : 'preencher "Medida válida até" ou o prazo', pw - 6)[0], mx + 4, y + 16.2);
+      // colunas: processo/concessão · distância · tornozeleira · PR
+      const cx0 = mx + pw + 5, colw = (cw - pw - 7) / 4;
+      const col = (i, rot, linhas) => { const x = cx0 + i * colw; font('bold', 6, MUT); doc.text(rot, x, y + 5.2); linhas.forEach((l, j) => { let fz = l.s || 7.4; font(l.b ? 'bold' : 'normal', fz, l.c || TXT); while (l.fit && fz > 5 && doc.getTextWidth(limpa(l.t)) > colw - 3.5) { fz -= .2; doc.setFontSize(fz); } doc.text(doc.splitTextToSize(limpa(l.t), colw - 3)[0], x, y + 9.6 + j * 3.6); }); };
+      col(0, 'PROCESSO / CONCESSÃO', [{t: val(m, 'Nº do processo') || '—', b: 1, s: 7.2, fit: 1}, {t: val(m, 'Medida concedida em') ? 'concedida em ' + dBR(val(m, 'Medida concedida em')) : 'data da concessão: —', s: 6.8, c: MUT}]);
+      col(1, 'DISTÂNCIA MÍNIMA', [{t: val(m, 'Distância mínima do agressor (metros)') ? val(m, 'Distância mínima do agressor (metros)') + ' metros' : '—', b: 1, s: 10, c: INK}, {t: 'do agressor', s: 6.8, c: MUT}]);
+      const caixas = (i, rot, k, ops) => { const x = cx0 + i * colw, v = arr(val(m, k)); font('bold', 6, MUT); doc.text(rot, x, y + 5.2);
+        ops.forEach((o, j) => { const oy = y + 9.2 + j * 3.7, on = v.includes(o); doc.setDrawColor(...(on ? INK : [148, 140, 180])); doc.setLineWidth(.3); doc.roundedRect(x, oy - 2.3, 2.6, 2.6, .5, .5, 'S');
+          if (on) { doc.setFillColor(...INK); doc.roundedRect(x, oy - 2.3, 2.6, 2.6, .5, .5, 'F'); doc.setDrawColor(...WHITE); doc.setLineWidth(.45); doc.line(x + .55, oy - 1, x + 1.15, oy - .45); doc.line(x + 1.15, oy - .45, x + 2.1, oy - 1.75); }
+          font(on ? 'bold' : 'normal', 7, on ? INK : MUT); doc.text(o, x + 3.6, oy); }); };
+      caixas(2, 'TORNOZELEIRA (AGRESSOR)', 'Tornozeleira eletrônica (agressor)', ['Determinada', 'Concedida', 'Instalada / entregue']);
+      caixas(3, 'PR / UPR (VÍTIMA)', 'PR / UPR (dispositivo da vítima)', ['Determinado', 'Concedido', 'Entregue']);
+      y += hB + 1.6;
+      // legenda das cores do alerta
+      let lx = mx; font('normal', 6, MUT); doc.text('Alerta do prazo:', lx, y + 2.4); lx += doc.getTextWidth('Alerta do prazo:') + 2;
+      [['verde', 'até 45 dias'], ['amarelo', 'até 30 dias'], ['vermelho', 'até 15 dias'], ['vencida', 'vencida']].forEach(([n, t]) => { doc.setFillColor(...(n === 'vencida' ? ALERTA_COR[n].bg : ALERTA_COR[n].c)); doc.circle(lx + 1.1, y + 1.8, 1.1, 'F'); font('normal', 6, MUT); doc.text(t, lx + 3, y + 2.4); lx += doc.getTextWidth(t) + 6.5; });
+      y += 5;
+    }
     // ── cartões com TODOS os campos ──
     const colW = (cw - 4) / 2, LBL = 29;
     const card = (p, idx, x, y0, draw) => {
@@ -332,7 +408,8 @@
       if (draw) { doc.setFillColor(...T.bg); doc.roundedRect(x, y0, colW, 7, 2.2, 2.2, 'F'); doc.rect(x, y0 + 3.5, colW, 3.5, 'F');
         doc.setFillColor(...T.c); doc.circle(x + 4.2, y0 + 3.5, 2.2, 'F'); font('bold', 7.4, WHITE); doc.text(String(idx + 1), x + 4.2, y0 + 4.6, {align: 'center'});
         font('bold', 8.6, INK); doc.text(p.passo.replace(/^\S+\s/, '').toUpperCase(), x + 8.4, y0 + 4.7); }
-      p.campos.forEach((c, ci) => {
+      const cs = p.campos.filter(c => !c.mp);   // detalhes da medida vão para a faixa própria
+      cs.forEach((c, ci) => {
         const v = val(m, c.k), opts = c.o || [], sel = c.t === 'multi' ? arr(v) : [String(v || '')].filter(Boolean);
         let h;
         if (c.t === 'multi' || (opts.length && opts.length <= 4)) {
@@ -353,7 +430,7 @@
           if (draw) { font('normal', 6.9, MUT); doc.text(lk, x + 3, yy + 3.6, {lineHeightFactor: 1.2});
             if (txt) { font('bold', 8.2, TXT); doc.text(ls, vx, yy + 3.7); } else { doc.setDrawColor(196, 188, 230); doc.setLineWidth(.2); doc.setLineDashPattern([.6, .8], 0); doc.line(vx, yy + 4.1, x + colW - 3, yy + 4.1); doc.setLineDashPattern([], 0); } }
         }
-        if (draw && ci < p.campos.length - 1) { doc.setDrawColor(240, 237, 252); doc.setLineWidth(.2); doc.line(x + 3, yy + h, x + colW - 3, yy + h); }
+        if (draw && ci < cs.length - 1) { doc.setDrawColor(240, 237, 252); doc.setLineWidth(.2); doc.line(x + 3, yy + h, x + colW - 3, yy + h); }
         yy += h;
       });
       const total = yy - y0 + 1.5;

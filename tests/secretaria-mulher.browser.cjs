@@ -14,7 +14,7 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
   const browser = await chromium.launch();
   const seed = {
     atividades: [row({id: 'mu-cad', name: 'MULHERES CADASTRADAS', extra_fields: {modulo: 'atendimentos', mulher_cadastro: 1}}), row({id: 'mu-lev', name: 'LEVANTAMENTO DA REDE DE ENFRENTAMENTO', extra_fields: {modulo: 'atendimentos', mulher_levantamento: 1}})],
-    items: [row({id: 'mw1', atividade_id: 'mu-cad', description: 'MARIA DAS DORES SILVA', extra_fields: {'Data de nascimento': '1990-05-10', 'Bairro / localidade': 'COHAB', 'Situação do acompanhamento': 'Em acompanhamento', 'Medida protetiva': 'Concedida', Encaminhamentos: ['CREAS', 'DEAM / Delegacia'], mulher_token: 'TOKEN-MARIA'}})],
+    items: [row({id: 'mw1', atividade_id: 'mu-cad', description: 'MARIA DAS DORES SILVA', extra_fields: {'Data de nascimento': '1990-05-10', 'Bairro / localidade': 'COHAB', 'Situação do acompanhamento': 'Em acompanhamento', 'Medida protetiva': 'Concedida', 'Nº do processo': '0001388-94.2026.8.17.3390', 'Medida concedida em': '2026-01-10', 'Medida válida até': new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 10), 'Distância mínima do agressor (metros)': '300', 'Tornozeleira eletrônica (agressor)': ['Determinada'], 'PR / UPR (dispositivo da vítima)': ['Concedido', 'Entregue'], Encaminhamentos: ['CREAS', 'DEAM / Delegacia'], mulher_token: 'TOKEN-MARIA'}})],
     subitems: [row({id: 'mo1', atividade_id: 'mu-cad', item_id: 'mw1', parent_type: 'item', description: 'Acolhimento inicial', observacao: 'Chegou acompanhada da irmã.', extra_fields: {Data: now.slice(0, 10), Tipo: 'Acolhimento', Profissional: 'Ana'}})],
   };
   const {page, errors} = await boot(browser, {width: W, seed});
@@ -25,6 +25,16 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
   assert.equal(await page.locator('.mu-tabs button').count(), 2);
   assert.match(await txt(page, '.mu-row'), /MARIA DAS DORES SILVA.*COHAB.*Em acompanhamento.*Concedida.*1 ocorrência/);
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.getElementById('content'))), [], 'contraste lista');
+  // medida protetiva: alerta amarelo (≤30 dias), distância e dispositivos na lista
+  assert.match(await txt(page, '.mu-row'), /300 m/);
+  assert.equal(await page.evaluate(() => window.mulherMedidaAlerta(window.S.items.find(i => i.id === 'mw1')).nivel), 'amarelo');
+  assert.ok(await page.locator('.c-prazo-amarelo').count() >= 1, 'chip amarelo na lista');
+  await page.click('.mu-row');
+  await page.waitForSelector('.mu-medida');
+  assert.match(await txt(page, '.mu-medida'), /20 dias.*300.*Tornozeleira.*Determinada.*Entregue/);
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.getElementById('content'))), [], 'contraste medida');
+  await page.screenshot({path: os.tmpdir() + `/mulher-medida-${W}.png`, fullPage: true});
+  await page.evaluate(() => window.closeModal()); await page.waitForSelector('.mu-hero');
   // cadastrar
   await page.click('.mu-cta');
   await page.waitForSelector('.mu-form');
@@ -72,7 +82,7 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
     const {b64, name} = await page.evaluate(() => window.__pdf); const f = os.tmpdir() + `/mulher-${W}.pdf`; fs.writeFileSync(f, Buffer.from(b64, 'base64'));
     const t = execFileSync('pdftotext', ['-layout', f, '-']).toString();
     assert.equal(name, 'FICHA-MARIA-DAS-DORES-SILVA.pdf');
-    for (const p of ['SECRETARIA DA MULHER', 'MARIA DAS DORES SILVA', 'Medida protetiva', 'DEAM / Delegacia', 'Encaminhamentos', 'Contato de confiança', 'Renda familiar', 'LINHA DO TEMPO', '1 OCORRÊNCIA', 'Acolhimento inicial', 'Escaneie para ver esta ficha', 'somente leitura', 'Página 1 de']) assert.ok(t.includes(p), 'PDF sem: ' + p);
+    for (const p of ['SECRETARIA DA MULHER', 'MARIA DAS DORES SILVA', 'Medida protetiva', 'DEAM / Delegacia', 'Encaminhamentos', 'Contato de confiança', 'Renda familiar', 'LINHA DO TEMPO', '1 OCORRÊNCIA', 'Acolhimento inicial', 'Escaneie para ver esta ficha', 'somente leitura', 'Página 1 de', 'MEDIDA PROTETIVA', '300 metros', 'TORNOZELEIRA', 'VENCE EM 20 DIAS', '0001388-94.2026.8.17.3390']) assert.ok(t.includes(p), 'PDF sem: ' + p);
     execFileSync('pdftoppm', ['-r', '60', '-png', '-f', '1', '-l', '1', f, os.tmpdir() + `/mulher-pdf-${W}`]);
   }
   // levantamento
