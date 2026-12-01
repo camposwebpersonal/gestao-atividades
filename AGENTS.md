@@ -700,3 +700,11 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 - **Logomarca dos relatórios escolhida numa lista**; uma é a padrão e vale **daquele momento em diante** (trocar muda só dali para a frente, com histórico).
 - Datas em dd/mm/aaaa, contraste AA, botão Voltar e trilha sempre visíveis.
 - **Tabelas de lançamento sempre como o Excel** (01/12/2026): setas, Enter desce, Shift/arrastar seleciona, Ctrl+C/Ctrl+V (até do Excel), Ctrl+D repete o de cima, Delete limpa, ⧉ duplicar e ✕ remover por linha; ↓/Enter criam linhas sem o cursor fugir para o menu; datas dd/mm/aaaa e hora 24h mesmo com o navegador em inglês. Referência pronta: `pbatransportes/sys/js/planilha-excel.js`.
+- **PDFs sempre no padrão do PDF de areia da PBA** (01/12/2026): fácil de entender à primeira vista, topo compacto,
+  cartões de números, cores com significado, tabelas limpas, bonito e produtivo.
+- **Rodapé de TODO PDF = quem presta o serviço** (01/12/2026): logomarca pequena + PREFEITURA MUNICIPAL DE SERTÂNIA ·
+  SECRETARIA + CNPJ 11.358.116/0001-13 · endereço · telefone · site + "Página X de Y" e data de emissão.
+  Central: `js/pdf-rodape.js` → `window.pdfRodape.todas(doc, {y|h, cor, secretaria, texto})`, chamado logo ANTES do
+  `doc.save` (pinta a faixa inteira do rodapé, substituindo o rodapé antigo). Secretaria: passada pela tela ou
+  descoberta pela trilha (`.nav-trail`). PDF novo: SEMPRE chamar `pdfRodape.todas` antes de salvar. Dados da
+  Prefeitura em `D` dentro do arquivo (fonte: Receita Federal/PNCP e site da prefeitura).

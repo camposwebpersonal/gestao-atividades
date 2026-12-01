@@ -130,7 +130,7 @@ import {supabase,collection,doc,addDoc,updateDoc,deleteDoc,serverTimestamp} from
       const styles={0:{cellWidth:8,halign:'center'},[model.head.length-1]:{cellWidth:34}};
       doc.autoTable({startY:top+11,head:[model.head],body:model.body,margin:{left:mx,right:mx,top:36,bottom:20},tableWidth:W-mx*2,styles:{fontSize:model.cols.length>6?5.7:6.8,cellPadding:1.5,overflow:'linebreak',textColor:[30,41,59],lineColor:[203,213,225],lineWidth:.1,valign:'middle'},headStyles:{fillColor:[13,34,64],textColor:[255,255,255],fontStyle:'bold',fontSize:model.cols.length>6?5.8:7},alternateRowStyles:{fillColor:[248,252,248]},columnStyles:styles,rowPageBreak:'avoid',didDrawPage:data=>{if(data.pageNumber>1)header();footer();}});
       const pages=doc.internal.getNumberOfPages();for(let p=1;p<=pages;p++){doc.setPage(p);footer();}
-      const iso=new Date().toISOString().slice(0,10),scopePart=year?String(val(year,'ano')):'PERMANENTE';doc.save(`RELATORIO-LICITACOES-${scopePart}-${filePart(g.description)}-${iso}.pdf`);window.toast(`PDF gerado com ${model.rows.length} lançamento(s).`,'success');
+      const iso=new Date().toISOString().slice(0,10),scopePart=year?String(val(year,'ano')):'PERMANENTE';window.pdfRodape?.todas(doc,{y:H-FTR,cor:[20,82,20]});doc.save(`RELATORIO-LICITACOES-${scopePart}-${filePart(g.description)}-${iso}.pdf`);window.toast(`PDF gerado com ${model.rows.length} lançamento(s).`,'success');
     }catch(e){console.error(e);window.toast('Não foi possível gerar o PDF: '+(e.message||e),'error',9000);}finally{state.pdfBusy=false;}
   };
 

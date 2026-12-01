@@ -84,6 +84,7 @@ export async function generateDemandPdf(secId, opts) {
   });
   const pages = doc.internal.getNumberOfPages();
   for (let p = 1; p <= pages; p++) { doc.setPage(p); font(6.8, true, [8, 51, 68]); doc.text(`${p}/${pages}`, W - mx, H - 4.2, {align: 'right'}); }
+  window.pdfRodape?.todas(doc, {h: footer, cor: [8, 51, 68], secretaria});
   doc.save(fileName(sec.name) + '-' + new Date().toISOString().slice(0, 10) + '.pdf');
   toast('Relatório gerado!', 'success');
 }

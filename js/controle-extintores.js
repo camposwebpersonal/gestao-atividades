@@ -86,7 +86,7 @@ import { searchRecord } from './search-engine.js';
       const body=rows.map((r,i)=>[String(i+1),r.inventory_code||'—',`${r.local_nome||'—'}${r.placa?'\nPlaca: '+r.placa:''}`,`${r.tipo_extintor||'—'}\n${r.agente_extintor||''} · ${qtyText(r)}`,dateBR(r.data_inicial),dateBR(r.data_vencimento),(statusInfo[r.status]||['A informar'])[0],r.observacao||'—']);
       doc.autoTable({startY:top+11,head:[['#','Código','Local / veículo','Extintor','Instalação','Vencimento','Situação','Observações']],body,margin:{left:mx,right:mx,top:37,bottom:20},styles:{fontSize:6.7,cellPadding:1.7,overflow:'linebreak',textColor:[30,41,59],lineColor:[203,213,225],lineWidth:.1},headStyles:{fillColor:[13,34,64],textColor:[255,255,255],fontStyle:'bold',fontSize:7},alternateRowStyles:{fillColor:[248,252,248]},columnStyles:{0:{cellWidth:8,halign:'center'},1:{cellWidth:31},2:{cellWidth:49},3:{cellWidth:37},4:{cellWidth:22},5:{cellWidth:22},6:{cellWidth:27},7:{cellWidth:77}},didDrawPage:d=>{if(d.pageNumber>1)header();footer();}});
       const pages=doc.internal.getNumberOfPages();for(let p=1;p<=pages;p++){doc.setPage(p);footer();}
-      doc.save(`RELATORIO-EXTINTORES-${String(tab?.nome||'SETOR').toUpperCase().replace(/[^A-Z0-9]+/g,'-')}-${today()}.pdf`);window.toast(`PDF gerado com ${rows.length} extintor(es).`,'success');
+      window.pdfRodape?.todas(doc,{y:H-FTR,cor:[20,82,20]});doc.save(`RELATORIO-EXTINTORES-${String(tab?.nome||'SETOR').toUpperCase().replace(/[^A-Z0-9]+/g,'-')}-${today()}.pdf`);window.toast(`PDF gerado com ${rows.length} extintor(es).`,'success');
     }catch(e){console.error(e);window.toast('Não foi possível gerar o PDF: '+(e.message||e),'error');}
   };
   function install(){

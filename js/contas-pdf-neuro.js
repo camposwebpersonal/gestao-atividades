@@ -65,6 +65,7 @@
     return y + 9;
   }
   function footer(doc, {W, H, text}) {
+    if (window.pdfRodape) return window.pdfRodape.todas(doc, {h: 8, cor: C.band, texto: /CADASTRO DOS LOCAIS/.test(text || '') ? 'Cadastro dos locais' : 'Controle de contas'});
     const pages = doc.internal.getNumberOfPages();
     for (let p = 1; p <= pages; p++) {
       doc.setPage(p); doc.setFillColor(...C.band); doc.rect(0, H - 8, W, 8, 'F');

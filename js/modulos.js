@@ -2,9 +2,9 @@ import {initDemandas,renderDemandas,demandSidebar} from './demandas-secretarias.
 import {supabase} from '../supabase_compat.js?v=7a75381f';
 import {modulePermission,groupPermission,demandSecretaryPermission,groupCreationPermission,groupDeletionPermission,itemCreationPermission,itemDeletionPermission} from './access-scope.js';
 import {fieldCaptureDashboardCard,initFieldCapture} from './camera-capture.js?v=6cf633ef';
-import './perfuracao-pocos.js?v=b87e4db0';
-import './controle-extintores.js?v=ecef3c6d';
-import './controle-licitacoes.js?v=5236e15e';
+import './perfuracao-pocos.js?v=6293b7f1';
+import './controle-extintores.js?v=de5f17ae';
+import './controle-licitacoes.js?v=7556ac22';
 
 /* ── SISTEMA MODULAR DE LANÇAMENTOS ── */
 const MODULOS = [
@@ -460,6 +460,7 @@ window.gerarRelatorioModulo = async function(modId){
     doc.text('PREFEITURA MUNICIPAL DE SERTÂNIA - GESTÃO DE ATIVIDADES',mx,H-5);
     doc.text(`Página ${p} de ${pages}`,W-mx,H-5,{align:'right'});
   }
+  window.pdfRodape?.todas(doc,{h:13,cor:[12,61,49]});
   doc.save(`RELATORIO-${String(mod.label||mod.id).normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-|-$/g,'')}-${new Date().toISOString().slice(0,10)}.pdf`);
   toast('PDF do módulo gerado!','success');
 };

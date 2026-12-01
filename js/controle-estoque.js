@@ -636,6 +636,7 @@ window.ceGerarPdf=async function(secId){
     });
   }
 
+  window.pdfRodape?.todas(doc,{h:9,cor:[15,23,42]});
   doc.save((_ceEsc((sec.name||'controle-estoque').replace(/[^a-zA-Z0-9À-ú ]/g,'_'))).trim()+'_estoque_'+now.replace(/\//g,'-')+'.pdf');
   toast('PDF gerado!','success');
 };

@@ -309,7 +309,7 @@
     let logo = null; try { logo = await window.loadB64?.('img/logo_sertania.png', 'png', 120); } catch { /* sem logo */ }
     return {doc, logo, W: orientation === 'landscape' ? 297 : 210, H: orientation === 'landscape' ? 210 : 297};
   }
-  const footer = (doc, W, H, mx, label) => { const pages = doc.internal.getNumberOfPages(); for (let pg = 1; pg <= pages; pg++) { doc.setPage(pg); doc.setFillColor(12, 61, 49); doc.rect(0, H - 8, W, 8, 'F'); doc.setTextColor(225, 242, 234); doc.setFontSize(7); doc.setFont('helvetica', 'bold'); doc.text(`PREFEITURA MUNICIPAL DE SERTÂNIA · CEDOCA · ${label}`, mx, H - 3); doc.text(`Página ${pg} de ${pages}`, W - mx, H - 3, {align: 'right'}); } };
+  const footer = (doc, W, H, mx, label) => { if (window.pdfRodape) return window.pdfRodape.todas(doc, {h: 8, cor: [12, 61, 49], secretaria: 'CEDOCA', texto: label}); const pages = doc.internal.getNumberOfPages(); for (let pg = 1; pg <= pages; pg++) { doc.setPage(pg); doc.setFillColor(12, 61, 49); doc.rect(0, H - 8, W, 8, 'F'); doc.setTextColor(225, 242, 234); doc.setFontSize(7); doc.setFont('helvetica', 'bold'); doc.text(`PREFEITURA MUNICIPAL DE SERTÂNIA · CEDOCA · ${label}`, mx, H - 3); doc.text(`Página ${pg} de ${pages}`, W - mx, H - 3, {align: 'right'}); } };
 
   window.ltPdf = async function (secId) {
     const f = st(secId), p = period(f.kind, f.anchor), s = summarize(secId, p), monthly = p.kind === 'mes';

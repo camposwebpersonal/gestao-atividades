@@ -16,16 +16,17 @@
 <link rel="preconnect" href="https://esm.sh" crossorigin>
 <link rel="preconnect" href="https://xwlmpxypjheuhbxyfplo.supabase.co" crossorigin>
 <link rel="modulepreload" href="supabase_compat.js?v=7a75381f">
-<link rel="modulepreload" href="js/modulos.js?v=f5a96c19">
+<link rel="modulepreload" href="js/modulos.js?v=257ab288">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script defer src="js/pdf-rodape.js?v=2ee0496e"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"></noscript>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="js/ordenacao-visual.js?v=92387ef1"></script>
 <script src="js/controle-contas.js?v=6db8499a"></script>
-<script src="js/controle-multas.js?v=6db2dfe2"></script>
-<script src="js/controle-leite.js?v=bbf9d56f"></script>
+<script src="js/controle-multas.js?v=ca190986"></script>
+<script src="js/controle-leite.js?v=f832d200"></script>
 <script src="js/pdf-layout.js?v=1bbcee81"></script>
 <script src="js/cadastro-links.js?v=f71171ad"></script>
 <script src="js/contas-relatorio.js?v=e8db4286"></script>
@@ -33,11 +34,11 @@
 <script src="js/blocos.js?v=6e62ae5d"></script>
 <script src="js/universo.js?v=a587c464"></script>
 <script src="js/mulher-home.js?v=c9e415f3"></script>
-<script src="js/secretaria-mulher.js?v=43b03fde"></script>
+<script src="js/secretaria-mulher.js?v=fc479b77"></script>
 <script src="js/link-conferencia.js?v=f5d8f1cf"></script>
-<script src="js/contas-pdf-neuro.js?v=ebaacfb8"></script>
-<script src="js/controle-distribuicao.js?v=e085ec52"></script>
-<script src="js/controle-estoque.js?v=47c363d5"></script>
+<script src="js/contas-pdf-neuro.js?v=208ade1b"></script>
+<script src="js/controle-distribuicao.js?v=e42eda0c"></script>
+<script src="js/controle-estoque.js?v=1cce0a85"></script>
 <style>
 :root{--bg:#080f1e;--card:#0e1729;--border:#1e3a5f;--text:#e2e8f0;--muted:#64748b;--dim:#374151;--accent:#3b82f6;--h:58px}
 *{margin:0;padding:0;box-sizing:border-box}
@@ -566,13 +567,13 @@ import {uploadDurableImage} from './js/image-storage.js?v=cc738610';
 import {isRefillGroup,refillEditorHtml,readRefillEditor,applyRefillToExtra} from './js/pipa-refill.js?v=bdf11a1f';
 import './js/multi-nest.js?v=c1b0b758';
 import './js/defesa-civil-questionarios.js?v=71b92b8e';
-import './js/modulos.js?v=f5a96c19';
+import './js/modulos.js?v=257ab288';
 import './js/water-points.js?v=cef20c53';
 import {normalizeUsername,userEmail,usernameFromEmail} from './js/usuario-login.js';
 import {attendanceFields,readAttendance,recordExtra} from './js/atendimento-meta.js';
 import {isAttendanceSection,initAttendanceUI} from './js/atendimento-fluxo.js?v=96e12139';
 import {initAuditUI,adminAuditFields,readAdminAudit} from './js/autoria.js?v=d3bcd722';
-import {generateDemandPdf} from './js/demand-pdf.js?v=8384b640';
+import {generateDemandPdf} from './js/demand-pdf.js?v=a4a8956b';
 import {reportDateTime} from './js/demand-report.js?v=cd67b682';
 import {customFields,controlFields,commonValues,isSystemKey} from './js/record-fields.js?v=d7293707';
 import {drawRecordsTable,drawCommonBox,drawCompactHeader} from './js/pdf-records.js?v=eeeb503f';
@@ -1486,6 +1487,7 @@ window.gerarPDFContatos=async function(){
     sf(6.7,false,[18,108,91]);doc.text(esc(c.email||'—').substring(0,30),mx+3*cw4+2,y+2.7);
     y+=rowH;
   });
+  window.pdfRodape?.todas(doc,{y:FTR_Y,cor:[20,82,20]}); // rodapé institucional (Prefeitura + secretaria + CNPJ, endereço, contato)
   doc.save('CARTILHA-CONTATOS-'+new Date().toISOString().slice(0,10)+'.pdf');
   toast('PDF gerado!','success');
 };
@@ -1619,6 +1621,7 @@ window.gerarPDFGaleria=async function(){
     doc.text(metaLines,mx,y+9);
     y+=9+(metaLines.length*3.5)+6;
   }
+  window.pdfRodape?.todas(doc,{y:FTR_Y,cor:[20,82,20]}); // rodapé institucional (Prefeitura + secretaria + CNPJ, endereço, contato)
   doc.save('relatorio-fotografico-'+new Date().toISOString().slice(0,10)+'.pdf');
   toast('PDF gerado!','success');
 };
@@ -3479,6 +3482,7 @@ window.gerarPdfResumoBCCS=async function(secId){
     sf(9,true,[13,34,64]);doc.text('Total geral: '+grandCount+' cadastro(s) — '+_fmtMoney(grandTotal),mx,y+6);
   }
   rod();
+  window.pdfRodape?.todas(doc,{y:FTR_Y,cor:[20,82,20]}); // rodapé institucional (Prefeitura + secretaria + CNPJ, endereço, contato)
   doc.save('resumo-bcc-'+sec.name.replace(/\s+/g,'-').toLowerCase()+'-'+now.replace(/\//g,'-')+'.pdf');
   toast('PDF resumo gerado!','success',4000);
 };
@@ -3951,6 +3955,7 @@ async function _gerarPdfCore(secId,opts){
     doc.text(p+'/'+totalPages,W-mx,FTR_Y+7,{align:'right'});
   }
 
+  window.pdfRodape?.todas(doc,{y:FTR_Y,cor:[20,82,20]}); // rodapé institucional (Prefeitura + secretaria + CNPJ, endereço, contato)
   doc.save(('RELATORIO-'+(sec.name||'ATIVIDADE')).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').toUpperCase()+'-'+new Date().toISOString().slice(0,10)+'.pdf');
   toast('PDF gerado!');
 };
@@ -4765,6 +4770,7 @@ window.gerarPdfRelatorio=async function(secId,fieldName){
   const totalPages=doc.internal.getNumberOfPages();
   for(let p=1;p<=totalPages;p++){doc.setPage(p);sf(8,true,[185,245,185]);doc.text(p+'/'+totalPages,W-mx,FTR_Y+7,{align:'right'});}
   const fClean=fieldName.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9 ]/g,'_').trim().substring(0,15)||'CAMPO';
+  window.pdfRodape?.todas(doc,{y:FTR_Y,cor:[20,82,20]}); // rodapé institucional (Prefeitura + secretaria + CNPJ, endereço, contato)
   doc.save((sec.name||'relatorio').replace(/[^a-zA-Z0-9\u00C0-\u00FA ]/g,'_').trim()+'_por_'+fClean+'_'+now.replace(/\//g,'-')+'.pdf');
   toast('PDF gerado!');
 };
@@ -5530,6 +5536,7 @@ async function gerarPdfBusca(){
   const totalPages=doc.internal.getNumberOfPages();
   for(let p=1;p<=totalPages;p++){doc.setPage(p);sf(8,true,[185,245,185]);doc.text(p+'/'+totalPages,W-mx,FTR_Y+7,{align:'right'});}
   const qClean=query.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9 ]/g,'').trim().replace(/\s+/g,'_').substring(0,20)||'BUSCA';
+  window.pdfRodape?.todas(doc,{y:FTR_Y,cor:[20,82,20]}); // rodapé institucional (Prefeitura + secretaria + CNPJ, endereço, contato)
   doc.save((sec.name||'atividade').replace(/[^a-zA-Z0-9\u00C0-\u00FA ]/g,'_').trim()+'_'+qClean+'.pdf');
   window.toast('PDF gerado!','success');
 }

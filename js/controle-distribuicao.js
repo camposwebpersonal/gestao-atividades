@@ -401,6 +401,7 @@ window.distExportarPDF = function(secId){
   doc.setTextColor(13, 34, 64);
   doc.text(`Total de beneficiários: ${itens.length}    |    Quantidade mensal total: ${totalQty}`, 14, finalY);
 
+  window.pdfRodape?.todas(doc, {h: 12, cor: [15, 23, 42]});
   doc.save((sec.name || 'distribuicao').replace(/[^a-zA-Z0-9\u00C0-\u00FA ]/g, '_').trim() + '_' + agora.replace(/\//g, '-') + '.pdf');
   toast('PDF gerado!');
 };

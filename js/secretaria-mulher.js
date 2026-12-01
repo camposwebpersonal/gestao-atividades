@@ -399,7 +399,7 @@
       drawQr(doc, url, mx, H - FOOT + 2, 15);
       font('bold', 8, INK); doc.text(`Escaneie para ver esta ficha e todas as ocorrências (somente leitura)${op.pin ? ' — pede PIN' : ''}`, mx + 19, H - FOOT + 6.5);
       font('normal', 6.8, MUT); doc.text(`${qrNota}  ·  Documento com dados pessoais e sensíveis (LGPD) — guarde em local seguro.`, mx + 19, H - FOOT + 10.8);
-      doc.text('Prefeitura Municipal de Sertânia · Gestão de Atividades', mx + 19, H - FOOT + 14.8); font('bold', 6.8, INK); doc.text(`Página ${pg} de ${pages}`, W - mx, H - FOOT + 14.8, {align: 'right'});
+      doc.text(doc.splitTextToSize((window.pdfRodape ? 'Prefeitura Municipal de Sertânia · Secretaria da Mulher  ·  ' + window.pdfRodape.linha() : 'Prefeitura Municipal de Sertânia · Secretaria da Mulher'), W - mx * 2 - 19 - 24)[0], mx + 19, H - FOOT + 14.8); font('bold', 6.8, INK); doc.text(`Página ${pg} de ${pages}`, W - mx, H - FOOT + 14.8, {align: 'right'});
     }
     const slug = String(m.description || 'ficha').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
     doc.save(`FICHA-${slug}.pdf`);
@@ -515,6 +515,7 @@
     }
     const pages = doc.internal.getNumberOfPages();
     for (let pg = 1; pg <= pages; pg++) { doc.setPage(pg); doc.setFillColor(...INK); doc.rect(0, H - 8, W, 8, 'F'); doc.setTextColor(237, 233, 254); doc.setFontSize(7); doc.setFont('helvetica', 'bold'); doc.text('PREFEITURA MUNICIPAL DE SERTÂNIA · SECRETARIA DA MULHER', mx, H - 3.2); doc.text(`Página ${pg} de ${pages}`, W - mx, H - 3.2, {align: 'right'}); }
+    window.pdfRodape?.todas(doc, {h: 8, cor: INK, secretaria: 'SECRETARIA DA MULHER'});
     doc.save(`LEVANTAMENTO-REDE-MULHER-${String(l.data || hojeIso())}.pdf`);
   };
 

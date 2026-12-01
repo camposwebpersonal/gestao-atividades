@@ -298,6 +298,7 @@
       didDrawPage: dd => { if (dd.pageNumber > 1) header(); }});
     const pages = doc.internal.getNumberOfPages();
     for (let p = 1; p <= pages; p++) { doc.setPage(p); doc.setFillColor(12, 61, 49); doc.rect(0, H - 8, W, 8, 'F'); doc.setTextColor(225, 242, 234); doc.setFontSize(7); doc.setFont('helvetica', 'bold'); doc.text('PREFEITURA MUNICIPAL DE SERTÂNIA - GESTÃO DE ATIVIDADES · CONTROLE DE MULTAS', mx, H - 3); doc.text(`Página ${p} de ${pages}`, W - mx, H - 3, {align: 'right'}); }
+    window.pdfRodape?.todas(doc, {h: 8, cor: [12, 61, 49], secretaria: 'TRANSPORTES'});
     doc.save('CONTROLE-DE-MULTAS.pdf'); window.toast?.('PDF das multas gerado!', 'success');
   };
 })();
