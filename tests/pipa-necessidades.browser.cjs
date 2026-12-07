@@ -56,14 +56,14 @@ const W = Number(process.env.W || 390);
   assert.deepEqual(await page.evaluate(async () => (await import('./js/record-fields.js')).controlFields(window.S.items.find(i => i.description === 'SÍTIO CARAÍBAS — DONA MARIA'), {}).map(f => f.label + ': ' + f.value)), ['Necessidade especial: PESSOA ACAMADA, CADEIRANTE']);
 
   // ── outro grupo: desligado até ligar no ⚙️ Mais ──
-  await page.evaluate(() => window.openItemModal('i1'));
+  await page.evaluate(() => window.openItemModal('i1', 'a1'));
   await page.waitForSelector('#it-name');
   assert.equal(await page.locator('#it-nec-box').count(), 0);
   await page.evaluate(() => window.closeModal?.());
   await page.evaluate(() => window.openActivity('a1'));
   await page.evaluate(() => window.alternarNecessidadesEspeciais('a1'));
   await page.waitForFunction(() => window.pipaNeeds.groupHasNeeds(window.S.secs.find(s => s.id === 'a1')));
-  await page.evaluate(() => window.openItemModal('i1'));
+  await page.evaluate(() => window.openItemModal('i1', 'a1'));
   await page.waitForSelector('#it-nec-box');
 
   assert.deepEqual(errors.filter(e => !/favicon|leaflet|jspdf/i.test(e)), []);
