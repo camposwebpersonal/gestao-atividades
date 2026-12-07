@@ -1,5 +1,5 @@
-const CACHE_NAME = 'gestao-pms-v314';
-// assets-hash: 12fcdbdcf5f0 (gerado por tools/stamp-versions.mjs — não editar)
+const CACHE_NAME = 'gestao-pms-v317';
+// assets-hash: 0c26710ae55b (gerado por tools/stamp-versions.mjs — não editar)
 const STATIC_ASSETS = [
   'index.html',
   'login.html',
@@ -63,6 +63,7 @@ const STATIC_ASSETS = [
   'js/multi-nest.js',
   'js/defesa-civil-questionarios.js',
   'js/pipa-refill.js',
+  'js/pipa-necessidades.js',
   'js/search-results.js',
   'js/nav-trail.js',
   'js/group-extras.js',
@@ -130,6 +131,7 @@ const STATIC_ASSETS = [
   'css/productivity-redesign.css',
   'css/geolocation.css',
   'css/pipa-refill.css',
+  'css/pipa-necessidades.css',
   'js/perfuracao-pocos.js',
   'js/ordenacao-visual.js',
   'js/controle-contas.js',

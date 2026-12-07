@@ -109,6 +109,14 @@ export function initAuditUI(){
    if(refill&&refill.parentElement!==refillHost)refillHost.append(refill);
    if(refillMarkup){if(!refill){const holder=document.createElement('div');holder.innerHTML=refillMarkup;refill=holder.firstElementChild;refillHost.append(refill);}else if(refill.outerHTML!==refillMarkup)refill.outerHTML=refillMarkup;}
    else refill?.remove();
+   // necessidade especial (pipa): selo junto do nome + marca o card para o filtro "Ver só esses"
+   const needsMarkup=window.recordNeedsBadge?.(record,table)||'';
+   host.classList.toggle('pipa-needs-host',!!window.recordIsPipaNeedsHost?.(record,table));
+   host.classList.toggle('has-pipa-needs',!!needsMarkup);
+   let needs=refillHost.querySelector(':scope > .pipa-needs-badge')||target.querySelector(':scope > .pipa-needs-badge');
+   if(needs&&needs.parentElement!==refillHost)refillHost.append(needs);
+   if(needsMarkup){if(!needs){const holder=document.createElement('div');holder.innerHTML=needsMarkup;needs=holder.firstElementChild;refillHost.append(needs);}else if(needs.outerHTML!==needsMarkup)needs.outerHTML=needsMarkup;}
+   else needs?.remove();
    if(attendance){
     let meta=target.querySelector(':scope > .attendance-record-meta');
     if(!meta){meta=document.createElement('div');meta.className='attendance-record-meta';target.prepend(meta);}
@@ -142,7 +150,7 @@ export function initAuditUI(){
   panel.innerHTML=`<summary><span aria-hidden="true">ⓘ</span><strong>Informações do registro</strong><small>Criação e última edição</small></summary><div class="editor-audit-content record-audit">${auditLabel(entry.record)}</div>`;
   const actions=root.querySelector('.modal-actions');if(actions)actions.before(panel);else root.append(panel);
  };
- new MutationObserver(mutations=>{if(mutations.some(m=>[...m.addedNodes].some(n=>n.nodeType===1&&!n.matches('.record-audit,.geo-quick-actions,.pipa-refill-badge,.attendance-record-meta,.attendance-move-button,.reserve-send-button,.attendance-inline-meta')&&!n.closest('.record-audit,.geo-quick-actions,.pipa-refill-badge,.attendance-record-meta,.attendance-move-button,.reserve-send-button,.attendance-inline-meta'))))schedule();}).observe(document.getElementById('content'),{childList:true,subtree:true});
+ new MutationObserver(mutations=>{if(mutations.some(m=>[...m.addedNodes].some(n=>n.nodeType===1&&!n.matches('.record-audit,.geo-quick-actions,.pipa-refill-badge,.pipa-needs-badge,.attendance-record-meta,.attendance-move-button,.reserve-send-button,.attendance-inline-meta')&&!n.closest('.record-audit,.geo-quick-actions,.pipa-refill-badge,.pipa-needs-badge,.attendance-record-meta,.attendance-move-button,.reserve-send-button,.attendance-inline-meta'))))schedule();}).observe(document.getElementById('content'),{childList:true,subtree:true});
  window.refreshAuditUI=schedule;
  window.openAuthorship=function(){
   window.openModal('Autoria dos registros','Quem criou e quem editou por último.',`<label class="audit-search-label" for="audit-search">Buscar registro</label><input id="audit-search" type="search" placeholder="Nome do registro ou usuário" oninput="filterAuthorship()"><div id="audit-records"></div>`);window.filterAuthorship();

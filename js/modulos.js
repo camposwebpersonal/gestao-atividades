@@ -1,7 +1,7 @@
 import {initDemandas,renderDemandas,demandSidebar} from './demandas-secretarias.js?v=887e9681';
 import {supabase} from '../supabase_compat.js?v=7a75381f';
 import {modulePermission,groupPermission,demandSecretaryPermission,groupCreationPermission,groupDeletionPermission,itemCreationPermission,itemDeletionPermission} from './access-scope.js';
-import {fieldCaptureDashboardCard,initFieldCapture} from './camera-capture.js?v=6cf633ef';
+import {fieldCaptureDashboardCard,initFieldCapture} from './camera-capture.js?v=81449c8e';
 import './perfuracao-pocos.js?v=6293b7f1';
 import './controle-extintores.js?v=de5f17ae';
 import './controle-licitacoes.js?v=7556ac22';

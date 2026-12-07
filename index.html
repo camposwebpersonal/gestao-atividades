@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://esm.sh" crossorigin>
 <link rel="preconnect" href="https://xwlmpxypjheuhbxyfplo.supabase.co" crossorigin>
 <link rel="modulepreload" href="supabase_compat.js?v=7a75381f">
-<link rel="modulepreload" href="js/modulos.js?v=257ab288">
+<link rel="modulepreload" href="js/modulos.js?v=59eb7d82">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script defer src="js/pdf-rodape.js?v=2ee0496e"></script>
@@ -461,6 +461,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/pdf-layout.css?v=9212440f">
 <link rel="stylesheet" href="css/quantitativo.css?v=b742ca5b">
 <link rel="stylesheet" href="css/pipa-refill.css?v=500ed52e">
+<link rel="stylesheet" href="css/pipa-necessidades.css?v=c2108eb4">
 <link rel="stylesheet" href="css/demandas-premium.css?v=cc6998f1">
 <link rel="stylesheet" href="css/supabase-status.css?v=bcd6284b">
 <link rel="stylesheet" href="css/global-search-premium.css?v=0427b062">
@@ -565,17 +566,18 @@ import{getFirestore,collection,doc,addDoc,updateDoc,deleteDoc,getDocs,getDocsFro
 import{canViewSupabaseStatus,updateSupabaseStatusAccessUI,renderSupabaseStatus,refreshSupabaseStatus,stopSupabaseStatusAutoRefresh,configureSupabaseUsage}from'./js/supabase-status.js?v=b463a3df';
 import {uploadDurableImage} from './js/image-storage.js?v=cc738610';
 import {isRefillGroup,refillEditorHtml,readRefillEditor,applyRefillToExtra} from './js/pipa-refill.js?v=bdf11a1f';
+import {groupHasNeeds,needsEditorHtml,readNeedsEditor,applyNeedsToExtra} from './js/pipa-necessidades.js?v=25871ab5';
 import './js/multi-nest.js?v=c1b0b758';
-import './js/defesa-civil-questionarios.js?v=71b92b8e';
-import './js/modulos.js?v=257ab288';
-import './js/water-points.js?v=cef20c53';
+import './js/defesa-civil-questionarios.js?v=1ee185ca';
+import './js/modulos.js?v=59eb7d82';
+import './js/water-points.js?v=1880cf02';
 import {normalizeUsername,userEmail,usernameFromEmail} from './js/usuario-login.js';
 import {attendanceFields,readAttendance,recordExtra} from './js/atendimento-meta.js';
 import {isAttendanceSection,initAttendanceUI} from './js/atendimento-fluxo.js?v=96e12139';
-import {initAuditUI,adminAuditFields,readAdminAudit} from './js/autoria.js?v=d3bcd722';
-import {generateDemandPdf} from './js/demand-pdf.js?v=0b8d3da6';
-import {reportDateTime} from './js/demand-report.js?v=36e4793b';
-import {customFields,controlFields,commonValues,isSystemKey} from './js/record-fields.js?v=d7293707';
+import {initAuditUI,adminAuditFields,readAdminAudit} from './js/autoria.js?v=daa63d76';
+import {generateDemandPdf} from './js/demand-pdf.js?v=f1a01644';
+import {reportDateTime} from './js/demand-report.js?v=cc16a0b3';
+import {customFields,controlFields,commonValues,isSystemKey} from './js/record-fields.js?v=5c92756d';
 import {drawRecordsTable,drawCommonBox,drawCompactHeader} from './js/pdf-records.js?v=eeeb503f';
 import './js/modal-context.js?v=e2d49ca2';
 import './js/nav-trail.js?v=ebb1b069';
@@ -592,8 +594,8 @@ import {activityLane,completedArchiveEntries,renderCompletedArchive,completionLa
 import './js/pdf-picker.js?v=e7e68483';
 import {fieldTypeHasOptions,customFieldControl,collectCustomFieldValues,formatCustomFieldValue} from './js/custom-fields.js?v=37ee1695';
 import {normalizeSearchText,flattenSearchValues,searchText,searchRecord,rankSearch,highlightSearchText} from './js/search-engine.js?v=b4129240';
-import {prioritizeResults,dropdownHtml,recentPanelHtml,recordSearchFields,foundIn,dropdownRowHtml,resultsPageHtml} from './js/search-results.js?v=14d84dc0';
-import {locationEditorHtml,readLocationEditor,capturePosition,optimizePhoto,locationOf,externalGeolocationEnabled,groupExternalGeolocationDefault} from './js/geolocation.js?v=57348f45';
+import {prioritizeResults,dropdownHtml,recentPanelHtml,recordSearchFields,foundIn,dropdownRowHtml,resultsPageHtml} from './js/search-results.js?v=3b24e775';
+import {locationEditorHtml,readLocationEditor,capturePosition,optimizePhoto,locationOf,externalGeolocationEnabled,groupExternalGeolocationDefault} from './js/geolocation.js?v=d2b0c493';
 import {initSmartCamera} from './js/smart-camera.js?v=abf75fd3';
 
 initSmartCamera();
@@ -967,7 +969,7 @@ window.workspaceFromHash=workspaceFromHash;
 // ── PWA SERVICE WORKER ──
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=a0d3ec8b';
+    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=ddebe112';
     navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{registration.update();if(registration.waiting)registration.waiting.postMessage({type:'SKIP_WAITING'});registration.addEventListener('updatefound',()=>{const worker=registration.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller)worker.postMessage({type:'SKIP_WAITING'});});});console.log('SW registrado e atualizado');}).catch(e=>{console.error('SW erro:',e);toast('Modo offline indisponível: '+(e.message||e),'error');});
   });
 }
@@ -1730,6 +1732,15 @@ window.alternarModoConclusao=async function(secId){
     toast(novo==='mesma_tela'?'📍 Concluídos ficam na mesma tela, marcados com ✅.':'🗂️ Concluídos voltam para a aba Concluídos.','success');openActivity(secId);
   }catch(error){toast('Não foi possível mudar: '+(error.message||error),'error');}
 };
+// Necessidades especiais por grupo (js/pipa-necessidades.js): liga/desliga em extra_fields.necessidades_especiais.
+window.alternarNecessidadesEspeciais=async function(secId){
+  const sec=S.secs.find(s=>s.id===secId);if(!sec)return;
+  const novo=!window.pipaNeeds?.groupHasNeeds(sec);
+  const ef={...recordExtra(sec),necessidades_especiais:novo};
+  try{await updateDoc(doc(db,'secretariats',secId),{extra_fields:ef,updated_at:serverTimestamp()});sec.extra_fields=ef;
+    toast(novo?'🫶 Necessidades especiais ligadas: o formulário pergunta e o card avisa.':'Necessidades especiais desligadas neste grupo (o que já foi informado fica guardado).','success');openActivity(secId);
+  }catch(error){toast(window.friendlyDbError?.(error)||'Não foi possível mudar.','error');}
+};
 window.openActivity=function(secId){
   const sec=S.secs.find(s=>s.id===secId);if(!sec)return;
   if(!S.isAdmin&&!window.userCanGroup?.(sec,'acesso')){toast('Você não tem acesso a este grupo.','error');window.renderModulo?.(window.modForSec(sec));return;}
@@ -1908,6 +1919,7 @@ window.openActivity=function(secId){
     _can&&_cp?`<button type="button" class="gcb-item" onclick="alternarExibicaoPercentual('${secId}',${_showPct?'false':'true'})">% ${_showPct?'Ocultar percentual':'Mostrar percentual'}</button>`:'',
     _can?`<button type="button" class="gcb-item" onclick="openConferenciaLink('${secId}')">🔗 Link de conferência<small>alguém confere pelo celular, sem login</small></button>`:'',
     window.uvPodeEditar?.()?`<button type="button" class="gcb-item" onclick="uvPersonalizarGrupo('${secId}')">🎛️ Personalizar esta tela<small>escolher os blocos que aparecem</small></button>`:'',
+    _can?`<button type="button" class="gcb-item" onclick="alternarNecessidadesEspeciais('${secId}')">${window.pipaNeeds?.groupHasNeeds(sec)?'🫶 Desligar necessidades especiais<small>tira a pergunta do formulário (os dados ficam guardados)</small>':'🫶 Ligar necessidades especiais<small>pergunta “Existe alguma necessidade especial?” e avisa no card</small>'}</button>`:'',
     _can&&_cp?`<button type="button" class="gcb-item" onclick="alternarModoConclusao('${secId}')">${_inl?'🗂️ Levar concluídos para a aba Concluídos<small>separa o que já terminou</small>':'📍 Manter concluídos na mesma tela<small>ficam no lugar, marcados ✅</small>'}</button>`:'',
     _can&&_cp&&sec.concluded==1?`<button type="button" class="gcb-item" onclick="_doMarkActivityUnconcluded('${secId}')">↺ Reabrir grupo</button>`:'',
     _can&&_cp&&sec.concluded!=1?`<button type="button" class="gcb-item" onclick="markActivityConcluded('${secId}')">✅ Concluir grupo</button>`:'',
@@ -1972,7 +1984,7 @@ window.openActivity=function(secId){
 document.addEventListener('click',e=>{document.querySelectorAll('details.gcb-menu[open]').forEach(d=>{if(!d.contains(e.target)||(e.target.closest('.gcb-item,.layout-option,.layout-default,.layout-reset')&&!e.target.closest('.gcb-check')))d.open=false;});},true);
 document.addEventListener('toggle',e=>{const d=e.target;if(d?.matches?.('details.gcb-menu')&&d.open)document.querySelectorAll('details.gcb-menu[open]').forEach(o=>{if(o!==d)o.open=false;});},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('details.gcb-menu[open]').forEach(d=>{d.open=false;d.querySelector('summary')?.focus();});});
-{const _openActivityBase=window.openActivity;window.openActivity=function(...args){const result=_openActivityBase.apply(this,args);try{window.decoratePipaGroup?.(args[0]);}catch(error){console.error('[pipa]',error);}try{window.decorateGroupExtras?.(args[0]);}catch(error){console.error('[grupo-extras]',error);}try{window.decorateMassSelect?.(args[0]);}catch(error){console.error('[selecao]',error);}try{window.decorateCadastroLinks?.(args[0]);}catch(error){console.error('[cadastro]',error);}try{window.universoMundoGrupo?.(args[0]);}catch(error){console.error('[universo]',error);}return result;};}
+{const _openActivityBase=window.openActivity;window.openActivity=function(...args){const result=_openActivityBase.apply(this,args);try{window.decoratePipaGroup?.(args[0]);}catch(error){console.error('[pipa]',error);}try{window.decoratePipaNeeds?.(args[0]);}catch(error){console.error('[pipa-necessidades]',error);}try{window.decorateGroupExtras?.(args[0]);}catch(error){console.error('[grupo-extras]',error);}try{window.decorateMassSelect?.(args[0]);}catch(error){console.error('[selecao]',error);}try{window.decorateCadastroLinks?.(args[0]);}catch(error){console.error('[cadastro]',error);}try{window.universoMundoGrupo?.(args[0]);}catch(error){console.error('[universo]',error);}return result;};}
 
 window.alternarControleConclusao=async function(secId,ativar){
   try{
@@ -2390,6 +2402,7 @@ window.openSecModal=function(id){
       <div class="settings-option conc-mode" role="radiogroup" aria-label="Onde ficam os concluídos"><b>✅ Onde ficam os concluídos?</b>
         <label><input type="radio" name="s-conc-modo" value="aba" ${window.groupDoneInline(s||{})?'':'checked'}> 🗂️ Vão para a aba <i>Concluídos</i> <span>(a tela mostra só o que falta)</span></label>
         <label><input type="radio" name="s-conc-modo" value="mesma_tela" ${window.groupDoneInline(s||{})?'checked':''}> 📍 Ficam na mesma tela, no mesmo lugar <span>(marcados com ✅ Concluído — ex.: EXPOCOSE)</span></label></div>
+      <label class="settings-option"><input type="checkbox" id="s-necessidades" ${window.pipaNeeds?.groupHasNeeds(s||{})?'checked':''}> 🫶 Necessidades especiais <span>(cada lançamento pergunta “Existe alguma necessidade especial?” — pessoa acamada, idoso, outros — e o card ganha o aviso)</span></label>
       <label class="settings-option"><input type="checkbox" id="s-show-progress-percentage" ${s?.show_progress_percentage!==0?'checked':''}> % Mostrar percentual de conclusão <span>(pode ficar desligado mantendo os status)</span></label>
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;background:#0e1729;border-radius:8px;padding:9px 12px;border:1px solid ${s?.controle_contas?'#f59e0b':'#1e3a5f'}"><input type="checkbox" id="s-ctrl-contas" ${s?.controle_contas?'checked':''} style="width:14px;height:14px;accent-color:#f59e0b;cursor:pointer"> 💡 Controle de Contas <span style="font-size:11px;color:var(--muted);margin-left:4px">(habilita pagamentos de contas por local, tipo e mês/ano)</span></label>
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;background:#0e1729;border-radius:8px;padding:9px 12px;border:1px solid ${s?.controle_distribuicao?'#ec4899':'#1e3a5f'}"><input type="checkbox" id="s-ctrl-dist" ${s?.controle_distribuicao?'checked':''} style="width:14px;height:14px;accent-color:#ec4899;cursor:pointer"> 🎁 Controle de Distribuição <span style="font-size:11px;color:var(--muted);margin-left:4px">(cadastro de beneficiários/pacientes com dados e quantidade mensal)</span></label>
@@ -2450,7 +2463,7 @@ window.saveSec=async function(id){
   const original=id?S.secs.find(x=>x.id===id):null;
   const auditChanges=id&&S.isAdmin?readAdminAudit('s-audit',original,S.users):null;
   const itemsViewMode=g('s-items-view-mode')?.value==='cards'?'cards':'list',subitemsViewMode=g('s-subitems-view-mode')?.value==='cards'?'cards':'list';
-  const data={name,observacoes:g('s-obs')?.value.trim()||'',responsaveis:respStr,start_date:g('s-start')?.value||null,end_date:g('s-end')?.value||null,updated_at:serverTimestamp(),extra_fields:{...recordExtra(existingGroup),show_group_external_geolocation:g('s-show-group-external-geo')?.checked===true,default_external_geolocation:g('s-default-item-external-geo')?.checked===true},controle_pendencias:gc('s-ctrl-pend'),conclusao_modo:document.querySelector('input[name="s-conc-modo"]:checked')?.value||'aba',show_progress_percentage:gc('s-show-progress-percentage'),controle_contas:gc('s-ctrl-contas'),controle_distribuicao:gc('s-ctrl-dist'),controle_estoque:gc('s-ctrl-est'),ce_nome_secretaria:g('s-ce-nome-secretaria')?.value.trim()||'',ce_titulo_controle:g('s-ce-titulo')?.value.trim()||'',show_stats:gc('s-show-stats'),show_table:itemsViewMode==='cards'||subitemsViewMode==='cards'?0:gc('s-show-table'),items_view_mode:itemsViewMode,subitems_view_mode:subitemsViewMode,show_quantitativo:gc('s-show-quant'),quantitativo_campo:g('s-qt-campo')?.value.trim()||'',show_verba:gc('s-show-verba'),verba_on_subitems:gc('s-verba-subs'),verba_sum_subitems:gc('s-verba-sum'),verba_has_obs:gc('s-verba-obs'),show_origem_verba:gc('s-show-origem-verba'),origem_verba_on_subitems:gc('s-origem-verba-subs'),origem_verba_has_obs:gc('s-origem-verba-obs'),show_documentacao:gc('s-show-documentacao'),documentacao_on_subitems:gc('s-documentacao-subs'),documentacao_has_obs:gc('s-documentacao-obs'),show_licitacao:gc('s-show-licitacao'),licitacao_on_subitems:gc('s-licitacao-subs'),licitacao_has_obs:gc('s-licitacao-obs')};
+  const data={name,observacoes:g('s-obs')?.value.trim()||'',responsaveis:respStr,start_date:g('s-start')?.value||null,end_date:g('s-end')?.value||null,updated_at:serverTimestamp(),extra_fields:{...recordExtra(existingGroup),show_group_external_geolocation:g('s-show-group-external-geo')?.checked===true,default_external_geolocation:g('s-default-item-external-geo')?.checked===true,...(g('s-necessidades')?{necessidades_especiais:g('s-necessidades').checked===true}:{})},controle_pendencias:gc('s-ctrl-pend'),conclusao_modo:document.querySelector('input[name="s-conc-modo"]:checked')?.value||'aba',show_progress_percentage:gc('s-show-progress-percentage'),controle_contas:gc('s-ctrl-contas'),controle_distribuicao:gc('s-ctrl-dist'),controle_estoque:gc('s-ctrl-est'),ce_nome_secretaria:g('s-ce-nome-secretaria')?.value.trim()||'',ce_titulo_controle:g('s-ce-titulo')?.value.trim()||'',show_stats:gc('s-show-stats'),show_table:itemsViewMode==='cards'||subitemsViewMode==='cards'?0:gc('s-show-table'),items_view_mode:itemsViewMode,subitems_view_mode:subitemsViewMode,show_quantitativo:gc('s-show-quant'),quantitativo_campo:g('s-qt-campo')?.value.trim()||'',show_verba:gc('s-show-verba'),verba_on_subitems:gc('s-verba-subs'),verba_sum_subitems:gc('s-verba-sum'),verba_has_obs:gc('s-verba-obs'),show_origem_verba:gc('s-show-origem-verba'),origem_verba_on_subitems:gc('s-origem-verba-subs'),origem_verba_has_obs:gc('s-origem-verba-obs'),show_documentacao:gc('s-show-documentacao'),documentacao_on_subitems:gc('s-documentacao-subs'),documentacao_has_obs:gc('s-documentacao-obs'),show_licitacao:gc('s-show-licitacao'),licitacao_on_subitems:gc('s-licitacao-subs'),licitacao_has_obs:gc('s-licitacao-obs')};
   if(g('s-assunto')) data.assunto=g('s-assunto').value.trim();
   let did=id;
   if(id){
@@ -2484,6 +2497,7 @@ window.openItemModal=function(id,secId,isSub,parentId,focusField){
     <div class="form-group full"><label>Nome *</label><input id="it-name" value="${esc(it?.description||'')}"></div>
     <div class="form-group full"><label>Observação</label><textarea id="it-obs">${esc(it?.observacao||'')}</textarea></div>
     ${isAttendanceSection(sec)?`<div class="form-group full">${attendanceFields(it)}</div>`:''}
+    ${groupHasNeeds(sec)?`<div class="form-group full">${needsEditorHtml(it,'it-nec')}</div>`:''}
     <div class="form-group full"><label>Responsáveis</label>${_respComboHtml(it?.responsaveis||'','it-resp-wrap')}<input type="hidden" id="it-resp" value="${esc(it?.responsaveis||'')}"></div>
     ${secretaryField}
     <div class="form-group"><label>Data Início</label><input type="date" id="it-start" value="${esc(it?.start_date||'')}"></div>
@@ -2590,6 +2604,7 @@ window.saveItem=async function(id,secId,isSub,parentId){
   const ef=collectCustomFieldValues(document,{...recordExtra(existingRecord)});
   const geoLocation=readLocationEditor('it-geo');if(geoLocation)ef.geo_location=geoLocation;else if(recordExtra(existingRecord).geo_location)ef.geo_location=null;else delete ef.geo_location;
   if(isRefillGroup(group)){try{applyRefillToExtra(ef,readRefillEditor('it-pipa'));}catch(error){toast(error.message,'error',6000);return;}}
+  try{applyNeedsToExtra(ef,readNeedsEditor('it-nec'));}catch(error){toast(error.message,'error',6000);document.getElementById('it-nec-other')?.focus();return;}
   ef.show_external_geolocation=document.getElementById('it-show-external-geo')?.checked===true;
   data.extra_fields=ef;
   const effSec=S.secs.find(s=>s.id===secId);

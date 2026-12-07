@@ -1,7 +1,7 @@
 // PDF "Relatório de demandas": um bloco por lançamento, com situação e campos na mesma área.
-import {buildDemandRecords, fmtDay} from './demand-report.js?v=36e4793b';
+import {buildDemandRecords, fmtDay} from './demand-report.js?v=cc16a0b3';
 import {drawRecordsTable, drawKpis, drawCommonBox, pdfSafe, safePdf} from './pdf-records.js?v=eeeb503f';
-import {commonValues} from './record-fields.js?v=d7293707';
+import {commonValues} from './record-fields.js?v=5c92756d';
 import {askDemandReportOptions} from './report-options.js?v=9bc1b759';
 import {recordExtra} from './atendimento-meta.js';
 

@@ -1,0 +1,62 @@
+/* Necessidades especiais nos lançamentos de água de pipa (js/pipa-necessidades.js)
+   Cor de CUIDADO (rosa/lilás acolhedor): não é erro nem atraso, é "trate com prioridade e carinho".
+   Todos os pares texto/fundo passam em WCAG AA (≥ 4,5:1). */
+:root { --need-ink: #831843; --need-strong: #9d174d; --need-soft: #fdf2f8; --need-line: #f9a8d4; --need-accent: #db2777; }
+
+/* Formulário */
+.pipa-needs-editor { margin: 14px 0; padding: 14px; border: 1px solid #fbcfe8; border-radius: 14px; background: linear-gradient(135deg, #fff7fb, #fdf4ff); color: var(--need-ink); min-width: 0; transition: border-color .2s, box-shadow .2s; }
+.pipa-needs-editor.has-needs { border-color: var(--need-accent); box-shadow: 0 0 0 3px rgba(219, 39, 119, .12); }
+.pipa-needs-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; }
+.pipa-needs-ico { font-size: 24px; line-height: 1; }
+.pipa-needs-head strong { display: block; font-size: 15px; color: var(--need-ink); }
+.pipa-needs-head small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.4; color: var(--need-strong); }
+.pipa-needs-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 8px; }
+.modal-box label.pipa-need-pill, label.pipa-need-pill { position: relative; display: flex; align-items: flex-start; gap: 8px; min-width: 0; min-height: 52px; padding: 10px 12px; border: 1.5px solid var(--need-line); border-radius: 12px; background: #fff; color: var(--need-ink) !important; cursor: pointer; transition: background .15s, border-color .15s, transform .15s; }
+label.pipa-need-pill input { flex: 0 0 auto; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--need-accent); }
+label.pipa-need-pill span { display: grid; gap: 2px; min-width: 0; }
+label.pipa-need-pill b { font-size: 13px; font-weight: 800; color: var(--need-ink); overflow-wrap: anywhere; }
+label.pipa-need-pill small { font-size: 11.5px; font-weight: 600; color: var(--need-strong); line-height: 1.3; }
+label.pipa-need-pill:hover { border-color: var(--need-accent); }
+label.pipa-need-pill:has(input:checked) { background: var(--need-soft); border-color: var(--need-accent); box-shadow: inset 4px 0 0 var(--need-accent); }
+label.pipa-need-pill:has(input:focus-visible) { outline: 3px solid rgba(219, 39, 119, .45); outline-offset: 2px; }
+label.pipa-need-pill.is-none { border-style: dashed; border-color: #cbd5e1; }
+label.pipa-need-pill.is-none b { color: #334155; }
+label.pipa-need-pill.is-none small { color: #475569; }
+label.pipa-need-pill.is-none:has(input:checked) { background: #f8fafc; border-color: #64748b; box-shadow: inset 4px 0 0 #64748b; }
+.pipa-needs-other { display: grid; gap: 6px; margin-top: 10px; font-size: 12px; font-weight: 800; color: var(--need-ink); }
+.pipa-needs-other[hidden] { display: none; }
+.pipa-needs-other input { width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px; border: 1.5px solid var(--need-accent); border-radius: 10px; background: #fff; color: #0f172a; font-size: 15px; }
+.pipa-needs-other input::placeholder { color: #6b7280; }
+.pipa-needs-preview { margin: 12px 0 0; padding: 9px 12px; border-radius: 10px; border-left: 4px solid var(--need-accent); background: #fff; color: var(--need-ink); font-size: 13px; font-weight: 700; line-height: 1.35; }
+.pipa-needs-preview[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) { .pipa-needs-editor.has-needs .pipa-needs-ico { animation: need-beat 1.8s ease-in-out 2; } }
+@keyframes need-beat { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.18); } }
+
+/* Selo no card / linha do lançamento (fica junto do nome, como o selo do pipa) */
+.pipa-needs-badge { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; max-width: 100%; margin-top: 6px; padding: 4px 9px 4px 8px; border: 1px solid var(--need-line); border-left: 4px solid var(--need-accent); border-radius: 8px; background: var(--need-soft); color: var(--need-ink); font-size: 12px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+.pipa-needs-badge b { font-weight: 900; letter-spacing: .02em; color: var(--need-ink); }
+.pipa-needs-badge i { font-style: normal; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: #fff; border: 1px solid #fbcfe8; color: var(--need-strong); }
+.item-name > .pipa-needs-badge { margin-left: 0; }
+.has-pipa-needs { box-shadow: inset 4px 0 0 var(--need-accent); }
+tr.has-pipa-needs > td:first-child { box-shadow: inset 4px 0 0 var(--need-accent); }
+tr.has-pipa-needs { box-shadow: none; }
+
+/* Fichinha no topo do grupo + faixa (grupos sem painel do pipa, ex.: cadastro reserva) */
+.pipa-needs-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px; border: 1.5px solid var(--need-accent); border-radius: 999px; background: var(--need-soft); color: var(--need-ink); font-size: 12px; font-weight: 800; text-align: left; cursor: pointer; }
+.pipa-needs-chip b { font-size: 16px; color: var(--need-ink); white-space: nowrap; }
+.pipa-needs-chip span { display: grid; gap: 1px; }
+.pipa-needs-chip small { font-size: 11px; font-weight: 700; color: var(--need-strong); }
+.pipa-needs-chip[aria-pressed="true"] { background: var(--need-strong); border-color: var(--need-strong); color: #fff; }
+.pipa-needs-chip[aria-pressed="true"] :is(b, small) { color: #fff; }
+.pipa-needs-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid #fbcfe8; border-left: 4px solid var(--need-accent); border-radius: 14px; background: linear-gradient(135deg, #fff7fb, #fdf4ff); color: var(--need-ink); min-width: 0; }
+.pipa-needs-strip > span { font-size: 22px; line-height: 1; }
+.pipa-needs-strip > div { flex: 1 1 220px; min-width: min(220px, 100%); }
+.pipa-needs-strip strong { display: block; font-size: 14px; color: var(--need-ink); }
+.pipa-needs-strip small { display: block; margin-top: 2px; font-size: 12px; color: var(--need-strong); }
+@media (max-width: 640px) { .pipa-group-chips .pipa-needs-chip { flex: 1 1 100%; justify-content: center; } }
+
+/* Filtro "Ver só esses" */
+#content[data-pipa-needs-only] .pipa-needs-host:not(.has-pipa-needs):not(:has(.has-pipa-needs)) { display: none !important; }
+
+/* Mapa (popup e lista) */
+.geo-pipa-needs { display: block; margin-top: 6px; padding: 4px 8px; border: 1px solid var(--need-line); border-left: 4px solid var(--need-accent); border-radius: 7px; background: var(--need-soft); color: var(--need-ink); font-style: normal; font-size: 12px; font-weight: 800; line-height: 1.3; }

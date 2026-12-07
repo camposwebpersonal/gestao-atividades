@@ -720,3 +720,15 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 - Cada ficha destaca: nº do processo, data da concessão, prazo/validade ("Medida válida até", calculada a partir do prazo), distância mínima (m), tornozeleira (Determinada/Concedida/Instalada-entregue) e PR/UPR da vítima (Determinado/Concedido/Entregue) — múltipla escolha.
 - Alerta de vencimento: ≤45 dias verde, ≤30 amarelo, ≤15 vermelho, vencida cinza — na lista, na ficha web, na Casa Lilás e na faixa "MEDIDA PROTETIVA" do PDF (`mulherMedidaAlerta`).
 - Nunca inventar validade: sem prazo na decisão, deixar em branco.
+
+## Necessidades especiais nos lançamentos (regra do usuário, 07/12/2026)
+- Pergunta "Existe alguma necessidade especial?" no formulário do item/subitem: ✋ NÃO · 🛏️ PESSOA ACAMADA · 🧓 IDOSO ·
+  ✍️ OUTROS (ESPECIFICAR) (múltipla escolha; "Outros" exige descrição). `js/pipa-necessidades.js` + `css/pipa-necessidades.css`.
+- Gravado em `extra_fields.pipa_necessidades` (['acamado','idoso','outros']) + `pipa_necessidade_outros` (prefixo interno pipa_).
+- Ligado por padrão em todo grupo de água de pipa (nome com "pipa", inclusive o CADASTRO RESERVA do Gabinete) e opcional em
+  QUALQUER grupo: ⚙️ Mais › 🫶 Ligar/Desligar necessidades especiais ou ✏️ Editar grupo (`extra_fields.necessidades_especiais`
+  true/false; `groupHasNeeds`). Desligar só tira a pergunta; os dados ficam guardados.
+- Aviso: selo rosa "🫶 NECESSIDADE ESPECIAL · 🛏️ PESSOA ACAMADA…" junto do nome do card/linha (autoria.js) e faixa lateral rosa;
+  fichinha "🫶 N com necessidade especial" no painel do pipa (ou faixa própria) que filtra só esses; linha no popup/lista do
+  mapa; campo "Necessidade especial" na tela e no PDF (`controlFields`). Cor de CUIDADO rosa/lilás (não é erro).
+  Testes: `tests/pipa-necessidades.test.mjs` e `tests/pipa-necessidades.browser.cjs`.

@@ -96,6 +96,16 @@ export function controlFields(record, group, isSub = false) {
   if ((on('origem_verba') || on('verba')) && record?.origem_verba) out.push({key: 'origem_verba', label: 'Origem da verba', value: String(record.origem_verba)});
   if (on('documentacao') && record?.documentacao != null && record.documentacao !== '') out.push({key: 'documentacao', label: 'Documentação', value: Number(record.documentacao) === 1 ? 'Concluída' : 'Pendente', ok: Number(record.documentacao) === 1});
   if (on('licitacao') && record?.licitacao != null && record.licitacao !== '') out.push({key: 'licitacao', label: 'Licitação', value: Number(record.licitacao) === 1 ? 'Concluída' : 'Pendente', ok: Number(record.licitacao) === 1});
+  // Necessidade especial (grupos de água de pipa, js/pipa-necessidades.js): tela e PDF.
+  const nx = recordExtraOf(record);
+  const nk = Array.isArray(nx.pipa_necessidades) ? nx.pipa_necessidades : [];
+  const no = String(nx.pipa_necessidade_outros || '').trim();
+  if (nk.length || no) {
+    const names = {acamado: 'PESSOA ACAMADA', idoso: 'IDOSO'};
+    const parts = nk.filter(k => k !== 'outros').map(k => names[k] || String(k).toUpperCase());
+    if (nk.includes('outros') || no) parts.push(no ? no.toLocaleUpperCase('pt-BR') : 'OUTROS');
+    out.push({key: 'necessidade_especial', label: 'Necessidade especial', value: parts.join(', ')});
+  }
   // Conferência por link provisório (js/link-conferencia.js): aparece em tela e PDF quando o lançamento foi conferido.
   const cf = record?.conferencia || recordExtraOf(record).conferencia;
   if (cf && typeof cf === 'object' && cf.em) {
