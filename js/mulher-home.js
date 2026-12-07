@@ -8,7 +8,7 @@
  *  • "Pulso do cuidado" (em acompanhamento, medidas protetivas, ocorrências em 30 dias, retornos da semana);
  *  • agenda de retornos (atrasados em âmbar, nunca vermelho alarmante) e últimas ocorrências;
  *  • "Espaços" da secretaria em mosaico (os grupos), cada um com ícone, cor e frase próprios;
- *  • "Rede de apoio": telefones do último levantamento da rede (toque para ligar) + 180 e 190.
+ *  • "Rede de apoio": telefones do último levantamento da rede (toque para ligar) + 180, 190, 197 Mulher e 0800 281 8187.
  * Modo clássico (grade de grupos com editar/transferir/excluir) continua a um toque. */
 (function () {
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -126,6 +126,8 @@
         <div class="mh-contatos">
           <a class="mh-contato is-urgente" href="tel:180"><b>180</b><small>Central de Atendimento à Mulher · 24h, gratuito</small></a>
           <a class="mh-contato is-urgente" href="tel:190"><b>190</b><small>Polícia Militar · emergência</small></a>
+          <a class="mh-contato is-urgente" href="tel:197"><b>197 Mulher</b><small>Polícia Civil de PE · denúncia e medida protetiva</small></a>
+          <a class="mh-contato is-urgente" href="tel:08002818187"><b>0800 281 8187</b><small>Ouvidoria da Mulher de PE · 24h, gratuito</small></a>
           ${rede.map(e => `<${tel(e.telefone) ? `a href="tel:${tel(e.telefone)}"` : 'span'} class="mh-contato"><b>${esc(e.nome)}</b><small>${esc([e.tipo, e.telefone].filter(Boolean).join(' · ') || 'sem telefone informado')}</small></${tel(e.telefone) ? 'a' : 'span'}>`).join('')}
           ${!rede.length && lev ? `<button type="button" class="mh-contato is-add" onclick="openActivity(${arg(lev.id)})"><b>🗺️ Levantamento da rede</b><small>abrir e preencher</small></button>` : ''}
         </div></section>

@@ -41,7 +41,7 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
   assert.match(await txt(page, '.mh-agenda'), /há \d+ d.*JOANA PEREIRA LIMA.*em \d+ d.*MARIA DAS DORES SILVA/);
   assert.equal(await page.locator('.mh-espaco').count(), 4);
   assert.equal(await page.locator('.mh-espaco.is-big').count(), 2);
-  assert.deepEqual(await page.$$eval('.mh-contato[href]', a => a.map(x => x.getAttribute('href'))), ['tel:180', 'tel:190', 'tel:8738411111']);
+  assert.deepEqual(await page.$$eval('.mh-contato[href]', a => a.map(x => x.getAttribute('href'))), ['tel:180', 'tel:190', 'tel:197', 'tel:08002818187', 'tel:8738411111']);
   // busca instantânea de fichas
   await page.fill('#mh-busca', '111.222');
   await page.waitForSelector('#mh-find-res button');
