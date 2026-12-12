@@ -24,7 +24,8 @@
 <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"></noscript>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="js/ordenacao-visual.js?v=92387ef1"></script>
-<script src="js/controle-contas.js?v=6db8499a"></script>
+<script src="js/controle-contas.js?v=7c793687"></script>
+<script src="js/contas-facil.js?v=3b836c88"></script>
 <script src="js/controle-multas.js?v=ca190986"></script>
 <script src="js/controle-leite.js?v=f832d200"></script>
 <script src="js/pdf-layout.js?v=1bbcee81"></script>
@@ -453,6 +454,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/completed-compact.css?v=2a632db3">
 <link rel="stylesheet" href="css/contas-relatorio.css?v=74b0b3e7">
 <link rel="stylesheet" href="css/contas-neuro.css?v=59e44ef9">
+<link rel="stylesheet" href="css/contas-facil.css?v=f4530d52">
 <link rel="stylesheet" href="css/mulher-home.css?v=8cafb3a0">
 <link rel="stylesheet" href="css/secretaria-mulher.css?v=9c9fbb8c">
 <link rel="stylesheet" href="css/neuro-groups.css?v=a756f9dd">
@@ -969,7 +971,7 @@ window.workspaceFromHash=workspaceFromHash;
 // ── PWA SERVICE WORKER ──
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=ddebe112';
+    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=00425e24';
     navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{registration.update();if(registration.waiting)registration.waiting.postMessage({type:'SKIP_WAITING'});registration.addEventListener('updatefound',()=>{const worker=registration.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller)worker.postMessage({type:'SKIP_WAITING'});});});console.log('SW registrado e atualizado');}).catch(e=>{console.error('SW erro:',e);toast('Modo offline indisponível: '+(e.message||e),'error');});
   });
 }
