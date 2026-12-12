@@ -122,17 +122,52 @@ function summaryMessage(list: {c: Ctx; op: string}[]): string {
   return text.length > MAX_LEN ? text.slice(0, MAX_LEN - 30) + '\n…' : text;
 }
 
-// ── envio (CallMeBot) ──
-async function sendCallMeBot(phone: string, apikey: string, text: string) {
+// ── envio ──
+// Qual serviço envia: WHATSAPP_PROVIDER = 'callmebot' (padrão, grátis e sem garantia) ou 'meta'
+// (API oficial do WhatsApp Cloud). Para 'meta': META_WA_TOKEN (token permanente do usuário de
+// sistema), META_WA_PHONE_ID (ID do número), META_WA_TEMPLATE (nome do modelo de utilidade aprovado,
+// com {{1}} = título e {{2}} = link) e META_WA_LANG (padrão pt_BR). Segredos só no Supabase.
+const PROVIDER = (Deno.env.get('WHATSAPP_PROVIDER') || 'callmebot').toLowerCase() === 'meta' ? 'meta' : 'callmebot';
+type SendResult = {ok: boolean; detail: string};
+const short = (body: string) => body.length > 260 ? body.slice(0, 50) + ' … ' + body.slice(-200) : body;
+
+// A CallMeBot responde 200/203 mesmo quando NÃO entrega: a resposta repete o texto e termina com
+// "Message queued" (enviado) ou "Message not sent" (ex.: "You have 0 messages left ... subscribe").
+// Só olhamos o fim da resposta, para o texto do próprio aviso não confundir a checagem.
+export function callMeBotFailed(status: number, body: string) {
+  if (status < 200 || status >= 300) return true;
+  const tail = body.slice(-200); // o fim da resposta é só a linha de situação
+  if (/not sent|0 messages? left|apikey is invalid|invalid apikey|wrong apikey|not (been )?activated|is banned|blocked|limit reached|too many/i.test(tail)) return true;
+  return !/message queued/i.test(tail);
+}
+async function sendCallMeBot(phone: string, apikey: string, text: string): Promise<SendResult> {
   const url = `https://api.callmebot.com/whatsapp.php?phone=%2B${phone}&apikey=${encodeURIComponent(apikey)}&text=${encodeURIComponent(text)}`;
   const res = await fetch(url);
   const body = (await res.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  // A CallMeBot responde 200/203 repetindo o texto e uma linha de situação. Só é falha quando a
-  // resposta diz explicitamente que a chave é inválida, o número não foi ativado ou está bloqueado.
-  const failed = /apikey is invalid|invalid apikey|wrong apikey|not (been )?activated|is banned|blocked|limit reached|too many/i.test(body);
-  const ok = res.ok && !failed;
-  const tail = body.length > 260 ? body.slice(0, 50) + ' … ' + body.slice(-200) : body;
-  return {ok, detail: `${res.status} ${tail}`};
+  return {ok: !callMeBotFailed(res.status, body), detail: `CallMeBot ${res.status} ${short(body)}`};
+}
+
+// Parâmetros de modelo não aceitam quebra de linha, tabulação nem mais de 4 espaços seguidos.
+export const templateParam = (v: unknown, n = 300) => cut(String(v ?? '').replace(/[\r\n\t]+/g, ' · ').replace(/ {4,}/g, '   '), n) || '-';
+async function sendMeta(phone: string, titulo: string, link: string): Promise<SendResult> {
+  const token = Deno.env.get('META_WA_TOKEN'), phoneId = Deno.env.get('META_WA_PHONE_ID'), template = Deno.env.get('META_WA_TEMPLATE');
+  if (!token || !phoneId || !template) return {ok: false, detail: 'Meta: faltam META_WA_TOKEN, META_WA_PHONE_ID ou META_WA_TEMPLATE nos segredos do Supabase.'};
+  const res = await fetch(`https://graph.facebook.com/v23.0/${encodeURIComponent(phoneId)}/messages`, {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({messaging_product: 'whatsapp', to: phone, type: 'template', template: {
+      name: template, language: {code: Deno.env.get('META_WA_LANG') || 'pt_BR'},
+      components: [{type: 'body', parameters: [{type: 'text', text: templateParam(titulo, 300)}, {type: 'text', text: templateParam(link, 500)}]}]}}),
+  });
+  const data = await res.json().catch(() => ({}));
+  const id = data?.messages?.[0]?.id;
+  // 200 com id = a Meta aceitou; a entrega final chega pelo webhook (ainda não ligado).
+  return res.ok && id ? {ok: true, detail: `Meta aceitou (${id})`} : {ok: false, detail: `Meta ${res.status} ${short(String(data?.error?.message || JSON.stringify(data)))}`};
+}
+
+const needsKey = () => PROVIDER === 'callmebot';
+async function sendTo(r: Rec, titulo: string, text: string, link: string): Promise<SendResult> {
+  return PROVIDER === 'meta' ? sendMeta(r.telefone, titulo, link) : sendCallMeBot(r.telefone, r.apikey, text);
 }
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -141,12 +176,12 @@ async function recipientsFor(c: Ctx, op: string) {
   return (data || []).filter((r: Rec) => (r.eventos === 'todos' || op === 'insert') && (r.escopo === 'todos' || (r.escopo === 'secretaria' && r.escopo_id === c.secretaria?.id) || (r.escopo === 'grupo' && r.escopo_id === c.group?.id)));
 }
 
-async function deliver(recipients: Rec[], titulo: string, text: string, outboxIds: number[]) {
+async function deliver(recipients: Rec[], titulo: string, text: string, link: string, outboxIds: number[]) {
   let sent = 0, failed = 0;
   for (const r of recipients) {
-    if (!r.apikey) { await db.from('whatsapp_log').insert({recipient_id: r.id, nome: r.nome, telefone: r.telefone, titulo, mensagem: text, status: 'aguardando-chave', detalhe: 'Destinatário ainda sem a chave da CallMeBot.', outbox_ids: outboxIds}); continue; }
+    if (needsKey() && !r.apikey) { await db.from('whatsapp_log').insert({recipient_id: r.id, nome: r.nome, telefone: r.telefone, titulo, mensagem: text, status: 'aguardando-chave', detalhe: 'Destinatário ainda sem a chave da CallMeBot.', outbox_ids: outboxIds}); continue; }
     try {
-      const out = await sendCallMeBot(r.telefone, r.apikey, text);
+      const out = await sendTo(r, titulo, text, link);
       out.ok ? sent++ : failed++;
       await db.from('whatsapp_log').insert({recipient_id: r.id, nome: r.nome, telefone: r.telefone, titulo, mensagem: text, status: out.ok ? 'enviado' : 'erro', detalhe: out.detail, outbox_ids: outboxIds});
     } catch (e) {
@@ -189,7 +224,9 @@ async function processQueue() {
     if (!recipients.length) { await db.from('whatsapp_outbox').update({status: 'ignorado', detalhe: 'Nenhum destinatário para este grupo.'}).in('id', ids); continue; }
     const text = relevant.length === 1 ? detailedMessage(relevant[0].c, relevant[0].op, relevant[0].before) : summaryMessage(relevant);
     const titulo = relevant.length === 1 ? cut(relevant[0].c.record.description, 90) : `${relevant.length} lançamentos · ${cut(relevant[0].c.group?.name, 60)}`;
-    const {sent, failed} = await deliver(recipients, titulo, text, ids);
+    const one = relevant.length === 1 ? relevant[0].c : null;
+    const link = one ? `${SITE}#foco/${one.table}/${encodeURIComponent(one.record.id)}` : (relevant[0].c.group ? `${SITE}#activity/${encodeURIComponent(relevant[0].c.group.id)}` : SITE);
+    const {sent, failed} = await deliver(recipients, titulo, text, link, ids);
     if (failed && !sent) await db.from('whatsapp_outbox').update({status: 'erro', detalhe: 'Falha no envio (veja o histórico).'}).in('id', ids);
   }
   return {grupos};
@@ -227,17 +264,17 @@ Deno.serve(async req => {
   if (!admin) return json({error: 'Somente administradores.'}, 401);
   const pick = body.table && body.id ? {table: String(body.table), id: String(body.id)} : await latestRecord();
   if (body.action === 'preview') {
-    if (!pick) return json({text: 'Ainda não há lançamentos para montar a prévia.'});
+    if (!pick) return json({provider: PROVIDER, text: 'Ainda não há lançamentos para montar a prévia.'});
     const c = await context(pick.table, pick.id);
-    return json({text: c ? detailedMessage(c, 'insert', null) : 'Lançamento não encontrado.'});
+    return json({provider: PROVIDER, text: c ? detailedMessage(c, 'insert', null) : 'Lançamento não encontrado.'});
   }
   if (body.action === 'test') {
     const {data: r} = await db.from('whatsapp_recipients').select('id,nome,telefone,apikey').eq('id', body.recipient_id).maybeSingle();
     if (!r) return json({ok: false, detail: 'Destinatário não encontrado.'}, 404);
-    if (!r.apikey) return json({ok: false, detail: 'Informe a chave da CallMeBot deste número antes de testar.'}, 400);
+    if (needsKey() && !r.apikey) return json({ok: false, detail: 'Informe a chave da CallMeBot deste número antes de testar.'}, 400);
     const c = pick ? await context(pick.table, pick.id) : null;
     const text = '🧪 *TESTE DE AVISO*\nSe você recebeu esta mensagem, os avisos por WhatsApp estão funcionando.\n\nExemplo com o último lançamento:\n\n' + (c ? detailedMessage(c, 'insert', null) : '(sem lançamentos)');
-    const out = await sendCallMeBot(r.telefone, r.apikey, text.slice(0, MAX_LEN));
+    const out = await sendTo(r, 'Teste de aviso' + (c ? ' · ' + cut(c.record.description, 80) : ''), text.slice(0, MAX_LEN), c ? `${SITE}#foco/${c.table}/${encodeURIComponent(c.record.id)}` : SITE);
     await db.from('whatsapp_log').insert({recipient_id: r.id, nome: r.nome, telefone: r.telefone, titulo: 'Teste de aviso', mensagem: text, status: out.ok ? 'enviado' : 'erro', detalhe: out.detail});
     return json(out, out.ok ? 200 : 502);
   }
