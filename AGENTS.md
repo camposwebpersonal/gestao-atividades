@@ -766,3 +766,6 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 - `css/site-facil.css` (antes do contrast-guard): Desfazer/Refazer só aparecem quando há o que desfazer; rodapé dos formulários (Salvar/Cancelar/Excluir) fica fixo embaixo e o Salvar repetido do topo some; estado vazio dos módulos explica o próximo passo; "Excluir selecionados" só aparece com grupos e fica apagado até marcar algum.
 - Textos dos formulários em linguagem do dia a dia ("Cor do card", "Ícone do card"). Não volte a usar rótulos técnicos.
 - Celular e tablet (o site é muito usado no celular): conferir sempre em 360, 390, 768 e 1024px. No tablet deitado (961–1280px) o cabeçalho encolhe a busca e esconde o nome do usuário para o Sair caber; no tablet (621–1099px) a linha do lançamento mostra o nome em cima e situação + botões juntos embaixo. Nada pode passar da largura da tela.
+
+## CEDOCA = leite de cabra (correção do Ricardo, 12/12/2026)
+- O CEDOCA é um centro de produção de leite de cabra e derivados, não de crianças/juventude. Ícone de cabra 🐐 (pedido dele: "Eu quero um ícone de cabra"), ilustração "leite" (garrafa de leite e queijo) e ícone de cabra `goat` no painel. Os balões (🎈 "Ninho de Sonhos") ficam só para nomes com CRIANÇA/ADOLESC/JUVENTUDE. A Secretaria da Mulher tem ícone próprio no painel (coração lilás).
