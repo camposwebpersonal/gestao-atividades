@@ -332,7 +332,7 @@ Deno.serve(async req => {
     const falta = missing(r);
     if (falta) return json({ok: false, detail: falta}, 400);
     const c = pick ? await context(pick.table, pick.id) : null;
-    const text = '🧪 *TESTE DE AVISO*\nSe você recebeu esta mensagem, os avisos por WhatsApp estão funcionando.\n\nExemplo com o último lançamento:\n\n' + (c ? detailedMessage(c, 'insert', null) : '(sem lançamentos)');
+    const text = '🧪 *TESTE DE AVISO*\nSe você recebeu esta mensagem, os avisos do Gestão de Atividades estão funcionando.\n\nExemplo com o último lançamento:\n\n' + (c ? detailedMessage(c, 'insert', null) : '(sem lançamentos)');
     const out = await sendTo(r, 'Teste de aviso' + (c ? ' · ' + cut(c.record.description, 80) : ''), text.slice(0, MAX_LEN), c ? `${SITE}#foco/${c.table}/${encodeURIComponent(c.record.id)}` : SITE);
     await db.from('whatsapp_log').insert({recipient_id: r.id, nome: r.nome, telefone: r.telefone, titulo: 'Teste de aviso', mensagem: text, status: out.ok ? 'enviado' : 'erro', detalhe: out.detail});
     return json(out, out.ok ? 200 : 502);
