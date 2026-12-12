@@ -73,8 +73,9 @@
 }
 
 /* ── Neuroarquitetura (12/12/2026): a situação numa frase antes dos números ── */
-#content .activity-stats.gcb-stats[data-nc]{flex-wrap:wrap!important;row-gap:8px!important}
-#content .nc-pulso{display:flex;align-items:center;gap:12px;flex:1 1 100%;min-width:0;padding:9px 16px 9px 9px;border-radius:16px;background:linear-gradient(120deg,#ecfdf5 0%,#f0f9ff 62%,#f5f3ff 100%);border:1px solid #cde7df;box-shadow:0 2px 12px rgba(15,118,110,.07);color:#0b3b36}
+#content .gcb-stats[data-nc] .activity-stat.is-pct{display:none!important}
+#content[data-uv-off~="resumo"] .nc-pulso{display:none!important}
+#content .nc-pulso{display:flex;align-items:center;gap:12px;min-width:0;margin:0 0 10px;padding:9px 16px 9px 9px;border-radius:16px;background:linear-gradient(120deg,#ecfdf5 0%,#f0f9ff 62%,#f5f3ff 100%);border:1px solid #cde7df;box-shadow:0 2px 12px rgba(15,118,110,.07);color:#0b3b36}
 #content .nc-pulso.is-atencao{background:linear-gradient(120deg,#fffbeb 0%,#fff7ed 100%);border-color:#f3d39b;color:#5a3604}
 #content .nc-pulso.is-feito{background:linear-gradient(120deg,#ecfdf5 0%,#f0fdf4 55%,#fefce8 100%);border-color:#b6e2c4;color:#0f3d24}
 #content .nc-anel{--p:0;--c:#0f766e;flex:0 0 auto;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) calc(var(--p) * 1%),#d6e9e4 0)}

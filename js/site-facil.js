@@ -66,7 +66,8 @@
     el.innerHTML = `<span class="nc-anel" style="--p:${pct}" aria-hidden="true"><b>${mostraPct ? pct + '%' : conc + '/' + total}</b></span><span class="nc-frase"><b></b><small></small></span>`;
     el.querySelector('.nc-frase b').textContent = (mood === 'atencao' ? '⏰ ' : '') + frase;
     el.querySelector('.nc-frase small').textContent = sub;
-    st.prepend(el);
+    const linha = st.closest('.activity-command-summary-row');
+    if (linha) linha.before(el); else st.before(el);
     const zero = st.querySelector('.activity-stat.is-zero span');
     if (zero && !atras) zero.textContent = 'atrasados · tudo no prazo';
   }
