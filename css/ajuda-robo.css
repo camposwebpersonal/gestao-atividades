@@ -63,8 +63,9 @@ body.ajr-open{overflow:hidden}
 .ajr-tabs{display:none;gap:6px;padding:8px 12px 0;background:var(--ajr-bg)}
 .ajr-tab{flex:1 1 0;min-height:42px;border:1px solid var(--ajr-line);border-bottom:0;border-radius:12px 12px 0 0;background:#e8f2f6;color:#2f4a5e;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
 .ajr-tab[aria-selected="true"]{background:#ffffff;color:#0c2f45;box-shadow:inset 0 3px 0 #14a39a}
-.ajr-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);flex:1 1 auto;min-height:0}
-.ajr-chat{display:flex;flex-direction:column;gap:12px;padding:16px 18px;overflow-y:auto;overscroll-behavior:contain;background:#ffffff}
+/* A linha da grade tem altura fixa (minmax(0,1fr)): sem isso a conversa crescia para baixo, fora da tela, sem rolar. */
+.ajr-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);grid-template-rows:minmax(0,1fr);flex:1 1 auto;min-height:0}
+.ajr-chat{display:flex;flex-direction:column;gap:12px;min-height:0;padding:16px 18px;overflow-y:auto;overscroll-behavior:contain;background:#ffffff}
 .ajr-side{display:flex;flex-direction:column;gap:10px;min-height:0;padding:14px 14px 16px;overflow-y:auto;overscroll-behavior:contain;background:var(--ajr-bg);border-left:1px solid var(--ajr-line)}
 .ajr-side h3,.ajr-sec-title{margin:4px 2px 0;font-size:12px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#0b5f94}
 .ajr-side-note{margin:0 2px;font-size:12px;line-height:1.35;color:#3c556a}
@@ -144,6 +145,15 @@ body.ajr-open{overflow:hidden}
 .ajr-gesto.is-main .ajr-gesto-txt b{color:#ffffff}
 .ajr-gesto.is-main .ajr-gesto-txt small{color:#e3f6f3}
 
+/* "Digitando…": a pessoa vê na hora que a pergunta chegou. */
+.ajr-typing{display:inline-flex;gap:5px;align-items:center;padding:4px 2px}
+.ajr-typing i{width:8px;height:8px;border-radius:50%;background:#0f766e;animation:ajr-dot 1s ease-in-out infinite}
+.ajr-typing i:nth-child(2){animation-delay:.15s}.ajr-typing i:nth-child(3){animation-delay:.3s}
+@keyframes ajr-dot{0%,100%{opacity:.35;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+.ajr-ask.is-empty input{border-color:#b45309;box-shadow:0 0 0 3px rgba(180,83,9,.18)}
+.ajr-ask-hint{flex:1 0 100%;margin:0;font-size:13px;color:#8a3c06;font-weight:700}
+.ajr-ask{flex-wrap:wrap}
+
 @media (max-width:860px){
   .ajr-body{grid-template-columns:minmax(0,1fr)}
   .ajr-tabs{display:flex}
@@ -182,6 +192,7 @@ body.ajr-open{overflow:hidden}
   .ajr-fab-bubble{font-size:12px;padding:6px 10px}
 }
 @media (prefers-reduced-motion:reduce){
+  .ajr-typing i{animation:none}
   .ajr-gesto,.ajr-gesto:hover{transition:none;transform:none}
   .ajr-anim *,.ajr-win,.ajr-msg,.ajr-spot,.ajr-spot-tip{animation:none!important}
   .ajr-fab,.ajr-fab-bot{transition:none}

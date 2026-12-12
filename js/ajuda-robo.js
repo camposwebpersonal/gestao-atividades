@@ -331,18 +331,33 @@
     if (isAdmin() && typeof W.openWhatsappAvisos === 'function') add('🔔', 'Avisos', 'Telegram e resumos', GO.avisos, 'cad');
     return list;
   }
-  function placeMatches(q, list = places()) {
+  // Raiz da palavra: "luminaria" acha "iluminação", "solicitacao" acha "solicitações".
+  const root = w => (w.length >= 7 ? w.slice(0, w.length - 3) : w.length >= 5 ? w.slice(0, 5) : w);
+  // Palavras do dia a dia que levam a nomes de grupos (ex.: "lâmpada" → "luminárias", "iluminação").
+  const PLACE_SYN = {lampada: 'lumin', lampadas: 'lumin', poste: 'lumin', postes: 'lumin', luz: 'lumin', luzes: 'lumin', refletor: 'lumin', buraco: 'pavim', asfalto: 'pavim', calcamento: 'calcad', lixo: 'limpez', entulho: 'limpez', agua: 'abastec', remedio: 'medicament', consulta: 'saude', exame: 'saude', escola: 'educac', merenda: 'educac'};
+  function wordHit(n, w) {
+    if (n.includes(w)) return 1;
+    if (PLACE_SYN[w] && n.includes(PLACE_SYN[w])) return .8;
+    if (w.length >= 5 && n.includes(root(w))) return .8;
+    if (w.length >= 5 && n.split(' ').some(x => near(x, w))) return .7;
+    return 0;
+  }
+  // loose: vale achar parte das palavras (perguntas livres). Sem loose: todas as palavras (filtro da lista).
+  function placeMatches(q, list = places(), loose = false) {
     const words = norm(q).split(' ').filter(w => w && !STOP.has(w));
     if (!words.length) return [];
+    const strong = words.filter(w => w.length >= 4 && !CANON[w] && !CANON[root(w)]);
     return list.map(p => {
-      const n = p._n; let hit = 0;
-      words.forEach(w => { if (n.includes(w)) hit += 1; else if (w.length >= 5 && n.split(' ').some(x => near(x, w))) hit += .7; });
-      return {p, s: hit / words.length + (norm(p.t).startsWith(words[0]) ? .2 : 0)};
-    }).filter(x => x.s >= .99).sort((a, b) => b.s - a.s || a.p.t.length - b.p.t.length).map(x => x.p);
+      const n = p._n; let hit = 0, strongHit = 0;
+      words.forEach(w => { const h = wordHit(n, w); hit += h; if (h && strong.includes(w)) strongHit += h; });
+      const s = hit / words.length + (norm(p.t).startsWith(words[0]) ? .2 : 0);
+      const ok = loose ? (strong.length ? strongHit >= .7 : s >= .99) : s >= .99;
+      return {p, s: s + strongHit, ok};
+    }).filter(x => x.ok).sort((a, b) => b.s - a.s || a.p.t.length - b.p.t.length).map(x => x.p);
   }
 
   // ── busca nas respostas ──────────────────────────────────────
-  function answer(q) {
+  function answer(q, min = 3) {
     const tk = tokens(q);
     if (!tk.size) return [];
     return ENTRIES.filter(allowed).map(e => {
@@ -354,7 +369,7 @@
         else if (!t.startsWith('#') && t.length >= 5 && [...e._tk].some(x => !x.startsWith('#') && near(x, t))) s += 1;
       });
       return {e, s};
-    }).filter(x => x.s >= 3).sort((a, b) => b.s - a.s).map(x => x.e);
+    }).filter(x => x.s >= min).sort((a, b) => b.s - a.s).map(x => x.e);
   }
 
   // ── montagem da tela ─────────────────────────────────────────
@@ -408,7 +423,7 @@
     input = ov.querySelector('.ajr-ask input');
     ov.addEventListener('click', ev => {
       if (ev.target === ov) return close();
-      const b = ev.target.closest('[data-ajr],[data-tab],[data-entry],[data-act],[data-place],[data-pick]');
+      const b = ev.target.closest('[data-ajr],[data-tab],[data-entry],[data-act],[data-place],[data-pick],[data-create]');
       if (!b || !ov.contains(b) || b === win) return;
       if (b.dataset.ajr === 'close') return close();
       if (b.dataset.ajr === 'dicas') { setTab('chat'); return dicas(); }
@@ -419,8 +434,12 @@
       if (b.dataset.act) return runAction(b.dataset.act);
       if (b.dataset.place) return goPlace(b.dataset.place);
       if (b.dataset.pick) return pickGroup(b.dataset.pick);
+      if (b.dataset.create) return createIn(b.dataset.create);
     });
-    ov.querySelector('.ajr-ask').addEventListener('submit', ev => { ev.preventDefault(); ask(input.value); });
+    const form = ov.querySelector('.ajr-ask');
+    form.addEventListener('submit', ev => { ev.preventDefault(); send(); });
+    form.querySelector('.send').addEventListener('click', ev => { ev.preventDefault(); send(); });
+    input.addEventListener('input', () => { form.classList.remove('is-empty'); form.querySelector('.ajr-ask-hint')?.remove(); });
     ov.addEventListener('keydown', ev => {
       if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
       if (ev.key === 'Tab') trapFocus(ev);
@@ -461,14 +480,23 @@
     el.className = 'ajr-msg';
     el.innerHTML = `<div class="ajr-msg-av">${botSvg()}</div><div class="ajr-card">${html}</div>`;
     chat.appendChild(el);
-    el.scrollIntoView({block: 'start', behavior: reduce() ? 'auto' : 'smooth'});
+    showMsg(el);
     return el;
+  }
+  function showMsg(el) {
+    const go = () => {
+      if (!el.isConnected) return;
+      const top = el.getBoundingClientRect().top - chat.getBoundingClientRect().top + chat.scrollTop - 8;
+      chat.scrollTop = Math.max(0, Math.min(top, chat.scrollHeight - chat.clientHeight));
+    };
+    go(); requestAnimationFrame(go); setTimeout(go, 160); setTimeout(go, 420);
   }
   function meMsg(text) {
     const el = D.createElement('div');
     el.className = 'ajr-msg me';
     el.innerHTML = `<div class="ajr-card">${esc(text)}</div>`;
     chat.appendChild(el);
+    showMsg(el);
   }
   const chip = e => `<button type="button" class="ajr-chip" data-entry="${e.id}">${e.ic} ${esc(e.t)}</button>`;
   const chips = list => `<div class="ajr-chips">${list.map(chip).join('')}</div>`;
@@ -534,26 +562,75 @@
   }
 
   // ── perguntar ────────────────────────────────────────────────
-  function ask(q) {
-    q = String(q || '').trim();
-    if (!q) return;
-    input.value = '';
-    setTab('chat');
-    meMsg(q);
-    const hits = answer(q);
-    const pl = placeMatches(q).slice(0, 4);
-    chat._places = chat._places || {};
-    const plHtml = pl.length ? `<div class="ajr-places">${pl.map(p => { const k = 'q' + (++actSeq); chat._places[k] = p; return `<button type="button" class="ajr-place" data-place="${k}"><span class="ajr-place-ico" aria-hidden="true">${esc(p.ic)}</span><span class="ajr-place-txt"><b>${esc(p.t)}</b><small>${esc(p.sub)}</small></span><span class="ajr-place-go" aria-hidden="true">Ir ➜</span></button>`; }).join('')}</div>` : '';
-    if (hits.length) {
-      botMsg(entryHtml(hits[0]) + (hits.length > 1 ? `<p class="ajr-small" style="margin-top:10px">Também pode ser:</p>${chips(hits.slice(1, 4))}` : '') + (pl.length ? `<p class="ajr-small" style="margin-top:10px">Lugares com esse nome:</p>${plHtml}` : ''));
+  // Regra do Ricardo (12/12/2026): toda frase recebe resposta, para a pessoa nunca se sentir abandonada.
+  function send() {
+    const form = ov.querySelector('.ajr-ask');
+    if (!input.value.trim()) {
+      form.classList.add('is-empty');
+      if (!form.querySelector('.ajr-ask-hint')) form.insertAdjacentHTML('afterbegin', '<p class="ajr-ask-hint" role="status">✍️ Escreva aqui embaixo o que você quer fazer. Ex.: como lançar um pedido</p>');
+      input.focus({preventScroll: true});
       return;
     }
-    if (pl.length) { botMsg(`<h4>🧭 Achei estes lugares</h4><p>Toque para ir direto:</p>${plHtml}`); return; }
-    const pop = ['buscar', 'criar', 'concluir', 'pdf', 'foto', 'secretarias'].map(id => ENTRIES.find(e => e.id === id)).filter(allowed);
-    botMsg(`<h4>Ainda não sei responder isso, mas dá para achar juntos 🌿</h4>
-      <p>Tente com outras palavras (ex.: “apagar”, “relatório”, “foto”). Se for um <b>nome de pessoa ou lugar</b>, eu procuro nos lançamentos:</p>
-      <div class="ajr-actions">${actBtn({l: `🔎 Procurar “${q.slice(0, 40)}” no sistema`, go: () => GO.busca(q)})}</div>
-      <p class="ajr-small" style="margin-top:10px">Assuntos mais pedidos:</p>${chips(pop)}`);
+    ask(input.value);
+  }
+  function ask(q) {
+    q = String(q || '').trim().slice(0, 300);
+    if (!q) return;
+    input.value = '';
+    if (touch()) input.blur();
+    setTab('chat');
+    meMsg(q);
+    const typing = botMsg('<span class="ajr-typing" aria-label="Pensando"><i></i><i></i><i></i></span>');
+    setTimeout(() => {
+      let html;
+      try { html = reply(q); } catch (err) {
+        console.error('ajuda-robo', err);
+        html = `<h4>Entendi sua pergunta 🌿</h4><p>Não consegui montar a resposta agora. Você pode procurar direto no sistema:</p><div class="ajr-actions">${actBtn({l: `🔎 Procurar “${q.slice(0, 40)}”`, go: () => GO.busca(q)})}</div>${gestos()}`;
+      }
+      typing.querySelector('.ajr-card').innerHTML = html;
+      showMsg(typing);
+    }, reduce() ? 120 : 420);
+  }
+
+  const SMALL = [
+    {re: /^(oi+|ola|opa|eai|e ai|bom dia|boa tarde|boa noite|hey|hello)( .*)?$/, f: () => `<h4>${esc(saudacao())} Que bom ter você aqui.</h4><p>Me diga o que você quer fazer, do seu jeito. Ou toque numa opção:</p>${gestos()}`},
+    {re: /^(obrigad[oa]|valeu|vlw|brigad[oa]|muito obrigad[oa]|show|top|otimo|perfeito|beleza|blz|ok|certo|entendi)( .*)?$/, f: () => '<h4>Por nada! 🌿</h4><p>Estou aqui sempre que precisar. É só tocar em mim no canto da tela.</p>'},
+    {re: /^(ajuda|socorro|help|nao sei|nao entendi|como funciona|me ajuda|ajude me)( .*)?$/, f: () => `<h4>Calma, eu te ajudo 🤝</h4><p>Escolha o que você quer fazer. Eu mostro o caminho na tela, passo a passo:</p>${gestos()}`}
+  ];
+  function placesHtml(pl, verb = 'Ir ➜') {
+    chat._places = chat._places || {};
+    return `<div class="ajr-places">${pl.map(p => { const k = 'q' + (++actSeq); chat._places[k] = p; return `<button type="button" class="ajr-place" data-place="${k}"><span class="ajr-place-ico" aria-hidden="true">${esc(p.ic)}</span><span class="ajr-place-txt"><b>${esc(p.t)}</b><small>${esc(p.sub)}</small></span><span class="ajr-place-go" aria-hidden="true">${verb}</span></button>`; }).join('')}</div>`;
+  }
+  function reply(q) {
+    const n = norm(q);
+    const small = SMALL.find(x => x.re.test(n));
+    if (small) return small.f();
+    const hits = answer(q);
+    const pl = placeMatches(q, places(), true).slice(0, 4);
+    const tk = tokens(q);
+    const wantsCreate = (tk.has('#lancamento') || tk.has('#criar')) && !hits.slice(0, 1).some(e => ['excluir', 'concluir', 'editar', 'mover', 'buscar', 'pdf', 'conferir', 'contas', 'contasProcurar'].includes(e.id));
+    const search = actBtn({l: `🔎 Procurar “${q.slice(0, 40)}” nos lançamentos`, go: () => GO.busca(q)}, 'soft');
+    // "solicitação de luminária", "pedido de pipa": a pessoa quer registrar algo naquele lugar.
+    const grp = pl.filter(p => p.kind === 'grp');
+    if (wantsCreate && grp.length && canCreateItems()) {
+      chat._create = chat._create || {};
+      const opts = grp.slice(0, 3).map(p => { const id = 'g' + (++actSeq); chat._create[id] = p; return `<button type="button" class="ajr-place" data-create="${id}"><span class="ajr-place-ico" aria-hidden="true">📁</span><span class="ajr-place-txt"><b>${esc(p.t)}</b><small>${esc(p.sub)}</small></span><span class="ajr-place-go" aria-hidden="true">Lançar ➜</span></button>`; }).join('');
+      return `<h4>📝 Vamos registrar isso</h4><p>Escolha o grupo. Eu abro ele e mostro o botão <b>＋ Criar item</b>:</p><div class="ajr-places">${opts}</div>
+        <ol><li>Toque em <b>＋ Criar item</b>.</li><li>Escreva quem pediu, o quê e onde.</li><li>Toque em <b>Salvar</b>.</li></ol>
+        <p class="ajr-small">Quer ver se já existe um pedido igual?</p><div class="ajr-actions">${search}</div>`;
+    }
+    if (hits.length) {
+      return entryHtml(hits[0]) + (hits.length > 1 ? `<p class="ajr-small" style="margin-top:10px">Também pode ser:</p>${chips(hits.slice(1, 4))}` : '') + (pl.length ? `<p class="ajr-small" style="margin-top:10px">Lugares com esse nome:</p>${placesHtml(pl)}` : '');
+    }
+    if (pl.length) {
+      return `<h4>🧭 Achei estes lugares</h4><p>Toque para ir direto:</p>${placesHtml(pl)}<p class="ajr-small" style="margin-top:10px">Ou procure em todos os lançamentos:</p><div class="ajr-actions">${search}</div>`;
+    }
+    const maybe = answer(q, 1).slice(0, 3);
+    return `<h4>Entendi: “${esc(q.slice(0, 60))}” 🌿</h4>
+      <p>Não achei uma área com esse nome. Se for o <b>nome de uma pessoa, lugar ou pedido</b>, eu procuro em tudo o que você pode ver:</p>
+      <div class="ajr-actions">${search.replace('ajr-btn soft', 'ajr-btn')}</div>
+      ${maybe.length ? `<p class="ajr-small" style="margin-top:10px">Talvez você queira:</p>${chips(maybe)}` : ''}
+      <p class="ajr-small" style="margin-top:10px">Ou escolha o que quer fazer:</p>${gestos()}`;
   }
 
   // ── voz (grátis, do próprio navegador) ───────────────────────
@@ -625,6 +702,13 @@
     close();
     call('openActivity', gid);
     waitFor(pk.a.show, el => spotlight(el, pk.a.tt, pk.a.d), () => notFound(true));
+  }
+  function createIn(id) {
+    const p = chat._create?.[id];
+    if (!p) return;
+    close();
+    p.go();
+    waitFor('.activity-create-primary', el => spotlight(el, '＋ Criar item', 'Toque aqui para registrar o novo pedido neste grupo.'), () => notFound(true));
   }
   function waitFor(sel, ok, fail, ms = 3500) {
     const t0 = Date.now();
