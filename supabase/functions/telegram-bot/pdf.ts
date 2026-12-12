@@ -17,7 +17,7 @@ export function pdfSafe(text: unknown) {
   return String(text ?? '')
     .replace(/[✓✔✅]/g, '').replace(/[⚠⚡]/g, '').replace(/[→➜]/g, '->').replace(/[⭐★]/g, '*').replace(/✨/g, '')
     .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '')
-    .replace(/[^\x09\x0a\x0d\x20-\x7e -ÿ–—‘’“”•…€]/g, '')
+    .replace(/[^\x09\x0a\x0d\x20-\x7e\u00a0-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u20ac]/g, '')
     .replace(/[ \t]+/g, ' ').trim();
 }
 
