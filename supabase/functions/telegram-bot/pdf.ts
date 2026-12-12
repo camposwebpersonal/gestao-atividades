@@ -1,7 +1,7 @@
 // PDF do relatório do bot, no mesmo padrão dos PDFs do site (docs/NEURO-UX.md):
 // cabeçalho compacto, situação em uma frase, fichas, barra de progresso, tabela suave e "Página X de Y".
 // Recebe o construtor do jsPDF para poder rodar no Deno (função) e no Node (teste).
-import {frase, percentual, type Relatorio, type Linha} from './relatorio.ts';
+import {frase, percentual, qtd, ROT_ITENS, type Relatorio, type Linha} from './relatorio.ts';
 
 type RGB = [number, number, number];
 const INK: RGB = [10, 37, 58], MUTED: RGB = [90, 105, 120], LINE: RGB = [221, 230, 236];
@@ -28,10 +28,13 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string): Uint8Arra
 
   // ── cabeçalho compacto ──
   let y = M;
-  const stats = [{v: r.total, l: 'lançamentos', c: [8, 81, 71] as RGB}, {v: r.concluidos, l: 'concluídos', c: [15, 95, 50] as RGB}, {v: r.aguardando, l: 'aguardando', c: [122, 72, 0] as RGB}];
-  if (r.atrasados) stats.push({v: r.atrasados, l: 'atrasados', c: [160, 28, 20]});
+  const rot = r.rot || ROT_ITENS, itens = !r.tipo || r.tipo === 'itens';
+  const pend = itens ? r.aguardando : r.aguardando - r.atrasados;
+  const stats = [{v: r.total, l: rot.itens, c: [8, 81, 71] as RGB}, {v: r.concluidos, l: rot.done, c: [15, 95, 50] as RGB}];
+  if (pend || itens) stats.push({v: pend, l: rot.pend, c: [122, 72, 0]});
+  if (r.atrasados) stats.push({v: r.atrasados, l: rot.late, c: [160, 28, 20]});
   doc.setFontSize(7.4); doc.setFont('helvetica', 'bold');
-  const parts = stats.map(s => ({...s, t: `${s.v} ${s.l}`}));
+  const parts = stats.map(s => ({...s, t: itens ? `${s.v} ${s.l}` : qtd(s.v, s.l)}));
   const statsW = parts.reduce((a, p) => a + doc.getTextWidth(p.t) + 4.4, 0);
   doc.setFontSize(11); doc.setTextColor(...INK);
   const titulo = pdfSafe(`Relatório · ${r.titulo}`);
@@ -48,13 +51,15 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string): Uint8Arra
   y += 6.6;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7.6); doc.setTextColor(...MUTED);
   const quando = new Date().toLocaleString('pt-BR', {timeZone: 'America/Recife', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'});
-  doc.text(pdfSafe(`${r.umGrupo ? r.secretaria + '  ·  ' : ''}Período: ${r.periodo.label}  ·  Pedido por ${pedidoPor} pelo Telegram em ${quando}`), M, y + 2.6);
+  doc.text(pdfSafe(`${r.umGrupo || !itens ? r.secretaria + '  ·  ' : ''}${r.semPeriodo ? r.periodo.label : 'Período: ' + r.periodo.label}  ·  Pedido por ${pedidoPor} pelo Telegram em ${quando}`), M, y + 2.6);
   y += 4.4;
+  const linhaExtra = [r.filtros ? 'Filtros: ' + r.filtros : '', ...(r.extras || [])].filter(Boolean).join('  ·  ');
+  if (linhaExtra) { doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK); doc.text(doc.splitTextToSize(pdfSafe(linhaExtra), CW)[0], M, y + 2.4); doc.setFont('helvetica', 'normal'); y += 4.2; }
   const p = percentual(r);
   if (r.total) {
     doc.setFillColor(226, 232, 240); doc.roundedRect(M, y, CW, 1.2, 0.6, 0.6, 'F');
     if (p > 0) { doc.setFillColor(...(p === 100 ? [34, 160, 94] : [59, 130, 246]) as RGB); doc.roundedRect(M, y, CW * p / 100, 1.2, 0.6, 0.6, 'F'); }
-    doc.setFontSize(6); doc.setTextColor(...MUTED); doc.text(String(p).replace('.', ',') + '% concluído', M + CW, y + 3.6, {align: 'right'});
+    doc.setFontSize(6); doc.setTextColor(...MUTED); doc.text(String(p).replace('.', ',') + (itens ? '% concluído' : `% ${rot.done}`), M + CW, y + 3.6, {align: 'right'});
     y += 4.8;
   }
 
@@ -68,25 +73,27 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string): Uint8Arra
   y += fh + 3;
 
   // ── por espaço (relatório de secretaria inteira) ──
-  if (!r.umGrupo && r.grupos.length > 1) {
-    y = tabela(doc, {x: M, y, w: CW, H, M, titulo: 'Por espaço', cols: [{h: 'Espaço', w: 3, bold: true}, {h: 'Lançamentos', w: 0.8, right: true}, {h: 'Concluídos', w: 0.8, right: true}, {h: 'Aguardando', w: 0.8, right: true}, {h: 'Atrasados', w: 0.8, right: true}],
-      rows: r.grupos.map(g => ({cells: [g.name, String(g.total), String(g.concluidos), g.aguardando ? String(g.aguardando) : '—', g.atrasados ? String(g.atrasados) : '—']}))});
+  if ((!r.umGrupo || !itens) && r.grupos.length > 1) {
+    const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+    y = tabela(doc, {x: M, y, w: CW, H, M, titulo: rot.porGrupo, cols: [{h: rot.grupo, w: 3, bold: true}, {h: cap(rot.itens), w: 0.8, right: true}, {h: cap(rot.done), w: 0.8, right: true}, {h: itens ? 'Aguardando' : 'Em aberto', w: 0.8, right: true}, {h: cap(itens ? rot.late : rot.late.split(' ')[0]), w: 0.8, right: true}],
+      rows: r.grupos.map(g => { const pg = itens ? g.aguardando : g.aguardando - g.atrasados; return {cells: [g.name, String(g.total), String(g.concluidos), pg ? String(pg) : '—', g.atrasados ? String(g.atrasados) : '—']}; })});
     y += 3;
   }
 
   // ── lista: primeiro o que aguarda (atrasados no topo), depois os concluídos ──
-  const cols = [{h: 'Nº', w: 0.35, right: true}, {h: 'Lançamento', w: 1.7, bold: true}, ...(r.umGrupo ? [] : [{h: 'Espaço', w: 1.3}]), {h: 'Aberto em', w: 0.62}, {h: 'Situação', w: 1.05, pill: true}, {h: 'Responsável', w: 0.9},
+  const comGrupo = !r.umGrupo && r.grupos.length > 1, comResp = !r.semResponsavel;
+  const cols = [{h: 'Nº', w: 0.35, right: true}, {h: rot.nome, w: 1.7, bold: true}, ...(comGrupo ? [{h: rot.grupo, w: 1.3}] : []), {h: rot.criado, w: 0.62}, {h: 'Situação', w: 1.05, pill: true}, ...(comResp ? [{h: 'Responsável', w: 0.9}] : []),
     ...r.colunas.map(c => ({h: c, w: 1.1}))];
-  const linha = (l: Linha, i: number) => ({tom: l.tom, cells: [String(i + 1), l.nome, ...(r.umGrupo ? [] : [l.grupo]), l.criado, l.situacao, l.responsavel || '—', ...l.campos.map(v => v || '—')]});
+  const linha = (l: Linha, i: number) => ({tom: l.tom, det: l.detalhes, cells: [String(i + 1), l.nome, ...(comGrupo ? [l.grupo] : []), l.criado, l.situacao, ...(comResp ? [l.responsavel || '—'] : []), ...l.campos.map(v => v || '—')]});
   const abertos = r.linhas.filter(l => !l.concluido).sort((a, b) => (a.tom === 'late' ? 0 : 1) - (b.tom === 'late' ? 0 : 1));
   const feitos = r.linhas.filter(l => l.concluido);
-  if (abertos.length) { y = tabela(doc, {x: M, y, w: CW, H, M, titulo: `Aguardando (${abertos.length})`, cols, rows: abertos.map(linha)}); y += 3; }
-  if (feitos.length) { y = tabela(doc, {x: M, y, w: CW, H, M, titulo: `Concluídos (${feitos.length})`, cols, rows: feitos.map(linha)}); y += 3; }
+  if (abertos.length) { y = tabela(doc, {x: M, y, w: CW, H, M, titulo: `${rot.secPend} (${abertos.length})`, cols, rows: abertos.map(linha)}); y += 3; }
+  if (feitos.length) { y = tabela(doc, {x: M, y, w: CW, H, M, titulo: `${rot.secDone} (${feitos.length})`, cols, rows: feitos.map(linha)}); y += 3; }
   if (!r.total) {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...MUTED);
-    doc.text('Nenhum lançamento aberto neste período. Tente um período maior pelo bot.', M, y + 4);
+    doc.text(r.filtros ? 'Nada encontrado com esses filtros. Tente outro filtro ou um período maior pelo bot.' : 'Nada neste período. Tente um período maior pelo bot.', M, y + 4);
   }
-  if (r.cortados) { doc.setFontSize(7); doc.setTextColor(...MUTED); doc.text('Muitos lançamentos: este PDF traz os 1.500 primeiros do período. Peça um período menor para ver o restante.', M, Math.min(y + 4, H - 12)); }
+  if (r.cortados) { doc.setFontSize(7); doc.setTextColor(...MUTED); doc.text('Muitos registros: este PDF traz os 1.500 primeiros. Peça um período menor ou use um filtro para ver o restante.', M, Math.min(y + 4, H - 12)); }
 
   // ── rodapé em todas as páginas ──
   const n = doc.getNumberOfPages();
@@ -101,7 +108,7 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string): Uint8Arra
 }
 
 type Col = {h: string; w: number; right?: boolean; pill?: boolean; bold?: boolean};
-type Row = {cells: string[]; tom?: Linha['tom']};
+type Row = {cells: string[]; tom?: Linha['tom']; det?: string[]};
 
 /** Tabela suave com quebra de linha, cabeçalho repetido a cada página e situação em pílula colorida. */
 function tabela(doc: any, o: {x: number; y: number; w: number; H: number; M: number; titulo: string; cols: Col[]; rows: Row[]}) {
@@ -126,7 +133,9 @@ function tabela(doc: any, o: {x: number; y: number; w: number; H: number; M: num
       if (l.length > MAXL) { l.length = MAXL; l[MAXL - 1] = String(l[MAXL - 1]).replace(/.{0,2}$/, '') + '…'; }
       return l;
     });
-    const h = Math.max(...lines.map(l => l.length)) * LH + PAD * 1.6;
+    const detW = o.w - (ws[0] + PAD * 2);
+    const det: string[] = (row.det || []).flatMap(d => doc.splitTextToSize(pdfSafe(d.replace(/^↳/, '-')), detW).slice(0, 3)).slice(0, 16);
+    const h = Math.max(...lines.map(l => l.length)) * LH + PAD * 1.6 + (det.length ? det.length * 2.8 + 0.8 : 0);
     if (y + h > bottom) { doc.addPage(); y = o.M; head(true); doc.setFont('helvetica', 'normal'); doc.setFontSize(FS); }
     if (ri % 2 === 1) { doc.setFillColor(248, 250, 252); doc.rect(o.x, y, o.w, h, 'F'); }
     let cx = o.x;
@@ -146,6 +155,11 @@ function tabela(doc: any, o: {x: number; y: number; w: number; H: number; M: num
       }
       cx += ws[i];
     });
+    if (det.length) {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(6.4); doc.setTextColor(...MUTED);
+      doc.text(det, o.x + ws[0] + PAD, y + h - det.length * 2.8 + 1.4, {lineHeightFactor: 1.24});
+      doc.setFontSize(FS);
+    }
     y += h;
     doc.setDrawColor(...LINE); doc.setLineWidth(0.1); doc.line(o.x, y, o.x + o.w, y);
   });
