@@ -1,0 +1,49 @@
+/* Janela "Relatório em PDF" (abrirPdfOpts, index.html). Tema claro: fundo claro → texto escuro.
+   Ordem neuro-UX: tipo → o que entra (filtros) → como fica a folha → mais opções → um botão só. */
+.popt-overlay{position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.55)}
+.popt-card{position:relative;display:flex;flex-direction:column;width:100%;max-width:560px;max-height:min(92vh,900px);background:#ffffff;color:#0f172a;border:1px solid #c9dbe6;border-radius:16px;box-shadow:0 24px 60px rgba(15,23,42,.35);overflow:hidden}
+.popt-head{display:flex;align-items:flex-start;gap:12px;padding:16px 18px 12px;background:linear-gradient(135deg,#e8f7ee,#eaf3fb);border-bottom:1px solid #d5e1e7}
+.popt-head-txt{flex:1;min-width:0}
+.popt-kicker{font-size:12px;font-weight:800;color:#0f5132;text-transform:uppercase;letter-spacing:.05em}
+.popt-head h2{margin:2px 0 2px;font-size:19px;line-height:1.25;font-weight:800;color:#0f172a;overflow-wrap:anywhere}
+.popt-head p{margin:0;font-size:13px;color:#334155}
+.popt-x{flex:none;width:36px;height:36px;border:1px solid #b9cbd8;border-radius:10px;background:#ffffff;color:#0f172a;font-size:18px;font-weight:700;cursor:pointer;line-height:1}
+.popt-x:focus-visible,.popt-go:focus-visible,.popt-cancel:focus-visible,.popt-more summary:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+.popt-body{flex:1;overflow-y:auto;padding:14px 18px;display:flex;flex-direction:column;gap:14px;overscroll-behavior:contain}
+.popt-body [hidden]{display:none!important}
+.popt-type{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.popt-type label{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border:1.5px solid #c9dbe6;border-radius:12px;background:#f8fafc;color:#0f172a;cursor:pointer}
+.popt-type label:has(input:checked),.popt-type label.is-on{border-color:#15845b;background:#e8f7ee;box-shadow:0 0 0 2px rgba(21,132,91,.15)}
+.popt-type input{accent-color:#15845b;width:17px;height:17px;margin:2px 0 0;flex:none}
+.popt-type b{display:block;font-size:14px;color:#0f172a}.popt-type small{display:block;font-size:12px;color:#475569;font-weight:500;margin-top:2px}
+.popt-step{display:flex;flex-direction:column;gap:8px}
+.popt-step-h{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;color:#0f3d5c}
+.popt-step-h span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#0f3d5c;color:#ffffff;font-size:12px;font-weight:800}
+.popt-step .pdf-pick{margin-bottom:0}
+.popt-step .pdf-pick-title{display:none}
+.popt-overlay select{min-height:38px;padding:6px 10px;border:1px solid #b9cbd8;border-radius:8px;background:#ffffff;color:#0f172a;font-size:13px;max-width:100%}
+.popt-hint{margin:0;font-size:12px;color:#475569}
+.popt-more{border:1px solid #d5e1e7;border-radius:12px;background:#f8fafc}
+.popt-more summary{display:flex;align-items:center;gap:8px;padding:11px 14px;font-size:14px;font-weight:800;color:#0f3d5c;cursor:pointer;list-style:none}
+.popt-more summary::-webkit-details-marker{display:none}
+.popt-more summary::after{content:'▸';margin-left:auto;color:#334155}.popt-more[open] summary::after{content:'▾'}
+.popt-more summary small{font-size:12px;font-weight:600;color:#475569}
+.popt-group{display:flex;flex-direction:column;gap:7px;margin:0 12px 12px;padding:12px;border:1px solid #d5e1e7;border-radius:10px;background:#ffffff}
+.popt-group-h{font-size:12px;font-weight:800;color:#0f5132;text-transform:uppercase;letter-spacing:.04em}
+.popt-chk{display:flex;align-items:center;gap:9px;font-size:13px;color:#0f172a;cursor:pointer}
+.popt-chk input{accent-color:#15845b;width:16px;height:16px;flex:none}
+.popt-chk[hidden]{display:none}
+.popt-foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid #d5e1e7;background:#f8fafc}
+.popt-sum{flex:1 1 180px;font-size:13px;color:#0f5132}.popt-sum b{font-weight:800}.popt-sum.is-empty{color:#7a4500}
+.popt-btns{display:flex;gap:8px;margin-left:auto}
+.popt-cancel{min-height:40px;padding:8px 16px;border:1px solid #b9cbd8;border-radius:10px;background:#ffffff;color:#0f172a;font-size:13px;font-weight:700;cursor:pointer}
+.popt-go{min-height:40px;padding:8px 20px;border:none;border-radius:10px;background:#0b6b47;color:#ffffff;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 2px 6px rgba(11,107,71,.3)}
+.popt-go:hover{background:#095c3c}
+body.popt-open{overflow:hidden}
+@media (max-width:520px){
+  .popt-overlay{padding:0;align-items:flex-end}
+  .popt-card{max-height:94vh;border-radius:16px 16px 0 0}
+  .popt-type{grid-template-columns:1fr}
+  .popt-body{padding:12px}
+  .popt-btns{width:100%}.popt-btns button{flex:1}
+}

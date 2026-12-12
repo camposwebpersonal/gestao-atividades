@@ -2,7 +2,7 @@
 import {buildDemandRecords, fmtDay} from './demand-report.js?v=cc16a0b3';
 import {drawRecordsTable, drawKpis, drawCommonBox, pdfSafe, safePdf} from './pdf-records.js?v=eeeb503f';
 import {commonValues} from './record-fields.js?v=5c92756d';
-import {askDemandReportOptions} from './report-options.js?v=9bc1b759';
+import {askDemandReportOptions} from './report-options.js?v=c2a5b4a8';
 import {recordExtra} from './atendimento-meta.js';
 
 const fileName = name => ('RELATORIO-' + (name || 'DEMANDAS')).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toUpperCase();
@@ -20,7 +20,7 @@ export async function generateDemandPdf(secId, opts) {
   }
   toast('Preparando o relatório…', 'info', 6000);
   const secretariat = S.secretarias?.find(s => s.id === sec.demanda_secretaria_id)?.name || '';
-  const scoped = window.pdfPicker && (opts.pickIds || (opts.scope && opts.scope !== 'todos')) ? window.pdfPicker.apply(items, subs, opts) : {items, subitems: subs};
+  const scoped = window.pdfPicker && (window.pdfPicker.active ? window.pdfPicker.active(opts) : (opts.pickIds || (opts.scope && opts.scope !== 'todos'))) ? window.pdfPicker.apply(items, subs, opts) : {items, subitems: subs};
   let records = buildDemandRecords(scoped.items, scoped.subitems, {...opts, group: sec, templates: S.fieldTemplates || [], secretarias: S.secretarias || []});
   if (opts.includeNotes === false) records.forEach(r => { r.note = ''; });
 
@@ -60,6 +60,12 @@ export async function generateDemandPdf(secId, opts) {
   const tl = doc.splitTextToSize(title, cw); doc.text(tl, mx, y); y += tl.length * 6;
   const sub = [secretariat && secretariat.toUpperCase(), (sec.assunto || recordExtra(sec).assunto) && 'Assunto: ' + (sec.assunto || recordExtra(sec).assunto), sec.responsaveis && 'Responsáveis: ' + sec.responsaveis, sec.start_date && 'Início: ' + fmtDay(sec.start_date), sec.end_date && 'Término: ' + fmtDay(sec.end_date)].filter(Boolean).map(pdfSafe).join('   •   ');
   if (sub) { font(7.8, true, [21, 110, 75]); const l = doc.splitTextToSize(sub, cw); doc.text(l, mx, y); y += l.length * 3.6 + 1.5; }
+  // Filtro escolhido na janela (período, campo, situação): fica claro no topo o recorte do relatório.
+  if (opts.filterLabel) {
+    font(7.6, false, [15, 50, 40]); const l = doc.splitTextToSize(pdfSafe('Filtro: ' + opts.filterLabel), cw - 7), h = l.length * 3.3 + 4;
+    doc.setFillColor(232, 247, 238); doc.setDrawColor(167, 220, 188); doc.roundedRect(mx, y, cw, h, 1.5, 1.5, 'FD'); doc.setFillColor(21, 132, 91); doc.rect(mx, y, 1.6, h, 'F');
+    doc.text(l, mx + 4.5, y + 4.3); y += h + 3;
+  }
   if (sec.observacoes) {
     font(7.4, false, [60, 80, 95]); const l = doc.splitTextToSize(pdfSafe(sec.observacoes), cw - 7), h = l.length * 3.3 + 4;
     doc.setFillColor(245, 249, 251); doc.setDrawColor(210, 224, 232); doc.roundedRect(mx, y, cw, h, 1.5, 1.5, 'FD'); doc.setFillColor(21, 132, 91); doc.rect(mx, y, 1.6, h, 'F');
@@ -138,6 +144,6 @@ export async function generateDemandPdf(secId, opts) {
   const pages = doc.internal.getNumberOfPages();
   for (let p = 1; p <= pages; p++) { doc.setPage(p); font(6.8, true, [8, 51, 68]); doc.text(`${p}/${pages}`, W - mx, H - 4.2, {align: 'right'}); }
   window.pdfRodape?.todas(doc, {h: footer, cor: [8, 51, 68], secretaria: secretariat});
-  doc.save(fileName(sec.name) + '-' + new Date().toISOString().slice(0, 10) + '.pdf');
+  doc.save(fileName([sec.name, opts.filters && window.reportFilters?.filtersSlug(opts.filters)].filter(Boolean).join(' ')) + '-' + new Date().toISOString().slice(0, 10) + '.pdf');
   toast('Relatório gerado!', 'success');
 }

@@ -34,7 +34,7 @@ export function askDemandReportOptions({title = 'Relatório de demandas', counts
       const v = id => form.querySelector('#' + id).checked;
       const pick = groupId ? (window.pdfPicker?.read(form.querySelector('.rpt-pick')) || {}) : {};
       if (pick.error) { window.toast?.(pick.error, 'error', 6000); return; }
-      close({scope: pick.scope || 'todos', pickIds: pick.pickIds || null, includeSubitems: v('rpt-subs'), includeDone: true, includeNotes: v('rpt-obs'), showCreated: v('rpt-created'), showUpdated: v('rpt-updated')});
+      close({scope: pick.scope || 'todos', pickIds: pick.pickIds || null, filters: pick.filters || null, filterLabel: pick.filterLabel || '', includeSubitems: v('rpt-subs'), includeDone: true, includeNotes: v('rpt-obs'), showCreated: v('rpt-created'), showUpdated: v('rpt-updated')});
     };
     form.querySelector('.rpt-go').focus();
   });
