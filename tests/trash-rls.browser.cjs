@@ -49,7 +49,7 @@ window.out=out;</script></body>`;
   const p = await browser.newPage();
   await p.route('**/*', r => {
     const u = r.request().url();
-    if (u.includes('esm.sh/@supabase')) return r.fulfill({contentType: 'application/javascript', body: fake});
+    if (u.includes('esm.sh/@supabase') || u.includes('/js/vendor/supabase-js.mjs')) return r.fulfill({contentType: 'application/javascript', body: fake});
     if (u === BASE + '/trash-test') return r.fulfill({contentType: 'text/html', body: page});
     if (u.startsWith(BASE)) return r.continue();
     return r.fulfill({status: 204, body: ''});

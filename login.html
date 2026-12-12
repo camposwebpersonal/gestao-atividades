@@ -33,6 +33,7 @@ h2{text-align:center;font-size:25px;font-weight:850;color:#142337;margin-bottom:
 .btn:active{transform:scale(.985)}
 .btn:disabled{opacity:.55;cursor:not-allowed}
 .err{background:#fff1f2;border:1px solid #fecdd3;color:#be123c;border-radius:9px;padding:11px 14px;font-size:13px;text-align:center;margin-top:14px;display:none}
+.err.is-calmo{background:#eef8f6;border-color:#a9dcd2;color:#123f3a}
 .footer{text-align:center;font-size:11px;color:#5d6b7c;margin-top:29px}
 .linkbtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 10px;border:0;background:none;color:#11653f;font-size:14px;font-weight:750;cursor:pointer;border-radius:8px}
 .linkbtn:hover{background:#eef8f2;text-decoration:underline}.linkbtn:focus-visible{outline:3px solid #2563eb}
@@ -105,7 +106,7 @@ h2{text-align:center;font-size:25px;font-weight:850;color:#142337;margin-bottom:
 
 <script type="module">
 import {loginEmails,signInUsername} from './js/usuario-login.js';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.0';
+import { createClient } from './js/vendor/supabase-js.mjs?v=87bbe424';
 
 const SUPABASE_URL = 'https://xwlmpxypjheuhbxyfplo.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh3bG1weHlwamhldWhieHlmcGxvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM5NjQ1OTEsImV4cCI6MjA5OTU0MDU5MX0.ugbn_guMLqk_I9I9OElI_VKAA8pDpW3trVWr1lT9oQU';
@@ -113,7 +114,11 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 // Se já logado, vai direto para o app
 const resetRoute=()=>(location.hash.match(/^#redefinir-senha\/([A-Za-z0-9_-]{20,})/)||[])[1]||'';
-supabase.auth.getSession().then(({ data })=>{ if(data.session&&!resetRoute()) location.href='index.html'; });
+// Sem internet (ou sinal fraco) com alguém que já entrou neste aparelho: abre o site com os dados guardados.
+const semRede=e=>navigator.onLine===false||/fetch|network|load failed|timed? ?out/i.test(String(e?.message||e?.name||''))||Number(e?.status)===0;
+const usuarioGuardado=()=>{try{return !!JSON.parse(localStorage.getItem('gestao-offline-auth-user')||'null')?.uid;}catch(_){return false;}};
+const abrirGuardado=()=>{try{if(Date.now()-Number(sessionStorage.getItem('gestao-abriu-offline')||0)<20000)return false;sessionStorage.setItem('gestao-abriu-offline',String(Date.now()));}catch(_){}location.href='index.html';return true;};
+supabase.auth.getSession().then(({ data, error })=>{ if(data.session&&!resetRoute()) location.href='index.html'; else if(error&&semRede(error)&&usuarioGuardado()&&!resetRoute()) abrirGuardado(); });
 supabase.auth.onAuthStateChange((event, session)=>{ if(session&&!resetRoute()&&!window.__resetting) location.href='index.html'; });
 
 // Converte usuário → email interno
@@ -142,6 +147,7 @@ window.doLogin=async function(){
       'User not found':'Usuário não encontrado.',
       'too-many-requests':'Muitas tentativas. Aguarde alguns minutos.'
     };
+    if(semRede(e)){showErr(usuarioGuardado()?'Sem internet agora. Toque em “Entrar” de novo daqui a pouco, ou abra o site com os dados guardados neste aparelho.':'Sem internet agora. Para entrar pela primeira vez neste aparelho é preciso internet. Depois disso o site abre e aceita lançamentos mesmo sem conexão.',true);if(usuarioGuardado()){const b=document.createElement('button');b.type='button';b.className='linkbtn';b.textContent='🌿 Abrir com os dados guardados';b.onclick=()=>{try{sessionStorage.removeItem('gestao-abriu-offline');}catch(_){}abrirGuardado();};document.getElementById('err').appendChild(document.createElement('br'));document.getElementById('err').appendChild(b);}btn.disabled=false;btn.textContent='Entrar';return;}
     showErr(msgs[msg]||'Erro ao entrar. Tente novamente. ('+msg+')');
     btn.disabled=false;btn.textContent='Entrar';
   }
@@ -208,7 +214,7 @@ if(resetRoute())openReset(resetRoute());else view('v-login');
 window.addEventListener('hashchange',()=>{if(resetRoute())openReset(resetRoute());});
 document.getElementById('f-usuario').addEventListener('keydown',e=>{if(e.key==='Enter')window.requestReset();});
 document.getElementById('r-senha').addEventListener('keydown',e=>{if(e.key==='Enter')window.confirmReset();});
-function showErr(m){const e=document.getElementById('err');e.textContent=m;e.style.display='block';}
+function showErr(m,calmo){const e=document.getElementById('err');e.textContent=m;e.classList.toggle('is-calmo',!!calmo);e.style.display='block';}
 document.getElementById('senha').addEventListener('keydown',e=>{if(e.key==='Enter')window.doLogin();});
 window.toggleEye=function(){const i=document.getElementById('senha'),b=document.getElementById('eye'),show=i.type==='password';i.type=show?'text':'password';b.setAttribute('aria-pressed',String(show));const t=show?'Ocultar senha':'Mostrar senha';b.setAttribute('aria-label',t);b.title=t;const end=i.value.length;i.focus();try{i.setSelectionRange(end,end);}catch(_){}};
 const capsCheck=e=>{const on=e.getModifierState?.('CapsLock');document.getElementById('caps').hidden=!on;};

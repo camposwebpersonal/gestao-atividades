@@ -1,0 +1,52 @@
+/* Avisos do modo sem internet — calmos, claros e legíveis (fundo claro → texto escuro). */
+.oa-aviso{position:fixed;left:50%;top:calc(var(--h,56px) + 10px + env(safe-area-inset-top,0px));z-index:10050;
+  width:min(440px,calc(100vw - 20px));box-sizing:border-box;display:flex;align-items:flex-start;gap:10px;
+  padding:12px 12px 12px 14px;border-radius:16px;border:1px solid #b7e4c7;background:#f0fbf4;color:#14412b;
+  box-shadow:0 12px 32px rgba(15,40,30,.16);transform:translate(-50%,-12px);opacity:0;pointer-events:none;
+  transition:opacity .25s ease,transform .25s ease;font-size:14px;line-height:1.4}
+.oa-aviso.is-on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.oa-aviso.sem-movimento{transition:none}
+.oa-aviso .oa-ico{font-size:22px;line-height:1;flex:0 0 auto;margin-top:1px}
+.oa-aviso .oa-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.oa-aviso .oa-txt b{font-size:14.5px;font-weight:800;color:inherit}
+.oa-aviso .oa-txt span{font-size:13px;color:#24563c}
+.oa-aviso .oa-fechar{flex:0 0 auto;border:0;background:transparent;color:#3c6b52;font-size:15px;line-height:1;
+  width:32px;height:32px;border-radius:10px;cursor:pointer}
+.oa-aviso .oa-fechar:hover,.oa-aviso .oa-fechar:focus-visible{background:rgba(20,65,43,.08)}
+.oa-aviso .oa-acao{flex:0 0 auto;align-self:center;border:1px solid currentColor;background:#fff;color:#9a3412;
+  font-weight:800;font-size:13px;border-radius:999px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+/* sem internet: tom de água/folha, nada de vermelho */
+.oa-aviso.is-calmo{background:#eef8f6;border-color:#a9dcd2;color:#123f3a}
+.oa-aviso.is-calmo .oa-txt span{color:#1f5650}
+.oa-aviso.is-info{background:#eef5ff;border-color:#bcd5f7;color:#16325c}
+.oa-aviso.is-info .oa-txt span{color:#27466f}
+.oa-aviso.is-ok{background:#effaf2;border-color:#b5e3c2;color:#14532d}
+.oa-aviso.is-ok .oa-txt span{color:#1d6b3b}
+.oa-aviso.is-atencao{background:#fff8ec;border-color:#f6cf8f;color:#6b3410}
+.oa-aviso.is-atencao .oa-txt span{color:#7a3d12}
+
+/* indicador do topo: legível no celular (piso de 11px) */
+#offline-chip.offline-chip{font-size:11px}
+@media(max-width:600px){#offline-chip.offline-chip{max-width:140px;font-size:11px;padding:5px 8px}}
+
+/* lista do que está guardado no aparelho */
+.oa-lista-fundo{position:fixed;inset:0;z-index:10060;background:rgba(15,30,40,.38);display:flex;align-items:flex-end;justify-content:center;padding:12px}
+@media(min-width:700px){.oa-lista-fundo{align-items:center}}
+.oa-lista{width:min(520px,100%);max-height:min(80vh,640px);overflow:auto;background:#fbfdfc;color:#17322a;border-radius:20px;
+  border:1px solid #d4e7df;box-shadow:0 20px 50px rgba(10,30,25,.25);padding:18px;box-sizing:border-box}
+.oa-lista header{display:flex;gap:12px;align-items:flex-start}
+.oa-lista header>span{font-size:28px;line-height:1}
+.oa-lista h2{margin:0 0 4px;font-size:18px;color:#123228}
+.oa-lista p{margin:0;font-size:14px;color:#2f5247;line-height:1.45}
+.oa-lista ul{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.oa-lista li{background:#fff;border:1px solid #dbe9e3;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.oa-lista li b{font-size:14px;color:#17322a}
+.oa-lista li .oa-desc{font-size:13.5px;color:#24443a;overflow-wrap:anywhere}
+.oa-lista li small{font-size:12px;color:#4b675e}
+.oa-lista li.is-recusado{border-color:#f3cf98;background:#fffaf0}
+.oa-lista li.is-recusado small{color:#7a3d12}
+.oa-lista footer{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+.oa-lista .oa-btn,.oa-lista .oa-btn-principal{border-radius:12px;padding:10px 16px;font-size:14px;font-weight:800;cursor:pointer;min-height:44px}
+.oa-lista .oa-btn{background:#fff;color:#1d3d33;border:1px solid #c4dad1}
+.oa-lista .oa-btn-principal{background:#13795b;color:#fff;border:1px solid #13795b}
+.oa-lista .oa-btn-principal:hover{background:#0f6a4f}

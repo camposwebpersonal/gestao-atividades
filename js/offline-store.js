@@ -157,6 +157,14 @@ export async function listMutations() {
   return rows.sort((a, b) => a.queueId - b.queueId);
 }
 
+export async function updateMutation(mutation) {
+  if (!mutation?.queueId) return;
+  const db = await database();
+  const tx = db.transaction('mutations', 'readwrite');
+  tx.objectStore('mutations').put(clone(mutation));
+  await transactionDone(tx);
+}
+
 export async function removeMutation(queueId) {
   const db = await database();
   const tx = db.transaction('mutations', 'readwrite');

@@ -1,4 +1,4 @@
-import {supabase} from '../supabase_compat.js?v=7a75381f';
+import {supabase} from '../supabase_compat.js?v=9cecbb12';
 
 const OWNER_EMAIL='camposweb.personal@gmail.com';
 const CACHE_PREFIX='gestao-supabase-status-v1:';

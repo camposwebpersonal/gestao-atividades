@@ -323,6 +323,23 @@
   mouse rola a página; zoom só com Ctrl/⌘ + rodinha (ou + e −) e clicar-arrastar move o mapa.
   Teste: `tests/map-gestures.browser.cjs`.
 
+## Abrir rápido e lançar sem internet (regra do usuário, 12/12/2026)
+
+O pessoal lança em campo, muitas vezes sem rede. Não quebrar isto:
+- `js/vendor/supabase-js.mjs` é cópia local do supabase-js (gerada com esbuild, não editar à mão);
+  nada essencial vem de esm.sh. Atualizar a versão = gerar o arquivo de novo.
+- `sw.js`: no 1º acesso guarda o site inteiro (segue os `?v=` de index/login) no cache
+  `gestao-pms-arquivos`; arquivo com `?v=` e bibliotecas de CDN são servidos do aparelho
+  (cache-first); páginas/JS sem versão: rede com espera curta e, sem resposta, cópia guardada.
+- Gravação sem internet vai para a fila do IndexedDB (`js/offline-store.js`), com id gerado no
+  aparelho e upsert (não duplica). Envio automático ao voltar a rede, sempre com a sessão do
+  próprio usuário (RLS do setor vale). Registro recusado pelo banco fica guardado com o motivo e
+  não trava os outros; mudanças seguintes do mesmo registro esperam (nunca velho por cima de novo).
+- Avisos calmos (fundo claro, texto escuro) em `js/offline-aviso.js` + `css/offline-aviso.css`;
+  tocar no indicador do topo mostra a lista do que está guardado.
+- Teste: `tests/offline-campo.browser.cjs` (390 px, sem internet → guarda → volta → envia 1 vez).
+- `img/logo_sertania.png` é a versão leve (720 px); não voltar a original de 500 KB.
+
 ## Versões automáticas e testes no GitHub (regra permanente)
 
 - Não editar `?v=` nem `CACHE_NAME` à mão. Antes de cada commit rodar

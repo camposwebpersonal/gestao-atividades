@@ -84,7 +84,7 @@ window.out = out;
     await p.route('**/*', route => {
         const url = route.request().url();
         if (url === BASE + '/qa-sync') return route.fulfill({contentType: 'text/html', body: page});
-        if (url.includes('esm.sh/@supabase')) return route.fulfill({contentType: 'application/javascript', body: fakeSupabase});
+        if (url.includes('esm.sh/@supabase') || url.includes('/js/vendor/supabase-js.mjs')) return route.fulfill({contentType: 'application/javascript', body: fakeSupabase});
         if (url.startsWith(BASE)) return route.continue();
         return route.abort();
     });
