@@ -21,6 +21,8 @@ export function noPeriodo(p: Periodo) {
   if (p.code === 'hoje' || p.code === 'ontem') return p.code;
   if (p.code === '7d' || p.code === '30d') return 'nos ' + p.curto;
   if (p.code === 'tudo') return 'até agora';
+  if (p.code === 'sem') return 'nesta semana';
+  if (p.code === 'semp') return 'na semana passada';
   if (p.code.startsWith('r:')) return p.from === p.to ? 'em ' + p.label : 'de ' + p.label;
   return 'em ' + p.curto;
 }
@@ -51,6 +53,13 @@ export function periodo(code: string, now = Date.now()): Periodo | null {
   if (code === 'mesp') { const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1; return {code, from: `${py}-${pad(pm)}-01`, to: fimDoMes(py, pm), label: nomeMes(py, pm), curto: mesCurto(py, pm)}; }
   if (code === 'ano') return {code, from: `${y}-01-01`, to: hoje, label: `Ano de ${y} (até hoje)`, curto: String(y)};
   if (code === 'tudo') return {code, from: null, to: null, label: 'Todo o período', curto: 'tudo'};
+  if (code === 'sem' || code === 'semp') {
+    const dow = (new Date(hoje + 'T00:00:00Z').getUTCDay() + 6) % 7; // segunda = 0
+    const seg = addDays(hoje, -dow - (code === 'semp' ? 7 : 0)), fim = code === 'semp' ? addDays(seg, 6) : hoje;
+    return {code, from: seg, to: fim, label: `${code === 'sem' ? 'Esta semana' : 'Semana passada'} (${br(seg)} a ${br(fim)})`, curto: code === 'sem' ? 'esta semana' : 'semana passada'};
+  }
+  let a = code.match(/^a:(\d{4})$/);
+  if (a) { const yy = Number(a[1]); if (yy < 2000 || yy > y) return null; return {code, from: `${yy}-01-01`, to: yy === y ? hoje : `${yy}-12-31`, label: `Ano de ${yy}${yy === y ? ' (até hoje)' : ''}`, curto: String(yy)}; }
   let r = code.match(/^m:(\d{4})-(\d{2})$/);
   if (r) { const yy = Number(r[1]), mm = Number(r[2]); if (mm < 1 || mm > 12) return null; return {code, from: `${yy}-${r[2]}-01`, to: fimDoMes(yy, mm), label: nomeMes(yy, mm), curto: mesCurto(yy, mm)}; }
   r = code.match(/^r:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/);
@@ -87,38 +96,71 @@ export function lerDatas(texto: string, now = Date.now()): Periodo | null {
   return null;
 }
 
-/** Período escrito por extenso ("novembro", "mês passado", "últimos 7 dias", "hoje"...). */
+/** Período escrito por extenso ("novembro", "mês passado", "semana passada", "do dia 5 ao 10", "2025", "12/2025"...). */
 export function lerPeriodo(texto: string, now = Date.now()): Periodo | null {
+  const hoje = hojeRecife(now), [y, m] = hoje.split('-').map(Number);
+  const raw = String(texto || ''), n = ' ' + norm(texto).replace(/([a-z])\/(\d)/g, '$1 $2') + ' ';
+  const mesDe = (w: string | undefined) => { if (!w) return 0; const i = MESES.findIndex((x, k) => norm(x) === w || MES_ABREV[k] === w); return i + 1; };
+  const r = (a: string | null, b: string | null) => (a && b ? periodo(`r:${a < b ? a : b}:${a < b ? b : a}`, now) : null);
+  // "12/2025": mês e ano
+  let x = raw.match(/(?<![\d/.-])(\d{1,2})[/.-](20\d\d)(?![\d/.-])/);
+  if (x && Number(x[1]) >= 1 && Number(x[1]) <= 12) return periodo(`m:${x[2]}-${pad(Number(x[1]))}`, now);
+  // "desde 01/11", "a partir de 5/11"
+  x = raw.match(/(?:desde|a partir d[eo])\s*(?:o dia\s*|dia\s*)?(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?/i);
+  if (x) return r(diaDigitado(x[1], x[2], x[3], hoje), hoje);
+  // "1 a 15/11", "1 ao 15/11/2026"
+  x = raw.match(/(?<![\d/.-])(\d{1,2})\s*(?:a|ao|até|ate|-|–)\s*(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?/i);
+  if (x) return r(diaDigitado(x[1], x[3], x[4], hoje), diaDigitado(x[2], x[3], x[4], hoje));
   const datas = lerDatas(texto, now);
   if (datas) return datas;
-  const n = ' ' + norm(texto) + ' ';
+  // "do dia 5 ao 10", "de 5 a 10 de novembro", "entre 5 e 10 de nov de 2025", "dia 3"
+  x = n.match(/ (?:do dia|dos dias|dia|dias|de|do|entre) (\d{1,2}) (?:ao|a|ate|e) (?:o |dia )?(\d{1,2})(?: de ([a-z]+))?(?: de (20\d\d))? /);
+  if (x) {
+    const mm = mesDe(x[3]) || m, yy = x[4] ? Number(x[4]) : (mm > m ? y - 1 : y);
+    return r(diaDigitado(x[1], String(mm), String(yy), hoje), diaDigitado(x[2], String(mm), String(yy), hoje));
+  }
+  x = n.match(/ (?:no |do )?dia (\d{1,2})(?: de ([a-z]+))?(?: de (20\d\d))? /);
+  if (x) { const mm = mesDe(x[2]) || m, yy = x[3] ? Number(x[3]) : (mm > m ? y - 1 : y); const d = diaDigitado(x[1], String(mm), String(yy), hoje); return r(d, d); }
+  if (/ anteontem /.test(n)) { const d = addDays(hoje, -2); return r(d, d); }
   if (/ hoje /.test(n)) return periodo('hoje', now);
   if (/ ontem /.test(n)) return periodo('ontem', now);
-  if (/ (ultimos|ultimas)? ?30 dias /.test(n)) return periodo('30d', now);
-  if (/ (ultimos|ultimas)? ?7 dias | semana /.test(n)) return periodo('7d', now);
+  x = n.match(/ (?:ultimos|ultimas|nos|dos)? ?(\d{1,3}) dias /);
+  if (x) { const k = Math.max(1, Math.min(3650, Number(x[1]))); return k === 7 ? periodo('7d', now) : k === 30 ? periodo('30d', now) : r(addDays(hoje, -(k - 1)), hoje); }
+  x = n.match(/ (?:ultimos|ultimas|nos|dos) (\d{1,2}|dois|tres|seis|doze) meses /);
+  if (x) {
+    const k = ({dois: 2, tres: 3, seis: 6, doze: 12} as Record<string, number>)[x[1]] || Number(x[1]);
+    const t = new Date(Date.UTC(y, m - 1 - k, Number(hoje.slice(8)))); return r(addDays(iso(t), 1), hoje);
+  }
+  x = n.match(/ mes (\d{1,2})(?: de (20\d\d))? /);
+  if (x && Number(x[1]) >= 1 && Number(x[1]) <= 12) { const mm = Number(x[1]), yy = x[2] ? Number(x[2]) : (mm > m ? y - 1 : y); return periodo(`m:${yy}-${pad(mm)}`, now); }
+  if (/ (semana passada|ultima semana|semana anterior) /.test(n)) return periodo('semp', now);
+  if (/ (esta|essa|nesta|nessa|desta|dessa|da) semana | semana atual /.test(n)) return periodo('sem', now);
+  if (/ semana /.test(n)) return periodo('7d', now);
   if (/ (mes passado|ultimo mes|mes anterior) /.test(n)) return periodo('mesp', now);
-  if (/ (este|esse|neste|nesse|deste|desse) mes | mes atual /.test(n)) return periodo('mes', now);
-  if (/ (este|esse|neste|deste) ano | ano atual /.test(n)) return periodo('ano', now);
-  if (/ (tudo|geral|todo periodo|todo o periodo|desde o inicio) /.test(n)) return periodo('tudo', now);
-  const hoje = hojeRecife(now), [y, m] = hoje.split('-').map(Number);
+  if (/ (este|esse|neste|nesse|deste|desse) mes | mes atual | do mes /.test(n)) return periodo('mes', now);
+  if (/ (ano passado|ultimo ano|ano anterior) /.test(n)) return periodo(`a:${y - 1}`, now);
+  if (/ (este|esse|neste|nesse|deste|desse) ano | ano atual | do ano /.test(n)) return periodo('ano', now);
   for (let i = 0; i < 12; i++) {
-    const full = norm(MESES[i]), re = new RegExp(` (${full}|${MES_ABREV[i]})(?: de)?(?: (20\\d\\d))? `);
-    const r = n.match(re);
-    if (r) {
-      const mm = i + 1, yy = r[2] ? Number(r[2]) : (mm > m ? y - 1 : y); // mês sem ano = o mais recente
+    const full = norm(MESES[i]), re = new RegExp(` (${full}|${MES_ABREV[i]})(?: de| do)?(?: (20\\d\\d))? `);
+    const q = n.match(re);
+    if (q) {
+      const mm = i + 1, yy = q[2] ? Number(q[2]) : (mm > m ? y - 1 : y); // mês sem ano = o mais recente
       return periodo(`m:${yy}-${pad(mm)}`, now);
     }
   }
+  x = n.match(/ (?:de |em |do ano |ano )?(20\d\d) /);
+  if (x && Number(x[1]) <= y) return periodo(Number(x[1]) === y ? 'ano' : `a:${x[1]}`, now);
+  if (/ (tudo|geral|todo periodo|todo o periodo|desde o inicio|sempre) /.test(n)) return periodo('tudo', now);
   return null;
 }
 
 export function lerFormato(texto: string): Formato | null {
   const n = ' ' + norm(texto) + ' ';
-  const pdf = / pdf | arquivo | documento /.test(n), txt = / texto | mensagem | resumo /.test(n);
+  const pdf = / pdf | arquivo | documento | impresso | imprimir /.test(n), txt = / texto | mensagem | resumo | escrito | aqui na conversa | aqui no chat | no chat /.test(n);
   return pdf && txt ? 'a' : pdf ? 'p' : txt ? 't' : null;
 }
 
-const PARADAS = new Set(['relatorio', 'relatorios', 'de', 'da', 'do', 'das', 'dos', 'em', 'no', 'na', 'nos', 'nas', 'e', 'pdf', 'texto', 'me', 'manda', 'mande', 'mandar', 'envia', 'envie', 'enviar', 'quero', 'queria', 'gostaria', 'por', 'favor', 'pfv', 'pf', 'demanda', 'demandas', 'solicitacao', 'solicitacoes', 'lancamento', 'lancamentos', 'mes', 'ano', 'hoje', 'ontem', 'semana', 'dia', 'dias', 'ultimo', 'ultimos', 'ultima', 'ultimas', 'passado', 'anterior', 'este', 'esse', 'esta', 'essa', 'neste', 'nesse', 'deste', 'desse', 'atual', 'sobre', 'o', 'a', 'as', 'os', 'para', 'pra', 'um', 'uma', 'secretaria', 'sec', 'tudo', 'geral', 'todo', 'toda', 'todos', 'todas', 'periodo', 'ate', 'com', 'arquivo', 'documento', 'mensagem', 'resumo', 'gerar', 'gera', 'ver', 'pedido', 'pedidos', 'oi', 'ola', 'bom', 'boa', 'tarde', 'noite', 'dia', 'obrigado', 'obrigada', 'controle', 'basico', 'basica', 'publico', 'publicos', 'servico', 'servicos', 'via', 'oficio', 'criado', 'criada', 'criados', 'criadas', 'criou', 'quem', 'edicao', 'editado', 'editada', 'editou', 'alteracao', 'alterado', 'alterou', 'lancou', 'mexeu', 'auditoria', 'historico']);
+const PARADAS = new Set(['relatorio', 'relatorios', 'de', 'da', 'do', 'das', 'dos', 'em', 'no', 'na', 'nos', 'nas', 'e', 'pdf', 'texto', 'me', 'manda', 'mande', 'mandar', 'envia', 'envie', 'enviar', 'quero', 'queria', 'gostaria', 'por', 'favor', 'pfv', 'pf', 'demanda', 'demandas', 'solicitacao', 'solicitacoes', 'lancamento', 'lancamentos', 'mes', 'ano', 'hoje', 'ontem', 'semana', 'dia', 'dias', 'ultimo', 'ultimos', 'ultima', 'ultimas', 'passado', 'anterior', 'este', 'esse', 'esta', 'essa', 'neste', 'nesse', 'deste', 'desse', 'atual', 'sobre', 'o', 'a', 'as', 'os', 'para', 'pra', 'um', 'uma', 'secretaria', 'sec', 'tudo', 'geral', 'todo', 'toda', 'todos', 'todas', 'periodo', 'ate', 'com', 'arquivo', 'documento', 'mensagem', 'resumo', 'gerar', 'gera', 'ver', 'pedido', 'pedidos', 'oi', 'ola', 'bom', 'boa', 'tarde', 'noite', 'dia', 'obrigado', 'obrigada', 'controle', 'basico', 'basica', 'publica', 'via', 'secretarias', 'especial', 'municipal', 'prefeitura', 'favor', 'preciso', 'precisava', 'poderia', 'pode', 'consegue', 'levantamento', 'situacao', 'como', 'esta', 'estao', 'tem', 'quantos', 'quantas', 'semanal', 'mensal', 'anual', 'passada', 'proxima', 'agora', 'atualizado', 'atualizada', 'criado', 'criada', 'criados', 'criadas', 'criou', 'quem', 'edicao', 'editado', 'editada', 'editou', 'alteracao', 'alterado', 'alterou', 'lancou', 'mexeu', 'auditoria', 'historico']);
 for (const m of [...MESES, ...MES_ABREV]) PARADAS.add(norm(m));
 for (const w of ['pendente', 'pendentes', 'aguardando', 'aberto', 'abertos', 'aberta', 'abertas', 'concluido', 'concluidos', 'concluida', 'concluidas', 'finalizado', 'finalizados', 'resolvido', 'resolvidos', 'atrasado', 'atrasados', 'atrasada', 'atrasadas', 'vencido', 'vencidos', 'vencida', 'vencidas', 'andamento', 'pago', 'pagos', 'paga', 'pagas', 'pagar', 'quitado', 'quitadas', 'subitem', 'subitens', 'observacao', 'observacoes', 'obs', 'completo', 'completa', 'detalhado', 'detalhada', 'lista', 'listagem', 'requisicao', 'requisicoes', 'so', 'somente', 'apenas', 'situacao', 'nao', 'prazo', 'atraso']) PARADAS.add(w);
 
@@ -126,7 +168,7 @@ for (const w of ['pendente', 'pendentes', 'aguardando', 'aberto', 'abertos', 'ab
 export type Situacao = 'pend' | 'done' | 'late' | 'doing';
 export type Filtro = {sit?: Situacao; resp?: string; busca?: string; subs?: boolean; obs?: boolean; aud?: boolean; tipo?: string; req?: boolean; campo?: string; valor?: string};
 // Palavras que encerram um nome de responsável ou um bairro escrito no meio do pedido.
-const FIM = `(?=\\s+(?:em|de|do|da|dos|das|no|na|nos|nas|pdf|texto|hoje|ontem|ultimos?|ultimas?|este|esse|neste|nesse|mes|ano|desde|tudo|bairro|localidade|rua|responsavel|so|somente|apenas|com|e|${MESES.map(norm).join('|')}|${MES_ABREV.join('|')})\\b|\\s+\\d|$)`;
+const FIM = `(?=\\s+(?:em|de|do|da|dos|das|no|na|nos|nas|pdf|texto|hoje|ontem|ultimos?|ultimas?|este|esse|neste|nesse|mes|ano|desde|tudo|bairro|localidade|rua|responsavel|so|somente|apenas|com|e|pendentes?|concluid[oa]s?|atrasad[oa]s?|vencid[oa]s?|pag[oa]s?|abert[oa]s?|nao|semana|ate|a partir|por|pra|para|${MESES.map(norm).join('|')}|${MES_ABREV.join('|')})\\b|\\s+\\d|$)`;
 const RE_RESP = new RegExp(`\\b(?:do |da |pelo |pela )?responsavel(?: e)?\\s+([a-z0-9 ]+?)${FIM}`);
 const RE_BUSCA = new RegExp(`\\b(?:bairro|localidade|local|rua|sitio|povoado|comunidade|distrito|loteamento|vila|palavra|contendo|buscar?|procurar)\\s+([a-z0-9 ]+?)${FIM}`);
 export const TIPOS_CONTA: Record<string, string> = {agua: 'Água', energia: 'Luz', luz: 'Luz', telefone: 'Telefone', internet: 'Internet', seguro: 'Seguro', seguros: 'Seguro', aluguel: 'Aluguel', gas: 'Gás'};
@@ -142,7 +184,7 @@ export function lerFiltros(texto: string): {f: Filtro; resto: string} {
   const b = !f.busca && n.match(RE_BUSCA);
   if (b && b[1].trim().length >= 2) { f.busca = b[1].trim(); n = n.replace(b[0], ' '); }
   if (/ (nao conclu[a-z]*|nao pag[oa]s?|a pagar|em aberto|pendentes?|aguardando|abert[oa]s?) /.test(n)) f.sit = 'pend';
-  else if (/ (atrasad[oa]s?|vencid[oa]s?|prazo vencido|em atraso) /.test(n)) f.sit = 'late';
+  else if (/ (atrasad[oa]s?|vencid[oa]s?|prazo vencido|em atraso|recarga|recarregar) /.test(n)) f.sit = 'late';
   else if (/ em andamento /.test(n)) f.sit = 'doing';
   else if (/ (conclu[a-z]*|finalizad[oa]s?|resolvid[oa]s?|pag[oa]s?|quitad[oa]s?|em dia) /.test(n)) f.sit = 'done';
   if (/ (sub ?itens?|subitem|completo|completa|detalhad[oa]) /.test(n)) f.subs = true;
@@ -170,33 +212,64 @@ export function filtrosLabel(f: Filtro | undefined, sitTxt: Partial<Record<Situa
 }
 export const temFiltro = (f: Filtro | undefined) => !!f && !!(f.sit || f.resp || f.busca || f.tipo || (f.campo && f.valor));
 
+// Como as pessoas chamam os espaços no dia a dia.
+const SINONIMOS: [RegExp, string][] = [
+  [/\b(ilumina[a-z]*|lampadas?|luminarias?|refletor(es)?)\b/g, '$1 postes luminarias'], [/\brh\b/g, 'recursos humanos'],
+  [/\b(entulhos?|metralhas)\b/g, 'metralha'], [/\besgotos?\b/g, 'esgoto saneamento'], [/\bpoda\b/g, 'podacao'],
+  [/\bquebra ?molas?\b/g, 'quebra molas'], [/\b(caminhao pipa|carro pipa)\b/g, 'carro pipa'], [/\bd ?agua\b/g, 'agua'],
+  [/\bpocos?\b/g, 'pocos'], [/\bonibus\b/g, 'veiculos'], [/\bassistencia social\b/g, 'assistencia social acao'],
+  [/\binfra\b/g, 'infraestrutura'], [/\bgab\b/g, 'gabinete'], [/\bedu\b/g, 'educacao'], [/\bsaude publica\b/g, 'saude'],
+];
 /** Palavras do pedido que podem nomear um espaço ou uma secretaria. */
 export function palavrasChave(texto: string) {
-  return norm(texto).split(' ').filter(w => w.length >= 3 && !PARADAS.has(w) && !/^\d/.test(w) && !w.includes('/'));
+  let t = ' ' + norm(texto) + ' ';
+  for (const [re, v] of SINONIMOS) t = t.replace(re, v);
+  return [...new Set(t.trim().split(' ').filter(w => w.length >= 3 && !PARADAS.has(w) && !/^\d/.test(w) && !w.includes('/')))];
 }
 
+/** Distância de edição pequena (erros de digitação: "sanemento", "calcameto"). */
+function perto(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 2) return false;
+  const lim = Math.min(a.length, b.length) >= 8 ? 2 : 1;
+  let prev = Array.from({length: b.length + 1}, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (Math.min(...cur) > lim) return false;
+    prev = cur;
+  }
+  return prev[b.length] <= lim;
+}
+const casa = (w: string, p: string) => w === p || (p.length >= 4 && (w.startsWith(p) || (p.startsWith(w) && w.length >= 4))) || (p.length >= 5 && w.length >= 5 && perto(w, p));
 /** Pontua um nome (de grupo ou secretaria) pelas palavras do pedido. */
 export function pontuar(nome: string, palavras: string[]) {
   const ws = norm(nome).split(' ').filter(w => w.length >= 3);
   let pontos = 0;
-  for (const p of palavras) if (ws.some(w => w === p || (p.length >= 4 && (w.startsWith(p) || p.startsWith(w) && w.length >= 4)))) pontos++;
+  for (const p of palavras) if (ws.some(w => casa(w, p))) pontos++;
   return pontos;
 }
+const exatas = (nome: string, palavras: string[]) => { const ws = new Set(norm(nome).split(' ')); return palavras.filter(p => ws.has(p)).length; };
 
 export type Alvo = {id: string; name: string; secId?: string | null};
-/** Escolhe o espaço (ou a secretaria) que o pedido escrito nomeia. */
+/** Escolhe o espaço (ou a secretaria) que o pedido escrito nomeia.
+ *  Cada espaço conta as palavras do pedido que aparecem no nome dele ou no da secretaria dele;
+ *  o espaço ganha quando cobre mais palavras que a secretaria sozinha ("veículos da agricultura", "infraestrutura postes"),
+ *  e a secretaria inteira ganha no empate ("agricultura mês passado"). */
 export function acharAlvo(texto: string, grupos: Alvo[], secretarias: Alvo[]) {
   const palavras = palavrasChave(texto);
   if (!palavras.length) return {grupos: [] as Alvo[], secretaria: null as Alvo | null};
-  const sg = secretarias.map(s => ({s, p: pontuar(s.name, palavras)})).filter(x => x.p > 0).sort((a, b) => b.p - a.p);
-  const sec = sg[0]?.s || null;
-  if (sec) {
-    // "infraestrutura mês passado" = a secretaria inteira; "infraestrutura postes" = o espaço dela.
-    const resto = palavras.filter(p => !pontuar(sec.name, [p]));
-    const gg = resto.length ? grupos.filter(g => g.secId === sec.id).map(g => ({g, p: pontuar(g.name, resto)})).filter(x => x.p > 0).sort((a, b) => b.p - a.p) : [];
-    if (!gg.length) return {grupos: [], secretaria: sec};
-    return {grupos: gg.filter(x => x.p === gg[0].p).map(x => x.g), secretaria: null};
-  }
-  const gg = grupos.map(g => ({g, p: pontuar(g.name, palavras)})).filter(x => x.p > 0).sort((a, b) => b.p - a.p);
-  return {grupos: gg.filter(x => x.p === (gg[0]?.p || 0)).map(x => x.g), secretaria: null};
+  const secNome = new Map(secretarias.map(x => [x.id, x.name]));
+  const sg = secretarias.map(x => ({s: x, p: pontuar(x.name, palavras), e: exatas(x.name, palavras)})).filter(x => x.p > 0).sort((a, b) => b.p - a.p || b.e - a.e);
+  const gg = grupos.map(g => {
+    const n = pontuar(g.name, palavras);
+    return {g, n, p: n ? pontuar(`${g.name} ${secNome.get(String(g.secId)) || ''}`, palavras) : 0, e: exatas(g.name, palavras)};
+  }).filter(x => x.n > 0).sort((a, b) => b.p - a.p || b.n - a.n || b.e - a.e);
+  const melhorSec = sg[0], melhorG = gg[0];
+  if (melhorSec && (!melhorG || melhorG.p <= melhorSec.p)) return {grupos: [], secretaria: melhorSec.s};
+  if (!melhorG) return {grupos: [], secretaria: null};
+  const emp = gg.filter(x => x.p === melhorG.p && x.n === melhorG.n && x.e === melhorG.e).map(x => x.g);
+  // "água de pipa" × "cadastro reserva de água de pipa" (mesma secretaria): fica o de nome mais enxuto quando um contém o outro.
+  const pal = (g: Alvo) => new Set(norm(g.name).split(' ').filter(w => w.length >= 3 && !PARADAS.has(w)));
+  const enxutos = emp.filter(g => { const a = pal(g); return !emp.some(o => o !== g && o.secId === g.secId && (() => { const b = pal(o); return b.size < a.size && [...b].every(w => a.has(w)); })()); });
+  return {grupos: enxutos.length ? enxutos : emp, secretaria: null};
 }

@@ -241,6 +241,10 @@
   `pms_bot_module_allows`, iguais a `pms_my_group_ids`); sem vínculo, só os espaços de Demandas do alcance dos avisos
   (`noAlcance`). Nunca saem cadastros, Secretaria da Mulher, contatos nem documentos. Deploy: sempre os 4 arquivos juntos
   (`index.ts`, `periodo.ts`, `relatorio.ts`, `pdf.ts`), `verify_jwt` desligado; depois `?setup=1` renova webhook e comandos.
+  Frase escrita: `entender()` (relatorio.ts, sem banco) + `acharAlvo`/`lerPeriodo` (periodo.ts) aceitam erro de digitação,
+  apelidos (`SINONIMOS`: iluminação → postes, infra, gab, rh, entulho…), "visão geral"/"todas as secretarias", e períodos
+  como "semana passada", "do dia 5 ao 10", "de 1 a 15/11", "desde 01/11", "12/2025", "2025", "ano passado"
+  (códigos `sem`, `semp`, `a:AAAA`, `r:…`). Bateria de frases reais testada em 12/12/2026 (269 pedidos).
   Teste: `tests/telegram-relatorios.test.mjs`. O visual do PDF (`pdf.ts`) segue `docs/NEURO-UX.md`.
 
 ## Navegação coerente em TODAS as telas (regra permanente)
