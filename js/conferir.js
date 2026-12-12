@@ -2,7 +2,7 @@
 // acolhe pelo nome, diz em uma frase o que fazer, mostra o progresso (anel) e deixa cada lançamento
 // com duas ações claras: ✏️ corrigir e ✓ CONFERIDO. "CONFERIR TODOS" + "💾 Salvar" (com confirmação).
 // Conferido = travado. Quando tudo estiver conferido, o link expira e a página agradece.
-import {rpc} from './public-client.js?v=4b46995c';
+import {rpc} from './public-client.js?v=adfdc86b';
 
 const app = document.getElementById('app');
 const token = new URLSearchParams(location.search).get('t') || '';

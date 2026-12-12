@@ -3,12 +3,12 @@
 
 import {rememberRecords} from './js/autoria.js';
 import {hasLocalImage} from './js/image-storage.js?v=cc738610';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.0?bundle';
+import { createClient } from './js/vendor/supabase-js.mjs?v=87bbe424';
 import {
   setOfflineUser, cacheRows, getCachedRows, getCachedRow, putCachedRow,
-  deleteCachedRow, enqueueMutation, listMutations, removeMutation, pendingCount,
+  deleteCachedRow, enqueueMutation, listMutations, removeMutation, updateMutation, pendingCount,
   applyLocalConstraints, isOfflineFailure, currentOfflineUser
-} from './js/offline-store.js?v=0bf84428';
+} from './js/offline-store.js?v=15a15fa2';
 
 export const SUPABASE_URL = 'https://xwlmpxypjheuhbxyfplo.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh3bG1weHlwamhldWhieHlmcGxvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM5NjQ1OTEsImV4cCI6MjA5OTU0MDU5MX0.ugbn_guMLqk_I9I9OElI_VKAA8pDpW3trVWr1lT9oQU';
@@ -56,6 +56,8 @@ async function notifyOfflineState(extra = {}) {
 
 async function queueMutation(mutation) {
   await enqueueMutation(mutation);
+  // A tela avisa com calma: "guardado neste aparelho, envio quando a internet voltar".
+  globalThis.dispatchEvent?.(new CustomEvent('gestao-offline-queued', { detail: { table: mutation.table, type: mutation.type } }));
   await notifyOfflineState();
   scheduleSyncRetry();
 }
@@ -136,31 +138,68 @@ export function registerOfflineImageUploader(uploader) { offlineImageUploader = 
 
 export async function getOfflineStatus() { const state=await notifyOfflineState();if(state.pending)scheduleSyncRetry();return state; }
 
+// Motivo em português simples para um lançamento que o banco recusou ao enviar.
+function motivoRecusa(error) {
+  if (isRlsError(error)) return 'seu usuário não tem permissão para gravar nesse setor';
+  if (error?.code === '23503') return 'o item a que ele pertence não foi encontrado';
+  if (error?.code === '23502') return 'falta uma informação obrigatória';
+  if (Number(error?.status) === 401 || /jwt|token/i.test(error?.message || '')) return 'é preciso entrar de novo no sistema';
+  return error?.message || String(error);
+}
+
 export async function syncOfflineNow() {
   if (syncPromise) return syncPromise;
   if (globalThis.navigator?.onLine === false) return notifyOfflineState();
   syncPromise = (async () => {
-    await notifyOfflineState({ syncing: true });
     const mutations = await listMutations();
-    let applied = 0;
+    if (!mutations.length) return { applied: 0, pending: 0, failed: 0 };
+    await notifyOfflineState({ syncing: true });
+    // Sessão em dia antes de enviar: o envio usa o MESMO usuário e as MESMAS permissões
+    // (RLS por setor) de quando a pessoa está online. Token vencido é renovado aqui.
+    const { data: sess, error: sessError } = await supabase.auth.getSession();
+    if (sessError && isOfflineError(sessError)) return { applied: 0, pending: mutations.length, failed: 0 };
+    if (!sess?.session) {
+      await notifyOfflineState({ syncing: false, error: 'Entre de novo no sistema para enviar os lançamentos guardados.' });
+      return { applied: 0, pending: mutations.length, failed: 0, needsLogin: true };
+    }
+    let applied = 0, failed = 0, offline = false;
+    const travados = new Set(); // mesmo registro: mantém a ordem (nunca grava o antigo por cima do novo)
     for (const mutation of mutations) {
+      const chave = `${mutation.table}:${mutation.id}`;
+      if (travados.has(chave)) continue;
       try {
         await executeMutation(mutation);
         await removeMutation(mutation.queueId);
         applied++;
       } catch (error) {
-        if (isOfflineError(error)) break;
-        await notifyOfflineState({ syncing: false, error: error?.message || String(error) });
-        throw error;
+        if (isOfflineError(error)) { offline = true; break; }
+        // Recusado pelo banco: fica guardado (nada se perde) e os demais seguem sendo enviados.
+        failed++; travados.add(chave);
+        await updateMutation({ ...mutation, attempts: (mutation.attempts || 0) + 1, lastError: motivoRecusa(error), lastTriedAt: Date.now() }).catch(() => {});
+        console.warn('Lançamento guardado não pôde ser enviado:', mutation.table, mutation.id, error);
       }
     }
-    return { applied, pending: await pendingCount() };
+    if (applied) globalThis.dispatchEvent?.(new CustomEvent('gestao-offline-sent', { detail: { applied } }));
+    const pending = await pendingCount();
+    const result = { applied, pending, failed, offline };
+    if (failed) {
+      const lista = (await listMutations()).filter(m => m.lastError);
+      const motivo = lista[0]?.lastError || '';
+      await notifyOfflineState({ syncing: false, error: `${failed === 1 ? '1 lançamento não pôde ser enviado' : failed + ' lançamentos não puderam ser enviados'}: ${motivo}. Ele${failed === 1 ? '' : 's'} continua${failed === 1 ? '' : 'm'} guardado${failed === 1 ? '' : 's'} neste aparelho.` });
+    }
+    return result;
   })().finally(async () => {
     syncPromise = null;
     const state = await notifyOfflineState({ syncing: false });
     if (!state.pending) globalThis.dispatchEvent?.(new CustomEvent('gestao-offline-synced'));
   });
   return syncPromise;
+}
+
+/** Lançamentos guardados neste aparelho que ainda não foram enviados (para a tela mostrar). */
+export async function listPendingMutations() {
+  try { return (await listMutations()).map(({ queueId, table, type, id, createdAt, lastError, attempts, payload }) => ({ queueId, table, type, id, createdAt, lastError, attempts, descricao: payload?.description || payload?.nome || payload?.name || '' })); }
+  catch (_) { return []; }
 }
 
 globalThis.addEventListener?.('online', () => { scheduleSyncRetry({reset:true}); syncOfflineNow().catch(error => console.error('Sincronização offline:', error)); });
@@ -317,6 +356,8 @@ function mapUser(su) {
   return mapped;
 }
 
+const semConexao = error => globalThis.navigator?.onLine === false || isOfflineError(error);
+
 function cachedOfflineUser() {
   try {
     const user = JSON.parse(localStorage.getItem(OFFLINE_AUTH_KEY) || 'null');
@@ -333,7 +374,9 @@ export function onAuthStateChanged(auth, callback, errorCallback) {
   // Primeiro verifica sessão existente
   auth.getSession().then(({ data, error }) => {
     if (error) {
-      const cached = globalThis.navigator?.onLine === false && cachedOfflineUser();
+      // Sem internet ou sinal fraco no campo (o aparelho diz "online", mas nada passa):
+      // entra com o último usuário deste aparelho e mostra os dados guardados.
+      const cached = semConexao(error) && cachedOfflineUser();
       if (cached) { initialDone = true; callback(cached); return; }
       onError(error); return;
     }
@@ -349,7 +392,12 @@ export function onAuthStateChanged(auth, callback, errorCallback) {
       // Aguarda um pouco para a sessão ser recuperada do storage
       setTimeout(() => {
         auth.getSession().then(({ data, error }) => {
-          if (error) { onError(error); return; }
+          if (initialDone) return;
+          if (error) {
+            const cached = semConexao(error) && cachedOfflineUser();
+            if (cached) { initialDone = true; callback(cached); return; }
+            onError(error); return;
+          }
           if (!data?.session?.user) callback(null);
         }).catch(onError);
       }, 800);

@@ -2,7 +2,7 @@
 // O link traz ?telegram=<código de uso único, 15 min>. O código sai da barra de endereço na hora,
 // fica só nesta aba (sessionStorage) até a pessoa entrar, e a ligação só acontece depois que ela confirma.
 // Depois de ligado, os relatórios do bot seguem exatamente o acesso dessa pessoa no site.
-import {supabase} from '../supabase_compat.js?v=7a75381f';
+import {supabase} from '../supabase_compat.js?v=9cecbb12';
 
 const CHAVE = 'pms-telegram-vincular';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

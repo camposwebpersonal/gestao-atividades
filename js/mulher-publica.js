@@ -1,6 +1,6 @@
 // Ficha SOMENTE LEITURA aberta pelo QR do PDF (mulher.html?t=TOKEN): dados da mulher + todas as ocorrências.
 // Nada é editável aqui. O banco só devolve a ficha DAQUELE token (função pms_mulher_publica).
-import {rpc} from './public-client.js?v=4b46995c';
+import {rpc} from './public-client.js?v=adfdc86b';
 
 const app = document.getElementById('app');
 const t = new URLSearchParams(location.search).get('t') || '';

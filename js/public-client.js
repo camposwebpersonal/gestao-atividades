@@ -6,7 +6,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 let client = null;
 // a biblioteca só é baixada quando precisa (a página abre rápido e os testes rodam sem internet)
 export async function publicDb() {
-  if (!client) { const {createClient} = await import('https://esm.sh/@supabase/supabase-js@2.49.0?bundle'); client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {auth: {persistSession: false, autoRefreshToken: false}}); }
+  if (!client) { const {createClient} = await import('./vendor/supabase-js.mjs?v=87bbe424'); client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {auth: {persistSession: false, autoRefreshToken: false}}); }
   return client;
 }
 // Testes injetam window.__PUBLIC_RPC (função async (nome, args) => data) para rodar sem internet.

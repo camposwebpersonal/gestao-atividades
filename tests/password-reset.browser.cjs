@@ -20,6 +20,7 @@ export function createClient(){return {
   page.setDefaultTimeout(8000);
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.route('**/esm.sh/**', r => r.fulfill({contentType: 'application/javascript', body: FAKE}));
+  await page.route('**/js/vendor/supabase-js.mjs*', r => r.fulfill({contentType: 'application/javascript', body: FAKE}));
   // Base de senhas vazadas simulada: "123456" está vazada; o resto não.
   await page.route('https://api.pwnedpasswords.com/range/**', r => r.fulfill({contentType: 'text/plain', body: r.request().url().endsWith('7C4A8') ? 'D09CA3762AF61E59520943DC26494F8941B:37359195\r\n0000000000000000000000000000000000A:0' : '0000000000000000000000000000000000B:1'}));
   await page.goto('http://127.0.0.1:8090/login.html');
