@@ -46,7 +46,9 @@
 /* Dica sob o nome do lançamento */
 .sf-hint{display:block;margin-top:5px;font-size:12px;color:#475569;line-height:1.35}
 
+/* Ao ganhar a cor da intenção o botão não pode "desbotar" da cor antiga:
+   .card-btn tem transition:all, então só o movimento fica animado. */
+#content .card-btn[data-sf],.modal-box .modal-actions .btn-cancel[data-sf]{transition:transform .15s!important}
 @media (prefers-reduced-motion:no-preference){
-  #content .card-btn.sf-done,#content .card-btn.sf-reopen{transition:background .15s,transform .15s}
   #content .card-btn.sf-done:active{transform:scale(.96)}
 }
