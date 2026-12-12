@@ -92,7 +92,7 @@
 #content .nc-mod-txt{flex:1 1 320px;min-width:0}
 #content .nc-mod-hero .page-title{margin:0!important}
 #content .nc-mod-hero .page-sub{margin:4px 0 0!important}
-#content .nc-mod-pulso{display:inline-flex;margin:10px 0 0;padding:5px 13px;border-radius:999px;background:#ffffff;border:1px solid #d3e4ec;font-size:13px;font-weight:700;line-height:1.3;color:#123443}
+#content .nc-mod-pulso{display:inline-flex;margin:10px 0 0;padding:5px 13px;border-radius:14px;background:#ffffff;border:1px solid #d3e4ec;font-size:13px;font-weight:700;line-height:1.3;color:#123443}
 #content .nc-mod-hero .module-groups-toolbar{margin:0!important;flex:0 1 auto}
 #content .module-group-row{transition:transform .18s ease,box-shadow .18s ease}
 #content .module-group-row:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(15,23,42,.08)}

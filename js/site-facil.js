@@ -83,14 +83,14 @@
     const soma = totais.reduce((a, b) => a + b, 0);
     const media = soma ? Math.round(pcts.reduce((a, p, i) => a + p * totais[i], 0) / soma) : 0;
     let frase;
-    if (!rows.length) frase = 'Um espaço novo, pronto para organizar 🌱';
+    if (!rows.length) frase = '';
     else if (!soma) frase = `${plural(rows.length, 'grupo criado', 'grupos criados')} · nenhum lançamento ainda 🌱`;
     else frase = `${plural(rows.length, 'grupo', 'grupos')} · ${plural(soma, 'lançamento', 'lançamentos')} · ${media === 100 ? 'tudo concluído ✨' : media + '% no conjunto'}`;
     const hero = document.createElement('header');
     hero.className = 'nc-mod-hero';
     const txt = document.createElement('div'); txt.className = 'nc-mod-txt';
     txt.append(title); if (sub) txt.append(sub);
-    const pulso = document.createElement('p'); pulso.className = 'nc-mod-pulso'; pulso.textContent = frase; txt.append(pulso);
+    if (frase) { const pulso = document.createElement('p'); pulso.className = 'nc-mod-pulso'; pulso.textContent = frase; txt.append(pulso); }
     hero.append(txt); if (bar) hero.append(bar);
     shell.prepend(hero);
   }
