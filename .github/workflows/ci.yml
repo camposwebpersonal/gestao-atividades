@@ -77,8 +77,17 @@ jobs:
             run W=$w node tests/user-modal.browser.cjs
             run W=$w node tests/password-reset.browser.cjs
             run W=$w node tests/contas-facil.browser.cjs
+            run W=$w node tests/ajuda-robo.browser.cjs
           done
+          run W=768 node tests/ajuda-robo.browser.cjs   # tablet
           for t in github-status map-gestures group-extras search-reveal home-secretary module-pdf group-picker bulk-columns bulk-conclusion mass-select calendar-dates completed-days text-squeeze contas-relatorio cadastro-links pdf-layout controle-multas controle-leite field-labels field-types date-br contas-neuro contas-abas-neuro conclusao-mesma-tela conferir link-conferencia secretaria-mulher mulher-home bulk-topo-viewer search-secretaria universo pwned-password map-focus completed-pdf-pick whatsapp-avisos reports-fields modal-context mobile-parity trash-rls incremental-sync access-permissions pipa-necessidades; do
             run W=390 node tests/$t.browser.cjs
           done
           if [ -n "$fails" ]; then echo "::error::Falharam:$fails"; exit 1; fi
+      - name: Fotos do robozinho (temporário)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ajuda-robo-fotos
+          path: /tmp/ajuda-robo
+          if-no-files-found: ignore

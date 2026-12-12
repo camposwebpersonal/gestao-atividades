@@ -1,0 +1,127 @@
+// Robozinho "PRECISA DE AJUDA?": aparece em toda tela, cabe no celular/tablet/computador,
+// abre a tela do assistente, responde, leva direto às telas, destaca botões e só mostra o que o usuário pode abrir.
+// Uso: python3 -m http.server 8090 e NODE_PATH=$(npm root -g) W=390 node tests/ajuda-robo.browser.cjs  (W=768, W=1366)
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const {boot} = require('./contrast/run.cjs');
+const W = Number(process.env.W || 390);
+const SHOTS = process.env.SHOTS || os.tmpdir() + '/ajuda-robo';
+fs.mkdirSync(SHOTS, {recursive: true});
+
+async function noOverflow(page, where) {
+  const r = await page.evaluate(() => {
+    const win = document.querySelector('.ajr-win');
+    return {doc: document.documentElement.scrollWidth - window.innerWidth, win: win && !win.closest('[hidden]') ? win.scrollWidth - win.clientWidth : 0};
+  });
+  assert.ok(r.doc <= 1, `${where}: página rola para o lado (${r.doc}px)`);
+  assert.ok(r.win <= 1, `${where}: tela do assistente rola para o lado (${r.win}px)`);
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const seed = {atividades: [{id: 'g9', name: 'MANUTENÇÃO DE ESTRADAS', demanda_secretaria_id: 'sec2', order_num: 9, extra_fields: {modulo: 'atendimentos'}, created_at: new Date().toISOString(), updated_at: new Date().toISOString()}]};
+  const {page, errors} = await boot(browser, {width: W, seed});
+  page.setDefaultTimeout(8000);
+
+  // 1) O robô aparece, com a frase, dentro da tela e acima do rodapé.
+  const fab = page.locator('.ajr-fab');
+  await fab.waitFor({state: 'visible'});
+  assert.equal((await page.locator('.ajr-fab-bubble').innerText()).trim(), 'PRECISA DE AJUDA?');
+  const vp = page.viewportSize();
+  const fb = await fab.boundingBox();
+  assert.ok(fb.x >= 0 && fb.x + fb.width <= vp.width && fb.y >= 0, 'robô fora da tela');
+  const footer = await page.locator('#app-footer').boundingBox();
+  if (footer) assert.ok(fb.y + fb.height <= footer.y + 1, 'robô em cima do rodapé');
+  assert.ok(fb.height >= 44, 'robô pequeno demais para o dedo');
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-fab'))), []);
+  await page.screenshot({path: `${SHOTS}/1-robo-${W}.png`});
+
+  // 2) Abre a tela própria do assistente, legível e sem rolar para o lado.
+  await fab.click();
+  const win = page.locator('.ajr-win');
+  await win.waitFor({state: 'visible'});
+  assert.match(await page.locator('#ajr-title').innerText(), /Como posso ajudar/);
+  const wb = await win.boundingBox();
+  assert.ok(wb.width <= vp.width + 1 && wb.height <= vp.height + 1, 'assistente maior que a tela');
+  if (W <= 640) assert.ok(wb.width >= vp.width - 1, 'no celular o assistente ocupa a tela inteira');
+  assert.equal(await fab.evaluate(el => el.classList.contains('ajr-off')), true, 'robô continua por cima da tela do assistente');
+  await noOverflow(page, 'abertura');
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-win'))), []);
+  await page.screenshot({path: `${SHOTS}/2-assistente-${W}.png`});
+
+  // 3) Pergunta escrita do jeito da pessoa.
+  await page.fill('.ajr-ask input', 'como gerar o relatório em pdf');
+  await page.press('.ajr-ask input', 'Enter');
+  await page.waitForFunction(() => /PDF/.test(document.querySelector('.ajr-chat .ajr-msg:not(.me):last-child h4')?.textContent || ''));
+  await page.fill('.ajr-ask input', 'quero apagar um pedido');
+  await page.press('.ajr-ask input', 'Enter');
+  await page.waitForFunction(() => /excluir/i.test(document.querySelector('.ajr-chat .ajr-msg:not(.me):last-child h4')?.textContent || ''));
+  await page.fill('.ajr-ask input', 'agricultura');
+  await page.press('.ajr-ask input', 'Enter');
+  await page.waitForFunction(() => /AGRICULTURA/.test(document.querySelector('.ajr-chat .ajr-msg:not(.me):last-child')?.textContent || ''));
+  await noOverflow(page, 'conversa');
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-win'))), []);
+  await page.screenshot({path: `${SHOTS}/3-conversa-${W}.png`});
+
+  // 4) "Ir direto para": filtra e leva à tela.
+  if (W <= 860) await page.click('.ajr-tab[data-tab="ir"]');
+  await page.fill('.ajr-side .ajr-filter', 'mapa');
+  await page.locator('.ajr-side .ajr-place', {hasText: 'Mapa geral'}).first().click();
+  await page.locator('.ajr-ov').waitFor({state: 'hidden'});
+  await page.waitForFunction(() => window.__currentView === 'map' || /map/.test(location.hash));
+
+  // 5) Dicas desta tela + destaque do botão, num grupo.
+  await page.evaluate(() => window.openActivity('a1'));
+  await page.waitForSelector('.activity-create-primary', {state: 'visible'});
+  await page.waitForTimeout(400);
+  await fab.click();
+  await page.click('.ajr-here [data-ajr="dicas"]');
+  const dica = page.locator('.ajr-chat .ajr-btn', {hasText: 'Criar item'}).last();
+  await dica.click();
+  const ring = page.locator('.ajr-spot');
+  await ring.waitFor({state: 'visible'});
+  const tip = await page.locator('.ajr-spot-tip').boundingBox();
+  assert.ok(tip.x >= 0 && tip.x + tip.width <= vp.width + 1 && tip.y >= 0 && tip.y + tip.height <= vp.height + 1, 'explicação fora da tela');
+  const target = await page.locator('.activity-create-primary').first().boundingBox();
+  const rb = await ring.boundingBox();
+  assert.ok(rb.x <= target.x && rb.y <= target.y && rb.x + rb.width >= target.x + target.width, 'destaque não está em volta do botão');
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-spot-tip'))), []);
+  await page.screenshot({path: `${SHOTS}/4-destaque-${W}.png`});
+  await page.click('.ajr-spot-tip [data-spot="ok"]');
+  await ring.waitFor({state: 'detached'});
+
+  // 6) Tour da tela anda e termina.
+  await fab.click();
+  await page.click('.ajr-here [data-ajr="tour"]');
+  await page.locator('.ajr-spot-tip').waitFor({state: 'visible'});
+  await page.click('.ajr-spot-tip [data-spot="next"]');
+  await page.locator('.ajr-spot-tip').waitFor({state: 'visible'});
+  await page.keyboard.press('Escape');
+  await page.locator('.ajr-spot').waitFor({state: 'detached'});
+
+  // 7) Some quando outra janela está aberta por cima (menu do celular).
+  await page.evaluate(() => document.body.classList.add('sidebar-open'));
+  await page.waitForFunction(() => document.querySelector('.ajr-fab').classList.contains('ajr-off'));
+  await page.evaluate(() => document.body.classList.remove('sidebar-open'));
+  await page.waitForFunction(() => !document.querySelector('.ajr-fab').classList.contains('ajr-off'));
+
+  // 8) Usuário restrito: só vê o que pode abrir.
+  await page.evaluate(() => {
+    window.S.isAdmin = false; window.S.canViewTrash = false; window.S.canViewSupabaseStatus = false;
+    window.S.permissoes = {pode_criar_grupos: false, pode_criar_itens: true, modulos: {atendimentos: {acesso: true, criar: true, editar: true, gerenciar: true, escopo_configurado: true, todos_grupos: {}, secretarias: {}, grupos: {g9: {acesso: true, gerenciar: true}}}}};
+    window.setView('mod');
+  });
+  await page.waitForTimeout(300);
+  const places = await page.evaluate(() => window.ajudaRobo.places());
+  assert.ok(places.includes('SECRETARIA DE AGRICULTURA') && places.includes('MANUTENÇÃO DE ESTRADAS'), 'restrito: ' + places.join(' | '));
+  for (const proibido of ['SECRETARIA DE SAÚDE', 'MANUTENÇÃO DE UBS', 'Administração', 'Lixeira', 'Avisos']) assert.ok(!places.includes(proibido), 'restrito vê ' + proibido);
+  const ids = await page.evaluate(() => window.ajudaRobo.answer('criar usuário e liberar acesso'));
+  assert.ok(!ids.includes('usuarios'), 'restrito recebe resposta de administração');
+
+  await noOverflow(page, 'final');
+  assert.deepEqual(errors.filter(e => !/favicon|net::/.test(e)), []);
+  console.log(`ok - robozinho de ajuda (${W}px)`);
+  await browser.close();
+})().catch(e => { console.error(e); process.exit(1); });

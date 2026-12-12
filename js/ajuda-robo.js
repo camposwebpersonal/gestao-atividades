@@ -1,0 +1,791 @@
+// Robozinho "PRECISA DE AJUDA?" (pedido do Ricardo, 12/12/2026).
+// Um assistente flutuante em todas as telas. O clique abre a tela própria do assistente, onde a pessoa:
+//  • pergunta do jeito dela (texto ou voz) e recebe a resposta em passos curtos;
+//  • toca em "Mostrar onde fica" e o site destaca o botão certo na tela (com a explicação ao lado);
+//  • vai direto para uma secretaria, área ou grupo (só o que o usuário dela pode abrir);
+//  • vê as dicas da tela em que está e faz um tour guiado por ela.
+// Tudo roda no próprio navegador: sem serviço pago, sem gravar nada no banco e sem mostrar dados de ninguém.
+// Visual em css/ajuda-robo.css. Teste: tests/ajuda-robo.browser.cjs (390 e 1366).
+(function () {
+  'use strict';
+  const W = window, D = document;
+  if (W.ajudaRobo) return;
+
+  // ── utilidades ──────────────────────────────────────────────
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const S = () => W.S || {};
+  const mobile = () => W.matchMedia('(max-width: 960px)').matches;
+  const touch = () => W.matchMedia('(pointer: coarse)').matches;
+  const reduce = () => W.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const visible = el => !!el && el.isConnected && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  const firstVisible = sel => [...D.querySelectorAll(sel)].find(visible) || null;
+  const byText = (sel, re) => () => [...D.querySelectorAll(sel)].find(el => visible(el) && re.test(el.textContent || '')) || null;
+  const byClick = re => () => [...D.querySelectorAll('button[onclick]')].find(el => visible(el) && re.test(el.getAttribute('onclick') || '')) || null;
+  const call = (name, ...args) => (typeof W[name] === 'function' ? (W[name](...args), true) : false);
+  const firstName = () => {
+    const raw = (D.getElementById('u-name')?.textContent || S().user?.displayName || '').trim();
+    if (!raw || raw === '…' || /@/.test(raw)) return '';
+    const w = raw.split(/[\s._-]+/)[0];
+    return w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : '';
+  };
+
+  // ── permissões (só mostra o que a pessoa pode abrir) ─────────
+  const isAdmin = () => S().isAdmin === true;
+  const canMod = id => { try { return typeof W.userCan === 'function' ? W.userCan(id, 'acesso') === true : false; } catch (_) { return false; } };
+  const canGroup = (g, action = 'acesso') => { try { return typeof W.userCanGroup === 'function' ? W.userCanGroup(g, action) === true : isAdmin(); } catch (_) { return false; } };
+  const canCreateItems = () => { try { return typeof W.userCanCreateItems === 'function' ? W.userCanCreateItems() !== false : true; } catch (_) { return true; } };
+  const modOf = g => { try { return W.modForSec?.(g) || ''; } catch (_) { return ''; } };
+  const SPECIAL = new Set(['contas', 'distribuicao', 'estoque', 'extintores', 'mulher']);
+  const myGroups = () => (S().secs || []).filter(g => g && g.id && canGroup(g));
+  const workGroups = (action = 'acesso') => myGroups().filter(g => !SPECIAL.has(modOf(g)) && !g.controle_contas && !g.extra_fields?.controle_contas && canGroup(g, action));
+  const contasGroup = () => myGroups().find(g => g.controle_contas || g.extra_fields?.controle_contas || modOf(g) === 'contas');
+  const homeSec = g => { try { return W.groupHomeSecretary?.(g)?.name || ''; } catch (_) { return ''; } };
+  const canSeeSec = id => { try { return W.userCanSeeSecretaria?.(id) === true || (W.secretaryDestinationCount?.(id) || 0) > 0; } catch (_) { return false; } };
+  const hasCamera = () => typeof W.openFieldCapture === 'function' && workGroups().length > 0;
+
+  // ── o robô (desenho próprio) ─────────────────────────────────
+  let uid = 0;
+  function botSvg() {
+    const id = 'ajrg' + (++uid);
+    return `<svg viewBox="0 0 120 120" aria-hidden="true" focusable="false"><defs>
+      <linearGradient id="${id}h" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22c3b4"/><stop offset="1" stop-color="#0b6aa8"/></linearGradient>
+      <linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1fb3a6"/><stop offset="1" stop-color="#0d5f93"/></linearGradient></defs>
+      <g class="ajr-bot-body">
+        <line x1="60" y1="20" x2="60" y2="8" stroke="#0d5f93" stroke-width="4" stroke-linecap="round"/>
+        <circle class="ajr-antenna-dot" cx="60" cy="7" r="6" fill="#fbbf24"/>
+        <rect x="14" y="44" width="10" height="20" rx="5" fill="#0d5f93"/><rect x="96" y="44" width="10" height="20" rx="5" fill="#0d5f93"/>
+        <rect x="20" y="20" width="80" height="62" rx="24" fill="url(#${id}h)"/>
+        <rect x="30" y="31" width="60" height="40" rx="17" fill="#0a2a43"/>
+        <ellipse class="ajr-eye" cx="47" cy="48" rx="7" ry="8.5" fill="#7ff5ea"/><ellipse class="ajr-eye" cx="73" cy="48" rx="7" ry="8.5" fill="#7ff5ea"/>
+        <circle cx="49" cy="45" r="2.4" fill="#ffffff"/><circle cx="75" cy="45" r="2.4" fill="#ffffff"/>
+        <path d="M49 60 Q60 68 71 60" fill="none" stroke="#7ff5ea" stroke-width="3.6" stroke-linecap="round"/>
+        <circle cx="38" cy="62" r="3.4" fill="#f472b6" opacity=".75"/><circle cx="82" cy="62" r="3.4" fill="#f472b6" opacity=".75"/>
+        <rect x="36" y="84" width="48" height="26" rx="12" fill="url(#${id}b)"/>
+        <circle cx="60" cy="97" r="6" fill="#fbbf24"/><path d="M57.5 97.4l1.8 1.8 3.4-3.6" fill="none" stroke="#0a2a43" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path class="ajr-arm" d="M84 92 q14 -2 18 -18" fill="none" stroke="#0d5f93" stroke-width="7" stroke-linecap="round"/>
+        <circle class="ajr-arm" cx="103" cy="72" r="6" fill="#22c3b4"/>
+        <path d="M36 92 q-12 4 -14 14" fill="none" stroke="#0d5f93" stroke-width="7" stroke-linecap="round"/>
+      </g></svg>`;
+  }
+
+  // ── sinônimos: o jeito que as pessoas perguntam → a palavra que o assistente conhece ──
+  const SIN = {
+    lancamento: 'lancamento lancamentos lancar lanca registro registros registrar cadastro cadastrar cadastrei pedido pedidos demanda demandas solicitacao solicitacoes atendimento atendimentos item itens ficha fichas',
+    criar: 'criar crio novo nova adicionar adiciono incluir incluo inserir botar colocar abrir fazer cadastrar registrar lancar',
+    sub: 'subitem subitens sub dentro filho filhos entrega entregas',
+    lote: 'lote varios varias muitos muitas planilha excel massa colar copiar vez tabela',
+    concluir: 'concluir conclui concluido concluida concluidos finalizar finalizado terminar terminado resolver resolvido pronto feito baixa encerrar atendido atendida',
+    reabrir: 'reabrir reabre desfazer voltar volta reverter',
+    editar: 'editar edito corrigir corrijo alterar altero mudar mudo trocar consertar errado errei erro arrumar',
+    mover: 'mover movo transferir passar encaminhar redirecionar outro outra lugar',
+    excluir: 'excluir exclui apagar apago deletar remover removo lixeira lixo sumiu perdi recuperar restaurar',
+    buscar: 'buscar busca procurar procuro pesquisar pesquiso achar acho encontrar encontro localizar pessoa nome telefone cpf',
+    foto: 'foto fotos imagem imagens camera fotografia tirar anexar anexo galeria campo',
+    mapa: 'mapa mapas gps localizacao local endereco coordenada coordenadas ponto pontos onde rota',
+    pdf: 'pdf relatorio relatorios imprimir impressao documento exportar baixar gerar',
+    conferir: 'conferir conferencia link compartilhar mandar enviar whatsapp validar confere',
+    secretaria: 'secretaria secretarias area areas setor setores menu',
+    grupo: 'grupo grupos espaco espacos pasta pastas lista listas',
+    contas: 'conta contas luz agua energia internet telefone fatura faturas boleto celpe compesa vencimento pagar paga pago',
+    aviso: 'aviso avisos notificacao notificacoes telegram resumo resumos receber alerta alertas mensagem',
+    usuario: 'usuario usuarios acesso acessos permissao permissoes login liberar funcionario',
+    senha: 'senha senhas esqueci entrar trocar redefinir',
+    instalar: 'instalar instalo aplicativo app celular atalho tela inicial',
+    offline: 'offline internet sem conexao sincronizar sincronizacao online',
+    voltar: 'voltar volta onde estou caminho perdido perdida inicio',
+    cores: 'cor cores verde amarelo vermelho rosa selo selos significa significado atrasado atrasados prazo prazos',
+    sair: 'sair deslogar logout desconectar',
+    exibicao: 'exibicao lista cards card tabela formato ver visualizar mostrar',
+    necessidade: 'necessidade especial acamado idoso deficiencia',
+    robo: 'robo robozinho assistente ajuda voce quem'
+  };
+  const CANON = {};
+  Object.entries(SIN).forEach(([k, words]) => words.split(' ').forEach(w => { (CANON[w] = CANON[w] || new Set()).add(k); }));
+  const STOP = new Set('a o os as e de do da dos das um uma uns umas para pra pro no na nos nas em que como eu me meu minha se por com ao aos ou sobre tem ter esta este essa esse isso aqui la ja nao sim qual quais quero queria preciso gostaria posso consigo faz faco fazer saber ver tudo mais muito ele ela'.split(' '));
+  // Na pergunta, cada palavra também vira o assunto (#chave) que ela quer dizer.
+  // Nas respostas, só valem as chaves escritas de propósito (#chave) e as palavras como estão.
+  function tokens(text, expand = true) {
+    const out = new Set();
+    String(text || '').split(/\s+/).forEach(raw => { if (raw.startsWith('#')) out.add(raw); });
+    norm(text).split(' ').forEach(w => {
+      if (!w || STOP.has(w)) return;
+      out.add(w);
+      if (expand) (CANON[w] || []).forEach(k => out.add('#' + k));
+      if (w.length > 4) { const r = w.replace(/(oes|aes|ais|eis|ns|s)$/, ''); out.add(r); if (expand) (CANON[r] || []).forEach(k => out.add('#' + k)); }
+    });
+    return out;
+  }
+  // O que a pessoa quer fazer pesa mais do que a coisa sobre a qual ela fala.
+  const OBJ = new Set(['#lancamento', '#grupo', '#secretaria', '#sub', '#robo']);
+  const near = (a, b) => a === b || (a.length >= 5 && b.length >= 5 && (a.startsWith(b.slice(0, 5)) && b.startsWith(a.slice(0, 5))));
+
+  // ── atalhos de navegação ─────────────────────────────────────
+  const GO = {
+    inicio: () => call('setView', 'mod'),
+    mapa: () => call('setView', 'map'),
+    secretarias: () => call('openDemandSecretaria') || call('setView', 'mod'),
+    lixeira: () => call('setView', 'trash'),
+    adm: () => call('setView', 'adm'),
+    avisos: () => call('openWhatsappAvisos'),
+    contatos: () => call('setView', 'cont'),
+    responsaveis: () => call('setView', 'resp'),
+    instalar: () => call('openInstalarModal'),
+    campo: () => call('openFieldCapture'),
+    // Com texto: abre a página de resultados da busca. Sem texto: abre a caixa de busca do topo.
+    busca: q => setTimeout(() => {
+      if (typeof q === 'string' && q.trim() && call('abrirPaginaBuscaGlobal', q.trim())) return;
+      call('abrirBuscaGlobalMobile');
+    }, 60),
+    contas: () => { const g = contasGroup(); return g ? call('openActivity', g.id) : call('renderModulo', 'contas'); }
+  };
+  const searchSel = () => (mobile() ? '.global-search-mobile' : '#global-search-wrap');
+  const menuSel = () => (mobile() ? '#sidebar-toggle' : '#sidebar-modules');
+  const isGroupScreen = () => !!D.querySelector('#content .group-cmdbar');
+
+  // ── base de respostas ────────────────────────────────────────
+  // p: passos (texto fixo, escrito aqui); a: ações. show = destacar na tela; grupo = precisa abrir um grupo antes.
+  const ENTRIES = [
+    {id: 'inicio', cat: 'Começar', ic: '🏠', t: 'O que dá para fazer neste site',
+      k: 'site sistema comecar inicio ajuda o que serve funciona primeira vez visao geral painel',
+      p: ['Cada <b>secretaria</b> tem seus <b>grupos</b> (espaços), e dentro deles ficam os <b>lançamentos</b>: pedidos, pessoas, locais, entregas.',
+        'Você cria, corrige e conclui lançamentos, tira fotos com localização, vê tudo no mapa e gera relatórios em PDF.',
+        'A <b>busca do topo</b> acha qualquer pessoa ou pedido em segundos.'],
+      a: [{l: '🏠 Ir para a Visão geral', go: GO.inicio}, {l: '▶ Tour desta tela', tour: true}]},
+    {id: 'buscar', cat: 'Começar', ic: '🔎', t: 'Como achar uma pessoa, pedido ou lançamento',
+      k: '#buscar nome telefone comunidade sitio achar',
+      p: [`Toque em <b>⌕ Buscar</b> no topo${touch() ? '' : ' (ou aperte <b>Ctrl + K</b>)'}.`,
+        'Digite o que lembrar: nome, telefone, comunidade, sítio, número…',
+        'Os resultados vêm por secretaria e grupo. Toque no resultado e o site abre o lugar certo e destaca o lançamento.'],
+      a: [{l: '👉 Mostrar onde fica', show: searchSel, tt: 'Busca do sistema', d: 'Digite aqui o nome, telefone ou lugar. O site procura em tudo o que você pode ver.'},
+        {l: '🔎 Abrir a busca agora', go: () => GO.busca()}]},
+    {id: 'secretarias', cat: 'Começar', ic: '🏛️', t: 'Como entrar numa secretaria ou área',
+      k: '#secretaria #grupo entrar abrir acessar menu lateral',
+      p: [mobile() ? 'Toque em <b>☰</b> no canto de cima para abrir o menu.' : 'Use o menu da esquerda, em <b>Áreas operacionais</b>.',
+        'Escolha a secretaria. Se ela tiver mais de uma área, o site mostra as portas para você escolher.',
+        'Dentro da área ficam os <b>grupos</b>. Toque no grupo para ver os lançamentos.'],
+      a: [{l: '👉 Mostrar o menu', show: menuSel, tt: 'Menu das secretarias', d: mobile() ? 'Toque aqui para abrir a lista de secretarias e áreas.' : 'Aqui ficam todas as secretarias e áreas que você pode abrir.'},
+        {l: '🧭 Ver a lista para ir direto', tab: 'ir'}]},
+    {id: 'conceitos', cat: 'Começar', ic: '🧩', t: 'O que é grupo, item e subitem',
+      k: '#grupo #sub #lancamento diferenca significa conceito estrutura organizacao',
+      p: ['<b>Grupo</b> (ou espaço): a pasta de um assunto. Ex.: SOLICITAÇÃO DE ÁGUA DE PIPA.',
+        '<b>Item</b>: cada lançamento do grupo. Ex.: um pedido, uma família, um local.',
+        '<b>Subitem</b>: um lançamento dentro do item. Ex.: cada entrega feita para aquela família.']},
+    {id: 'criar', cat: 'Lançamentos', ic: '➕', t: 'Como fazer um novo lançamento',
+      k: '#criar #lancamento novo cadastrar registrar pedido demanda pessoa',
+      pode: () => canCreateItems() && workGroups('criar').length > 0,
+      p: ['Abra o grupo certo (pelo menu ou pela busca).', 'Toque em <b>＋ Criar item</b>.',
+        'Escreva o nome de um jeito que qualquer pessoa entenda (quem, o quê e onde), preencha os campos e toque em <b>Salvar</b>.',
+        'Na página da secretaria também há o atalho <b>＋ Novo lançamento</b>, que pergunta o espaço.'],
+      a: [{l: '👉 Mostrar onde fica', show: '.activity-create-primary', grupo: 'criar', tt: '＋ Criar item', d: 'Toque aqui para abrir o formulário de um lançamento novo neste grupo.'}]},
+    {id: 'sub', cat: 'Lançamentos', ic: '↳', t: 'Como lançar um subitem dentro de um item',
+      k: '#sub #criar dentro item entrega acompanhamento',
+      pode: () => canCreateItems() && workGroups('criar').length > 0,
+      p: ['No grupo, ache o item.', 'Toque em <b>+ Sub</b> no item.', 'Preencha e salve. O subitem fica guardado dentro do item.'],
+      a: [{l: '👉 Mostrar onde fica', show: byClick(/openItemModal\(\s*null\s*,[^,]+,\s*true/), grupo: 'criar', tt: '+ Sub', d: 'Cria um lançamento dentro deste item.'}]},
+    {id: 'lote', cat: 'Lançamentos', ic: '▦', t: 'Como lançar vários de uma vez (planilha)',
+      k: '#lote #criar varios excel colar planilha massa',
+      pode: () => canCreateItems() && workGroups('criar').length > 0,
+      p: ['Abra o grupo e toque em <b>▦ Lançar em lote</b>.', 'A planilha funciona como o Excel: <b>Enter</b> desce, <b>Ctrl + C / Ctrl + V</b> copia e cola (até do Excel), <b>Ctrl + D</b> repete a linha de cima.',
+        'O rascunho fica guardado enquanto você trabalha. No fim, toque em <b>Salvar</b>.'],
+      a: [{l: '👉 Mostrar onde fica', show: '.bulk-entry-button', grupo: 'criar', tt: '▦ Lançar em lote', d: 'Abre a planilha para lançar muitas linhas de uma vez.'}]},
+    {id: 'concluir', cat: 'Lançamentos', ic: '✅', t: 'Como marcar um lançamento como concluído',
+      k: '#concluir #reabrir atendido pronto feito finalizar marcar',
+      pode: () => workGroups().length > 0,
+      p: ['No lançamento, toque em <b>✓ Concluir</b>.', 'Ele vai para a aba <b>Concluídos</b> (ou fica no mesmo lugar com o selo ✅, se o grupo estiver assim).',
+        'Errou? Abra <b>Concluídos</b> e toque em <b>↺ Reabrir</b>.'],
+      a: [{l: '👉 Mostrar onde fica', show: byClick(/toggleDone\([^)]*,\s*1\s*\)/), grupo: 'editar', tt: '✓ Concluir', d: 'Toque aqui quando o pedido estiver atendido.'}]},
+    {id: 'editar', cat: 'Lançamentos', ic: '✏️', t: 'Como corrigir um lançamento',
+      k: '#editar errado corrigir mudar nome campo',
+      pode: () => workGroups().length > 0,
+      p: ['No lançamento, toque em <b>✏️</b> (Editar).', 'Mude o que precisar e toque em <b>Salvar</b>.', 'O site guarda quem mudou e quando.'],
+      a: [{l: '👉 Mostrar onde fica', show: byClick(/openItemModal\(\s*'|listaOpenEdit\(/), grupo: 'editar', tt: '✏️ Editar', d: 'Abre o lançamento para corrigir.'}]},
+    {id: 'mover', cat: 'Lançamentos', ic: '➡️', t: 'Como mover um lançamento para outro grupo',
+      k: '#mover outro grupo secretaria errada transferir redirecionar',
+      pode: () => workGroups('editar').length > 1,
+      p: ['No lançamento, toque em <b>Mover</b> (ou <b>Redirecionar</b>, nas demandas de campo).', 'Procure o grupo de destino pelo nome ou pela secretaria.', 'Confirme. Os subitens vão junto.'],
+      a: [{l: '👉 Mostrar onde fica', show: '.attendance-move-button', grupo: 'editar', tt: 'Mover', d: 'Leva este lançamento para o grupo certo.'}]},
+    {id: 'excluir', cat: 'Lançamentos', ic: '🗑️', t: 'Como excluir e como recuperar',
+      k: '#excluir lixeira recuperar apagado sumiu restaurar',
+      pode: () => workGroups().length > 0,
+      p: ['No lançamento, toque em <b>🗑️</b>. Ele vai para a <b>Lixeira</b>, não some de vez.',
+        () => (S().canViewTrash ? 'Para trazer de volta, abra <b>♻ Lixeira</b> e toque em <b>Restaurar</b>.' : 'Para trazer de volta, peça a quem administra o sistema: a Lixeira só aparece para quem tem essa permissão.')],
+      a: [{l: '♻ Abrir a Lixeira', go: GO.lixeira, pode: () => S().canViewTrash === true}]},
+    {id: 'foto', cat: 'Fotos e mapa', ic: '📷', t: 'Como tirar foto no campo (com localização)',
+      k: '#foto #mapa camera campo gps registro coordenadas',
+      pode: hasCamera,
+      p: ['Toque em <b>📷 Registro de campo</b> (na Visão geral ou na página da secretaria).', 'Tire a foto ou escolha da galeria. A data e as coordenadas já vêm marcadas na foto.',
+        'Escolha a secretaria e o grupo, escreva o que é e salve. A localização vai junto para o mapa.'],
+      a: [{l: '📷 Abrir o Registro de campo', go: GO.campo}, {l: '👉 Mostrar onde fica', show: '.field-capture-banner:not(.disabled), .uv-gesto[onclick*="universoCampo"]', tt: '📷 Registro de campo', d: 'Foto + localização em poucos toques.'}]},
+    {id: 'fotoLanc', cat: 'Fotos e mapa', ic: '🖼️', t: 'Como colocar foto num lançamento que já existe',
+      k: '#foto anexar galeria imagem lancamento existente',
+      pode: () => workGroups('editar').length > 0,
+      p: ['Abra o lançamento com <b>✏️</b>.', 'Na parte das fotos, tire uma foto ou escolha da galeria.', 'Toque em <b>Salvar</b>. Para ver as fotos, toque na miniatura.']},
+    {id: 'mapa', cat: 'Fotos e mapa', ic: '🗺️', t: 'Como ver os lançamentos no mapa',
+      k: '#mapa ver pontos localizacao gps dois dedos zoom',
+      p: ['Abra <b>⌖ Mapa geral</b> no menu.', touch() ? 'No celular, use <b>dois dedos</b> para mover e dar zoom. Um dedo só rola a página.' : 'No computador, use <b>Ctrl + rodinha</b> (ou os botões + e −) para dar zoom e arraste para mover.',
+        'Toque num ponto para ver o lançamento.'],
+      a: [{l: '⌖ Abrir o Mapa geral', go: GO.mapa}]},
+    {id: 'pdf', cat: 'Relatórios', ic: '📄', t: 'Como gerar um relatório em PDF',
+      k: '#pdf relatorio imprimir prefeita chefe',
+      pode: () => myGroups().length > 0,
+      p: ['Abra o grupo e toque em <b>📄 PDF</b>.', 'Escolha o que entra (tudo, só em andamento, só concluídos ou alguns) e o modelo.',
+        'O PDF já sai com a situação em uma frase, o que foi feito e o que falta, e o rodapé da Prefeitura.'],
+      a: [{l: '👉 Mostrar onde fica', show: byText('.group-cmdbar .gcb-tool', /PDF/), grupo: 'ver', tt: '📄 PDF', d: 'Gera o relatório deste grupo.'}]},
+    {id: 'conferir', cat: 'Relatórios', ic: '🔗', t: 'Como mandar para alguém conferir (link)',
+      k: '#conferir link compartilhar outra pessoa sem login validar',
+      pode: () => workGroups('editar').length > 0,
+      p: ['No grupo, toque em <b>⚙️ Mais</b> e depois em <b>🔗 Link de conferência</b>. Para um só lançamento, use o <b>🔗</b> ao lado do ✏️.',
+        'Copie o link e mande para a pessoa. Ela abre sem precisar de senha.', 'Cada lançamento conferido ganha o selo <b>✓ Conferido</b>.'],
+      a: [{l: '👉 Mostrar onde fica', show: '.group-cmdbar .gcb-actions > summary', grupo: 'editar', tt: '⚙️ Mais', d: 'Aqui ficam o link de conferência, editar o grupo e outras opções.'}]},
+    {id: 'exibicao', cat: 'Relatórios', ic: '👁', t: 'Como ver em lista, cards ou tabela',
+      k: '#exibicao tabela lista cards formato organizar',
+      pode: () => myGroups().length > 0,
+      p: ['No grupo, toque em <b>👁 Exibição</b>.', 'Escolha <b>Lista</b>, <b>Cards</b> ou <b>Formato de tabela</b>.', 'Se quiser, salve como padrão do grupo.'],
+      a: [{l: '👉 Mostrar onde fica', show: '.gcb-view > summary', grupo: 'ver', tt: '👁 Exibição', d: 'Muda o jeito de ver os lançamentos.'}]},
+    {id: 'cores', cat: 'Relatórios', ic: '🎨', t: 'O que significam as cores e os selos',
+      k: '#cores atrasado prazo urgente selo verde amarelo vermelho rosa',
+      p: ['<b>Verde</b>: concluído ou em dia.', '<b>Âmbar (amarelo)</b>: precisa de atenção, prazo chegando.', '<b>Vermelho</b>: atrasado ou problema de verdade.',
+        '<b>Rosa</b>: necessidade especial (acamado, idoso…).', '<b>✓ Conferido</b>: alguém já conferiu pelo link.']},
+    {id: 'necessidade', cat: 'Lançamentos', ic: '🫶', t: 'Necessidade especial (acamado, idoso)',
+      k: '#necessidade acamado idoso pipa prioridade',
+      pode: () => workGroups().length > 0,
+      p: ['No formulário do lançamento aparece a pergunta <b>“Existe alguma necessidade especial?”</b> (nos grupos de água de pipa ela já vem ligada).',
+        'Marque <b>Pessoa acamada</b>, <b>Idoso</b> ou <b>Outros</b> (e escreva qual).', 'O lançamento ganha o selo rosa e aparece no filtro do painel.']},
+    {id: 'contas', cat: 'Contas', ic: '💰', t: 'Como lançar uma conta (água, luz, internet…)',
+      k: '#contas lancar conta nova fatura',
+      pode: () => !!contasGroup(),
+      p: ['Abra o <b>Controle de Contas</b> e toque em <b>＋ Lançar conta</b>.', 'Escolha o local, o tipo, o mês e o valor. Diga se já foi paga.',
+        'Tem muitas? Use <b>📋 Várias de uma vez</b> e cole as linhas da planilha.'],
+      a: [{l: '👉 Mostrar onde fica', show: '.ccf-new-top', before: GO.contas, tt: '＋ Lançar conta', d: 'Abre o formulário em passos para registrar a conta.'}]},
+    {id: 'contasProcurar', cat: 'Contas', ic: '🔎', t: 'Como procurar uma conta',
+      k: '#contas #buscar procurar conta valor mes contrato',
+      pode: () => !!contasGroup(),
+      p: ['No <b>Controle de Contas</b>, abra <b>🔎 Procurar contas</b>.', 'Digite o que lembrar: local, conta contrato, valor (ex.: 15,15) ou mês (ex.: dez 2026).'],
+      a: [{l: '👉 Mostrar onde fica', show: byText('.cc-workspace-tab', /Procurar/), before: GO.contas, tt: '🔎 Procurar contas', d: 'Acha qualquer conta pelo que você lembrar.'}]},
+    {id: 'voltar', cat: 'Começar', ic: '🧭', t: 'Como voltar ou saber onde estou',
+      k: '#voltar caminho perdido onde estou tela anterior',
+      p: ['No topo de cada tela fica a barra com <b>← Voltar</b> e o caminho (Visão geral › Secretaria › Grupo).', 'Toque em qualquer parte do caminho para subir direto até ela.'],
+      a: [{l: '👉 Mostrar onde fica', show: '#content > .nav-trail', tt: 'Voltar e caminho', d: '← Voltar sobe um nível. O caminho mostra onde você está.'}]},
+    {id: 'offline', cat: 'Conta e acesso', ic: '📶', t: 'O site funciona sem internet?',
+      k: '#offline internet caiu sem sinal zona rural',
+      p: ['Sim, para lançar. O que você salvar sem internet fica guardado no aparelho.', 'Quando a internet voltar, o site envia sozinho. O selo no topo mostra se está <b>Online</b> ou com envios pendentes.',
+        'Quer enviar na hora? Toque nesse selo.'],
+      a: [{l: '👉 Mostrar onde fica', show: '#offline-chip', tt: 'Conexão', d: 'Mostra se está online. Toque para sincronizar agora.'}]},
+    {id: 'instalar', cat: 'Conta e acesso', ic: '📱', t: 'Como instalar no celular',
+      k: '#instalar app aplicativo icone tela inicial',
+      pode: () => typeof W.openInstalarModal === 'function',
+      p: ['Toque em <b>📱 Instalar</b> no topo e siga os passos do seu celular.', 'Depois o site abre pelo ícone, como um aplicativo.'],
+      a: [{l: '📱 Ver como instalar', go: GO.instalar}]},
+    {id: 'senha', cat: 'Conta e acesso', ic: '🔑', t: 'Esqueci minha senha / quero trocar',
+      k: '#senha esqueci trocar nova redefinir entrar',
+      p: ['Na tela de entrada, toque em <b>🔑 Esqueci minha senha</b>. O link chega no seu e-mail de contato e vale por 30 minutos.',
+        () => (isAdmin() ? 'Como administrador, você também troca a senha de qualquer pessoa em <b>⚙ Administração</b>, no cadastro do usuário.' : 'Para trocar a senha, peça a quem administra o sistema.')],
+      a: [{l: '⚙ Abrir Administração', go: GO.adm, pode: isAdmin}]},
+    {id: 'sair', cat: 'Conta e acesso', ic: '↪', t: 'Como sair com segurança',
+      k: '#sair computador compartilhado',
+      p: ['Toque em <b>↪ Sair</b> no topo. Em computador de uso comum, saia sempre ao terminar.'],
+      a: [{l: '👉 Mostrar onde fica', show: '#logout-btn', tt: '↪ Sair', d: 'Encerra o acesso neste aparelho.'}]},
+    {id: 'usuarios', cat: 'Administração', ic: '👥', t: 'Como criar usuário e liberar acesso',
+      k: '#usuario novo funcionario permissao liberar acesso secretaria grupo',
+      pode: isAdmin,
+      p: ['Abra <b>⚙ Administração</b> (em Cadastros e sistema).', 'Crie o usuário e marque as áreas, secretarias ou grupos que ele pode ver e lançar.',
+        'A pessoa só enxerga o que foi liberado, no menu, na busca e neste assistente.'],
+      a: [{l: '⚙ Abrir Administração', go: GO.adm}]},
+    {id: 'avisos', cat: 'Administração', ic: '🔔', t: 'Avisos e resumos no Telegram',
+      k: '#aviso telegram resumo diario semanal mensal receber',
+      pode: () => isAdmin() && typeof W.openWhatsappAvisos === 'function',
+      p: ['Abra <b>🔔 Avisos</b> em Cadastros e sistema.', 'Cada pessoa pode receber cada lançamento, ou só resumos diário, semanal e mensal, filtrados pela secretaria dela.'],
+      a: [{l: '🔔 Abrir Avisos', go: GO.avisos}]},
+    {id: 'personalizar', cat: 'Administração', ic: '🎛️', t: 'Como escolher o que aparece em cada página',
+      k: 'personalizar blocos esconder mostrar pagina tela organizar',
+      pode: isAdmin,
+      p: ['Na página da secretaria, toque em <b>🎛️</b> na faixa do topo.', 'No grupo, use <b>⚙️ Mais › 🎛️ Personalizar esta tela</b>.', 'Ligue ou desligue os blocos e veja a prévia na hora. Vale para todos.']},
+    {id: 'robo', cat: 'Começar', ic: '🤖', t: 'Sobre este assistente',
+      k: '#robo quem e voce inteligencia artificial',
+      p: ['Eu explico como usar o site e mostro onde fica cada botão.', 'Só mostro caminhos que o seu usuário pode abrir, e não guardo o que você pergunta.',
+        'Não achei a resposta? Tente outras palavras, ou fale com quem administra o sistema.']}
+  ];
+  const allowed = e => { try { return !e.pode || e.pode(); } catch (_) { return false; } };
+  ENTRIES.forEach(e => { e._tk = tokens(e.t + ' ' + e.k, false); e._title = tokens(e.t, false); });
+
+  // ── lugares para "Ir direto para" (só o que a pessoa pode abrir) ──
+  function places() {
+    const list = [];
+    const add = (ic, t, sub, go, kind) => list.push({ic, t, sub, go, kind, _n: norm(t + ' ' + sub)});
+    add('🏠', 'Visão geral', 'Começo do site', GO.inicio, 'base');
+    add('⌖', 'Mapa geral', 'Todos os pontos no mapa', GO.mapa, 'base');
+    add('⌕', 'Buscar no sistema', 'Pessoas, grupos, lançamentos', () => GO.busca(), 'base');
+    if (hasCamera()) add('📷', 'Registro de campo', 'Foto com localização', GO.campo, 'base');
+    (S().secretarias || []).filter(s => s && s.demandas_ativa !== false && canSeeSec(s.id))
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'))
+      .forEach(s => add('🏛️', s.name, 'Secretaria', () => call('openSecretaryWorkspace', s.id), 'sec'));
+    (W.MODULOS || []).filter(m => !['atendimentos', 'atividades'].includes(m.id) && canMod(m.id))
+      .forEach(m => add(m.icon || '▦', m.label, m.desc || 'Área', m.id === 'contas' ? GO.contas : () => call('renderModulo', m.id), 'mod'));
+    myGroups().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'))
+      .forEach(g => add('📁', g.name, ['Grupo', homeSec(g)].filter(Boolean).join(' · '), () => call('openActivity', g.id), 'grp'));
+    add('☏', 'Contatos', 'Telefones e contatos', GO.contatos, 'cad');
+    add('♙', 'Responsáveis', 'Pessoas responsáveis', GO.responsaveis, 'cad');
+    if (S().canViewTrash) add('♻', 'Lixeira', 'Recuperar o que foi excluído', GO.lixeira, 'cad');
+    if (isAdmin()) add('⚙', 'Administração', 'Usuários e permissões', GO.adm, 'cad');
+    if (isAdmin() && typeof W.openWhatsappAvisos === 'function') add('🔔', 'Avisos', 'Telegram e resumos', GO.avisos, 'cad');
+    return list;
+  }
+  function placeMatches(q, list = places()) {
+    const words = norm(q).split(' ').filter(w => w && !STOP.has(w));
+    if (!words.length) return [];
+    return list.map(p => {
+      const n = p._n; let hit = 0;
+      words.forEach(w => { if (n.includes(w)) hit += 1; else if (w.length >= 5 && n.split(' ').some(x => near(x, w))) hit += .7; });
+      return {p, s: hit / words.length + (norm(p.t).startsWith(words[0]) ? .2 : 0)};
+    }).filter(x => x.s >= .99).sort((a, b) => b.s - a.s || a.p.t.length - b.p.t.length).map(x => x.p);
+  }
+
+  // ── busca nas respostas ──────────────────────────────────────
+  function answer(q) {
+    const tk = tokens(q);
+    if (!tk.size) return [];
+    return ENTRIES.filter(allowed).map(e => {
+      let s = 0;
+      tk.forEach(t => {
+        if (t.startsWith('#')) { if (e._tk.has(t)) s += OBJ.has(t) ? 2 : 5; }
+        else if (e._title.has(t)) s += 3;
+        else if (e._tk.has(t)) s += 2;
+        else if (!t.startsWith('#') && t.length >= 5 && [...e._tk].some(x => !x.startsWith('#') && near(x, t))) s += 1;
+      });
+      return {e, s};
+    }).filter(x => x.s >= 3).sort((a, b) => b.s - a.s).map(x => x.e);
+  }
+
+  // ── montagem da tela ─────────────────────────────────────────
+  let fab, ov, win, chat, side, input, lastFocus = null, built = false;
+
+  function buildFab() {
+    fab = D.createElement('button');
+    fab.type = 'button';
+    fab.className = 'ajr-fab' + (reduce() ? '' : ' ajr-anim');
+    fab.hidden = true;
+    fab.setAttribute('aria-label', 'Precisa de ajuda? Abrir o assistente do site');
+    fab.setAttribute('aria-haspopup', 'dialog');
+    fab.innerHTML = `<span class="ajr-fab-bubble">PRECISA DE AJUDA?</span><span class="ajr-fab-bot">${botSvg()}</span>`;
+    fab.addEventListener('click', () => open());
+    D.body.appendChild(fab);
+  }
+
+  function buildPanel() {
+    if (built) return;
+    built = true;
+    ov = D.createElement('div');
+    ov.className = 'ajr-ov';
+    ov.hidden = true;
+    ov.innerHTML = `<div class="ajr-win" role="dialog" aria-modal="true" aria-labelledby="ajr-title" data-tab="chat">
+      <header class="ajr-head${reduce() ? '' : ' ajr-anim'}">
+        <div class="ajr-head-bot">${botSvg()}</div>
+        <div class="ajr-head-copy"><span class="ajr-kicker">ASSISTENTE DO SITE</span><h2 id="ajr-title"></h2>
+          <p>Pergunte do seu jeito ou toque num assunto. Eu explico e mostro onde fica.</p></div>
+        <button type="button" class="ajr-close" data-ajr="close" aria-label="Fechar o assistente">✕ <span>Fechar</span></button>
+      </header>
+      <div class="ajr-here"><span class="ajr-here-txt">📍 Você está em: <b data-ajr="here"></b></span>
+        <button type="button" class="ajr-btn soft" data-ajr="dicas">💡 Dicas desta tela</button>
+        <button type="button" class="ajr-btn soft" data-ajr="tour">▶ Tour desta tela</button></div>
+      <div class="ajr-tabs" role="tablist" aria-label="Partes do assistente">
+        <button type="button" class="ajr-tab" role="tab" aria-selected="true" data-tab="chat">💬 Conversa</button>
+        <button type="button" class="ajr-tab" role="tab" aria-selected="false" data-tab="ir">🧭 Ir direto para</button>
+      </div>
+      <div class="ajr-body">
+        <section class="ajr-chat" aria-live="polite" aria-label="Conversa com o assistente"></section>
+        <aside class="ajr-side" aria-label="Assuntos e atalhos"></aside>
+      </div>
+      <form class="ajr-ask" autocomplete="off">
+        <input type="text" enterkeyhint="send" aria-label="Escreva sua dúvida" placeholder="Escreva sua dúvida. Ex.: como gerar o PDF">
+        ${speech() ? '<button type="button" class="ajr-btn soft ajr-mic" data-ajr="mic" aria-label="Falar a dúvida" title="Falar a dúvida">🎤</button>' : ''}
+        <button type="submit" class="ajr-btn send" aria-label="Perguntar">➤ <span>Perguntar</span></button>
+      </form></div>`;
+    D.body.appendChild(ov);
+    win = ov.querySelector('.ajr-win');
+    chat = ov.querySelector('.ajr-chat');
+    side = ov.querySelector('.ajr-side');
+    input = ov.querySelector('.ajr-ask input');
+    ov.addEventListener('click', ev => {
+      if (ev.target === ov) return close();
+      const b = ev.target.closest('[data-ajr],[data-tab],[data-entry],[data-act],[data-place],[data-pick]');
+      if (!b || !ov.contains(b)) return;
+      if (b.dataset.ajr === 'close') return close();
+      if (b.dataset.ajr === 'dicas') { setTab('chat'); return dicas(); }
+      if (b.dataset.ajr === 'tour') return tour();
+      if (b.dataset.ajr === 'mic') return listen(b);
+      if (b.classList.contains('ajr-tab')) return setTab(b.dataset.tab);
+      if (b.dataset.entry) { setTab('chat'); return showEntry(b.dataset.entry, true); }
+      if (b.dataset.act) return runAction(b.dataset.act);
+      if (b.dataset.place) return goPlace(b.dataset.place);
+      if (b.dataset.pick) return pickGroup(b.dataset.pick);
+    });
+    ov.querySelector('.ajr-ask').addEventListener('submit', ev => { ev.preventDefault(); ask(input.value); });
+    ov.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
+      if (ev.key === 'Tab') trapFocus(ev);
+    });
+  }
+
+  function setTab(tab) {
+    win.dataset.tab = tab;
+    ov.querySelectorAll('.ajr-tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === tab)));
+    if (tab === 'ir') side.querySelector('.ajr-filter')?.focus({preventScroll: true});
+  }
+  function trapFocus(ev) {
+    const els = [...win.querySelectorAll('button,input,[tabindex]:not([tabindex="-1"])')].filter(visible);
+    if (!els.length) return;
+    const first = els[0], last = els[els.length - 1];
+    if (ev.shiftKey && D.activeElement === first) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && D.activeElement === last) { ev.preventDefault(); first.focus(); }
+  }
+
+  function hereText() {
+    const trail = D.querySelector('#content > .nav-trail ol');
+    const txt = trail ? [...trail.querySelectorAll('li')].map(li => li.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' › ') : '';
+    if (txt) return txt;
+    const map = {mod: 'Visão geral', map: 'Mapa geral', adm: 'Administração', secr: 'Secretarias', resp: 'Responsáveis', cont: 'Contatos', trash: 'Lixeira', 'supabase-status': 'Status do Supabase'};
+    return map[W.__currentView] || (D.title || '').split(' — ')[0] || 'Visão geral';
+  }
+
+  // ── mensagens ────────────────────────────────────────────────
+  const actsStore = new Map();
+  let actSeq = 0;
+  function actBtn(a, cls = '') {
+    const id = 'a' + (++actSeq);
+    actsStore.set(id, a);
+    return `<button type="button" class="ajr-btn ${cls}" data-act="${id}">${esc(a.l)}</button>`;
+  }
+  function botMsg(html) {
+    const el = D.createElement('div');
+    el.className = 'ajr-msg';
+    el.innerHTML = `<div class="ajr-msg-av">${botSvg()}</div><div class="ajr-card">${html}</div>`;
+    chat.appendChild(el);
+    el.scrollIntoView({block: 'start', behavior: reduce() ? 'auto' : 'smooth'});
+    return el;
+  }
+  function meMsg(text) {
+    const el = D.createElement('div');
+    el.className = 'ajr-msg me';
+    el.innerHTML = `<div class="ajr-card">${esc(text)}</div>`;
+    chat.appendChild(el);
+  }
+  const chip = e => `<button type="button" class="ajr-chip" data-entry="${e.id}">${e.ic} ${esc(e.t)}</button>`;
+  const chips = list => `<div class="ajr-chips">${list.map(chip).join('')}</div>`;
+
+  function entryHtml(e) {
+    const steps = (e.p || []).map(p => (typeof p === 'function' ? p() : p)).filter(Boolean);
+    const acts = (e.a || []).filter(a => { try { return !a.pode || a.pode(); } catch (_) { return false; } });
+    return `<h4>${e.ic} ${esc(e.t)}</h4>${steps.length > 1 ? `<ol>${steps.map(s => `<li>${s}</li>`).join('')}</ol>` : `<p>${steps[0] || ''}</p>`}` +
+      (acts.length ? `<div class="ajr-actions">${acts.map((a, i) => actBtn(a, i ? 'soft' : '')).join('')}</div>` : '');
+  }
+  function showEntry(id, asQuestion) {
+    const e = ENTRIES.find(x => x.id === id);
+    if (!e || !allowed(e)) return;
+    if (asQuestion) meMsg(e.t);
+    botMsg(entryHtml(e));
+  }
+
+  function greet() {
+    chat.innerHTML = '';
+    const n = firstName();
+    const pop = ['buscar', 'criar', 'concluir', 'pdf', 'foto', 'lote', 'contas', 'secretarias'].map(id => ENTRIES.find(e => e.id === id)).filter(allowed).slice(0, 6);
+    botMsg(`<h4>${n ? `Olá, ${esc(n)}! 👋` : 'Olá! 👋'} Sou o assistente do site.</h4>
+      <p>Escreva sua dúvida do seu jeito (ex.: <b>“como gerar o PDF”</b>) ou toque num assunto. Em cada resposta eu posso <b>mostrar na tela onde fica</b>.</p>
+      ${chips(pop)}
+      <div class="ajr-actions"><button type="button" class="ajr-btn" data-ajr="dicas">💡 Dicas desta tela</button><button type="button" class="ajr-btn soft" data-tab="ir">🧭 Ir direto para uma área</button></div>`);
+  }
+
+  function renderSide(filter = '') {
+    const cats = {};
+    ENTRIES.filter(allowed).forEach(e => (cats[e.cat] = cats[e.cat] || []).push(e));
+    const all = places();
+    const shown = filter ? placeMatches(filter, all).slice(0, 30) : all.filter(p => p.kind !== 'grp');
+    const nGroups = all.filter(p => p.kind === 'grp').length;
+    const placesHtml = shown.length ? shown.map((p, i) => `<button type="button" class="ajr-place" data-place="${i}"><span class="ajr-place-ico" aria-hidden="true">${esc(p.ic)}</span><span class="ajr-place-txt"><b>${esc(p.t)}</b><small>${esc(p.sub)}</small></span><span class="ajr-place-go" aria-hidden="true">Ir ➜</span></button>`).join('')
+      : `<p class="ajr-side-note">Nada com “${esc(filter)}” entre as áreas que você pode abrir.</p>`;
+    side._places = shown;
+    const keep = side.querySelector('.ajr-filter');
+    const hadFocus = keep && D.activeElement === keep;
+    side.innerHTML = `<h3>🧭 Ir direto para</h3>
+      <input class="ajr-filter" type="search" aria-label="Filtrar áreas e grupos" placeholder="Digite: saúde, pipa, contas…" value="${esc(filter)}">
+      ${!filter && nGroups ? `<p class="ajr-side-note">Digite para achar também um dos seus ${nGroups} grupos.</p>` : ''}
+      <div class="ajr-places">${placesHtml}</div>
+      <h3>📚 Assuntos</h3>
+      ${Object.entries(cats).map(([c, list]) => `<p class="ajr-side-note"><b>${esc(c)}</b></p>${chips(list)}`).join('')}`;
+    const f = side.querySelector('.ajr-filter');
+    f.addEventListener('input', () => renderSide(f.value));
+    if (hadFocus) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+  }
+  function goPlace(i) {
+    const p = side._places?.[Number(i)] || chat._places?.[i];
+    if (!p) return;
+    close();
+    setTimeout(() => p.go(), 40);
+  }
+
+  // ── perguntar ────────────────────────────────────────────────
+  function ask(q) {
+    q = String(q || '').trim();
+    if (!q) return;
+    input.value = '';
+    setTab('chat');
+    meMsg(q);
+    const hits = answer(q);
+    const pl = placeMatches(q).slice(0, 4);
+    chat._places = chat._places || {};
+    const plHtml = pl.length ? `<div class="ajr-places">${pl.map(p => { const k = 'q' + (++actSeq); chat._places[k] = p; return `<button type="button" class="ajr-place" data-place="${k}"><span class="ajr-place-ico" aria-hidden="true">${esc(p.ic)}</span><span class="ajr-place-txt"><b>${esc(p.t)}</b><small>${esc(p.sub)}</small></span><span class="ajr-place-go" aria-hidden="true">Ir ➜</span></button>`; }).join('')}</div>` : '';
+    if (hits.length) {
+      botMsg(entryHtml(hits[0]) + (hits.length > 1 ? `<p class="ajr-small" style="margin-top:10px">Também pode ser:</p>${chips(hits.slice(1, 4))}` : '') + (pl.length ? `<p class="ajr-small" style="margin-top:10px">Lugares com esse nome:</p>${plHtml}` : ''));
+      return;
+    }
+    if (pl.length) { botMsg(`<h4>🧭 Achei estes lugares</h4><p>Toque para ir direto:</p>${plHtml}`); return; }
+    const pop = ['buscar', 'criar', 'concluir', 'pdf', 'foto', 'secretarias'].map(id => ENTRIES.find(e => e.id === id)).filter(allowed);
+    botMsg(`<h4>Hum, não achei uma resposta para isso 🤔</h4>
+      <p>Tente com outras palavras (ex.: “apagar”, “relatório”, “foto”). Se for um <b>nome de pessoa ou lugar</b>, eu procuro nos lançamentos:</p>
+      <div class="ajr-actions">${actBtn({l: `🔎 Procurar “${q.slice(0, 40)}” no sistema`, go: () => GO.busca(q)})}</div>
+      <p class="ajr-small" style="margin-top:10px">Assuntos mais pedidos:</p>${chips(pop)}`);
+  }
+
+  // ── voz (grátis, do próprio navegador) ───────────────────────
+  function speech() { return W.SpeechRecognition || W.webkitSpeechRecognition; }
+  let rec = null;
+  function listen(btn) {
+    const R = speech();
+    if (!R) return;
+    if (rec) { try { rec.stop(); } catch (_) {} return; }
+    rec = new R();
+    rec.lang = 'pt-BR'; rec.interimResults = true; rec.maxAlternatives = 1;
+    btn.classList.add('on'); btn.textContent = '⏺'; input.placeholder = 'Pode falar… estou ouvindo';
+    let final = '';
+    rec.onresult = ev => { let t = ''; for (const r of ev.results) t += r[0].transcript; input.value = t; if (ev.results[ev.results.length - 1].isFinal) final = t; };
+    const end = () => { btn.classList.remove('on'); btn.textContent = '🎤'; input.placeholder = 'Escreva sua dúvida. Ex.: como gerar o PDF'; rec = null; if (final.trim()) ask(final); };
+    rec.onend = end;
+    rec.onerror = () => { final = ''; };
+    try { rec.start(); } catch (_) { end(); }
+  }
+
+  // ── ações ────────────────────────────────────────────────────
+  function runAction(id) {
+    const a = actsStore.get(id);
+    if (!a) return;
+    if (a.tab) return setTab(a.tab);
+    if (a.tour) return tour();
+    if (a.go) { close(); setTimeout(() => a.go(), 40); return; }
+    if (a.show) return showWhere(a);
+  }
+
+  function resolveSel(sel) { const s = typeof sel === 'function' ? sel() : sel; return typeof s === 'string' ? firstVisible(s) : s; }
+
+  function showWhere(a) {
+    const here = resolveSel(a.show);
+    if (here) { close(); return spotlight(here, a.tt, a.d); }
+    if (a.before) { close(); a.before(); return waitFor(a.show, el => spotlight(el, a.tt, a.d), () => notFound()); }
+    if (a.grupo) {
+      if (isGroupScreen()) { botMsg(`<h4>Nesta tela não tem esse botão</h4><p>Ele aparece nos lançamentos do grupo. Se o grupo estiver vazio ou você não puder editar aqui, escolha outro grupo:</p>${groupPicker(a)}`); return; }
+      const gs = workGroups(a.grupo === 'ver' ? 'acesso' : a.grupo);
+      if (!gs.length) { botMsg('<p>Você ainda não tem um grupo liberado para isso. Fale com quem administra o sistema.</p>'); return; }
+      if (gs.length === 1) { close(); call('openActivity', gs[0].id); return waitFor(a.show, el => spotlight(el, a.tt, a.d), () => notFound()); }
+      botMsg(`<h4>Em qual grupo?</h4><p>Escolha o grupo e eu mostro o botão <b>${esc(a.tt)}</b> lá dentro.</p>${groupPicker(a)}`);
+      return;
+    }
+    notFound();
+  }
+  let pickSeq = 0; const pickers = new Map();
+  function groupPicker(a) {
+    const id = 'p' + (++pickSeq);
+    const gs = workGroups(a.grupo === 'ver' ? 'acesso' : a.grupo).sort((x, y) => String(x.name || '').localeCompare(String(y.name || ''), 'pt-BR'));
+    pickers.set(id, {a, gs});
+    setTimeout(() => {
+      const box = chat.querySelector(`[data-picker="${id}"]`);
+      const f = box?.querySelector('.ajr-filter');
+      const paint = () => {
+        const q = norm(f.value);
+        const list = gs.filter(g => !q || norm(g.name + ' ' + homeSec(g)).includes(q)).slice(0, 8);
+        box.querySelector('.ajr-places').innerHTML = list.length ? list.map(g => `<button type="button" class="ajr-place" data-pick="${id}:${esc(g.id)}"><span class="ajr-place-ico" aria-hidden="true">📁</span><span class="ajr-place-txt"><b>${esc(g.name)}</b><small>${esc(homeSec(g) || 'Grupo')}</small></span><span class="ajr-place-go" aria-hidden="true">Abrir ➜</span></button>`).join('') : '<p class="ajr-side-note">Nenhum grupo com esse nome.</p>';
+      };
+      f?.addEventListener('input', paint);
+      if (f) paint();
+    });
+    return `<div data-picker="${id}" style="display:grid;gap:8px;margin-top:8px">${gs.length > 8 ? `<input class="ajr-filter" type="search" aria-label="Procurar grupo" placeholder="Procure o grupo (${gs.length} no total)">` : '<input class="ajr-filter" type="hidden">'}<div class="ajr-places"></div></div>`;
+  }
+  function pickGroup(v) {
+    const [pid, gid] = String(v).split(/:(.+)/);
+    const pk = pickers.get(pid);
+    if (!pk) return;
+    close();
+    call('openActivity', gid);
+    waitFor(pk.a.show, el => spotlight(el, pk.a.tt, pk.a.d), () => notFound(true));
+  }
+  function waitFor(sel, ok, fail, ms = 3500) {
+    const t0 = Date.now();
+    (function tick() {
+      const el = resolveSel(sel);
+      if (el) return ok(el);
+      if (Date.now() - t0 > ms) return fail?.();
+      setTimeout(tick, 120);
+    })();
+  }
+  function notFound(inGroup) {
+    tipOnly('Não achei esse botão aqui', inGroup ? 'Este grupo ainda não tem lançamento com esse botão, ou seu usuário não pode usá-lo aqui. Abra outro grupo e tente de novo.' : 'Ele não aparece nesta tela para o seu usuário. Abra o assistente e veja os passos.');
+  }
+
+  // ── destaque na tela ─────────────────────────────────────────
+  let spotEls = [];
+  function clearSpot() { spotEls.forEach(el => el.remove()); spotEls = []; W.removeEventListener('resize', placeSpot); W.removeEventListener('scroll', placeSpot, true); D.removeEventListener('keydown', spotKey, true); }
+  function spotKey(ev) { if (ev.key === 'Escape') { ev.preventDefault(); clearSpot(); } }
+  let spotTarget = null;
+  function placeSpot() {
+    const [ring, tip] = spotEls;
+    if (!ring || !spotTarget?.isConnected) return;
+    const r = spotTarget.getBoundingClientRect(), pad = 6;
+    Object.assign(ring.style, {left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px'});
+    const vw = W.innerWidth, vh = W.innerHeight, tw = Math.min(330, vw - 24), th = tip.offsetHeight || 150;
+    let top = r.bottom + 14;
+    if (top + th > vh - 12) top = Math.max(12, r.top - th - 14);
+    if (top + th > vh - 12) top = Math.max(12, vh - th - 12);
+    let left = Math.min(Math.max(12, r.left + r.width / 2 - tw / 2), vw - tw - 12);
+    Object.assign(tip.style, {left: left + 'px', top: top + 'px'});
+  }
+  function spotlight(el, title, text, steps) {
+    clearSpot();
+    spotTarget = el;
+    el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'auto'});
+    const catcher = D.createElement('div'); catcher.className = 'ajr-spot-catch';
+    const ring = D.createElement('div'); ring.className = 'ajr-spot';
+    const tip = D.createElement('div'); tip.className = 'ajr-spot-tip'; tip.setAttribute('role', 'dialog'); tip.setAttribute('aria-live', 'polite');
+    const nav = steps ? `${steps.i > 0 ? '<button type="button" class="ajr-btn soft" data-spot="prev">← Anterior</button>' : ''}${steps.i < steps.n - 1 ? `<button type="button" class="ajr-btn" data-spot="next">Próximo (${steps.i + 2} de ${steps.n}) ➜</button>` : '<button type="button" class="ajr-btn teal" data-spot="ok">✓ Terminar o tour</button>'}<button type="button" class="ajr-btn soft" data-spot="ok">Sair</button>`
+      : '<button type="button" class="ajr-btn teal" data-spot="ok">✓ Entendi</button><button type="button" class="ajr-btn soft" data-spot="back">🤖 Voltar ao assistente</button>';
+    tip.innerHTML = `<b>${esc(title || 'Aqui')}</b><span>${esc(text || '')}</span><div class="ajr-actions">${nav}</div>`;
+    catcher.addEventListener('click', () => clearSpot());
+    tip.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-spot]'); if (!b) return;
+      const k = b.dataset.spot;
+      if (k === 'ok') clearSpot();
+      else if (k === 'back') { clearSpot(); open(); }
+      else if (k === 'next') steps.go(steps.i + 1);
+      else if (k === 'prev') steps.go(steps.i - 1);
+    });
+    D.body.append(catcher, ring, tip);
+    spotEls = [ring, tip, catcher];
+    placeSpot();
+    requestAnimationFrame(placeSpot);
+    W.addEventListener('resize', placeSpot);
+    W.addEventListener('scroll', placeSpot, true);
+    D.addEventListener('keydown', spotKey, true);
+    tip.querySelector('[data-spot]')?.focus({preventScroll: true});
+  }
+  function tipOnly(title, text) {
+    clearSpot();
+    const tip = D.createElement('div'); tip.className = 'ajr-spot-tip'; tip.setAttribute('role', 'alert');
+    tip.innerHTML = `<b>${esc(title)}</b><span>${esc(text)}</span><div class="ajr-actions"><button type="button" class="ajr-btn" data-spot="back">🤖 Abrir o assistente</button><button type="button" class="ajr-btn soft" data-spot="ok">Fechar</button></div>`;
+    Object.assign(tip.style, {left: '50%', top: '30%', transform: 'translateX(-50%)'});
+    tip.addEventListener('click', ev => { const b = ev.target.closest('[data-spot]'); if (!b) return; clearSpot(); if (b.dataset.spot === 'back') open(); });
+    D.body.appendChild(tip);
+    spotEls = [tip];
+    D.addEventListener('keydown', spotKey, true);
+  }
+
+  // ── dicas e tour da tela atual ───────────────────────────────
+  const TIPS = [
+    {sel: () => firstVisible('#content > .nav-trail'), t: '← Voltar e caminho', d: 'Volta um nível. O caminho mostra onde você está; toque numa parte para ir até ela.'},
+    {sel: '.activity-create-primary', t: '＋ Criar item', d: 'Cria um lançamento novo neste grupo.'},
+    {sel: '.bulk-entry-button', t: '▦ Lançar em lote', d: 'Planilha para lançar muitos de uma vez (cola até do Excel).'},
+    {sel: byText('.group-cmdbar .gcb-tool', /Buscar/), t: '🔍 Buscar no grupo', d: 'Procura só dentro deste grupo.'},
+    {sel: byText('.group-cmdbar .gcb-tool', /PDF/), t: '📄 PDF', d: 'Gera o relatório do grupo, com o que foi feito e o que falta.'},
+    {sel: '.group-cmdbar .gcb-actions > summary', t: '⚙️ Mais', d: 'Editar grupo, link de conferência, concluir o grupo e outras opções.'},
+    {sel: '.gcb-view > summary', t: '👁 Exibição', d: 'Escolha ver em lista, cards ou tabela.'},
+    {sel: byClick(/toggleDone\([^)]*,\s*1\s*\)/), t: '✓ Concluir', d: 'Marca o lançamento como atendido.'},
+    {sel: '.attendance-move-button', t: 'Mover', d: 'Leva o lançamento para o grupo certo.'},
+    {sel: '.uv-gesto.is-main', t: '＋ Novo lançamento', d: 'Escolha o espaço e faça o lançamento desta secretaria.'},
+    {sel: '.ccf-new-top', t: '＋ Lançar conta', d: 'Registra uma conta nova (ou várias de uma vez).'},
+    {sel: byText('.cc-workspace-tab', /Procurar/), t: '🔎 Procurar contas', d: 'Acha qualquer conta pelo que você lembrar.'},
+    {sel: '.secretary-workspace-grid', t: 'Áreas desta secretaria', d: 'Toque numa porta para entrar na área.'},
+    {sel: '.field-capture-banner:not(.disabled)', t: '📷 Registro de campo', d: 'Foto com data e localização, direto para o grupo certo.'},
+    {sel: searchSel, t: '⌕ Buscar no sistema', d: 'Ache qualquer pessoa, pedido ou grupo.'},
+    {sel: menuSel, t: mobile() ? '☰ Menu' : 'Menu das secretarias', d: 'Todas as secretarias e áreas que você pode abrir.'},
+    {sel: '#offline-chip', t: 'Conexão', d: 'Mostra se está online. Sem internet, os lançamentos ficam guardados e são enviados depois.'}
+  ];
+  function currentTips() {
+    const seen = new Set();
+    return TIPS.map(tp => ({...tp, el: resolveSel(typeof tp.sel === 'function' ? tp.sel : tp.sel)}))
+      .filter(tp => tp.el && !seen.has(tp.el) && seen.add(tp.el));
+  }
+  function dicas() {
+    const list = currentTips();
+    const k = 'd' + (++actSeq);
+    actsStore.set(k + 'all', {tour: true});
+    botMsg(`<h4>💡 Nesta tela (${esc(hereText())})</h4>
+      <p>Toque num item e eu mostro onde ele fica:</p>
+      <div class="ajr-actions">${list.slice(0, 9).map(tp => actBtn({l: '👉 ' + tp.t, show: () => (tp.el.isConnected ? tp.el : resolveSel(tp.sel)), tt: tp.t, d: tp.d}, 'soft')).join('')}</div>
+      <div class="ajr-actions"><button type="button" class="ajr-btn" data-act="${k}all">▶ Tour guiado desta tela</button></div>`);
+  }
+  function tour() {
+    const list = currentTips().slice(0, 8);
+    if (!list.length) { botMsg('<p>Esta tela não tem botões para mostrar agora.</p>'); return; }
+    close();
+    const go = i => { const tp = list[i]; const el = tp.el.isConnected ? tp.el : resolveSel(tp.sel); if (!el) return clearSpot(); spotlight(el, tp.t, tp.d, {i, n: list.length, go}); };
+    go(0);
+  }
+
+  // ── abrir / fechar ───────────────────────────────────────────
+  function open(q) {
+    buildPanel();
+    clearSpot();
+    lastFocus = D.activeElement;
+    const n = firstName();
+    ov.querySelector('#ajr-title').textContent = n ? `Olá, ${n}! Como posso ajudar?` : 'Olá! Como posso ajudar?';
+    ov.querySelector('[data-ajr="here"]').textContent = hereText();
+    if (!chat.children.length) greet();
+    renderSide('');
+    setTab('chat');
+    ov.hidden = false;
+    D.body.classList.add('ajr-open');
+    refresh();
+    if (q) ask(q);
+    if (!touch()) setTimeout(() => input.focus({preventScroll: true}), 60);
+    else setTimeout(() => ov.querySelector('.ajr-close')?.focus({preventScroll: true}), 60);
+  }
+  function close() {
+    if (!ov || ov.hidden) return;
+    ov.hidden = true;
+    D.body.classList.remove('ajr-open');
+    if (rec) { try { rec.stop(); } catch (_) {} }
+    refresh();
+    if (lastFocus?.isConnected && lastFocus !== D.body) lastFocus.focus?.({preventScroll: true});
+  }
+
+  // O robô só aparece com alguém logado e some quando outra janela está aberta por cima.
+  function blocked() {
+    const b = D.body;
+    if (!S().user) return true;
+    if (b.classList.contains('ajr-open') || b.classList.contains('sidebar-open') || b.classList.contains('global-search-open')) return true;
+    if (spotEls.length) return true;
+    const m = D.getElementById('modal-ov');
+    if (m && m.style.display && m.style.display !== 'none') return true;
+    const bo = D.getElementById('busca-overlay');
+    if (bo && bo.style.display && bo.style.display !== 'none') return true;
+    return [...D.querySelectorAll('[aria-modal="true"]')].some(el => !el.closest('.ajr-ov') && visible(el));
+  }
+  function refresh() {
+    if (!fab) return;
+    const logged = !!S().user;
+    fab.hidden = !logged;
+    D.body.classList.toggle('ajr-on', logged);
+    fab.classList.toggle('ajr-off', logged && blocked());
+  }
+
+  function start() {
+    if (!D.body) return;
+    buildFab();
+    refresh();
+    setInterval(refresh, 500);
+    // Ctrl + / (ou F1) abre o assistente no computador.
+    D.addEventListener('keydown', ev => {
+      if ((ev.key === 'F1' || ((ev.ctrlKey || ev.metaKey) && ev.key === '/')) && S().user) { ev.preventDefault(); open(); }
+    });
+  }
+
+  W.ajudaRobo = {open, close, ask: q => open(q), answer: q => answer(q).map(e => e.id), places: () => places().map(p => p.t), tips: () => currentTips().map(t => t.t), spotlight, clearSpot};
+  if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', start); else start();
+})();

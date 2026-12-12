@@ -1,0 +1,173 @@
+/* Robozinho "PRECISA DE AJUDA?" + tela do assistente (pedido do Ricardo, 12/12/2026).
+   js/ajuda-robo.js monta tudo. Tema claro, texto escuro em fundo claro e texto branco só em fundo forte
+   (contraste AA). Celular, tablet e computador: o robô fica no canto de baixo, acima do rodapé; a tela
+   do assistente ocupa a tela inteira no celular e vira uma janela grande no computador. */
+
+:root{--ajr-ink:#0c2f45;--ajr-soft:#3c556a;--ajr-brand:#0b5f94;--ajr-teal:#0f766e;--ajr-line:#cfe2ea;--ajr-bg:#f4fafc}
+
+/* ── Botão flutuante ─────────────────────────────────────────── */
+.ajr-fab{position:fixed;z-index:850;right:max(14px,env(safe-area-inset-right));bottom:calc(var(--footer-height,40px) + 14px + env(safe-area-inset-bottom));
+  display:flex;align-items:center;gap:8px;padding:0;margin:0;border:0;background:transparent;cursor:pointer;font:inherit;
+  -webkit-tap-highlight-color:transparent;transition:opacity .2s ease,transform .2s ease}
+.ajr-fab[hidden]{display:none!important}
+.ajr-fab.ajr-off{opacity:0;pointer-events:none;transform:translateY(12px)}
+.ajr-fab-bubble{position:relative;display:flex;align-items:center;gap:6px;max-width:min(240px,calc(100vw - 110px));padding:9px 14px;border-radius:16px;
+  background:#ffffff;color:#0c2f45;border:2px solid #14a39a;box-shadow:0 10px 26px rgba(11,63,94,.22);
+  font-size:14px;font-weight:900;letter-spacing:.02em;line-height:1.15;white-space:nowrap}
+.ajr-fab-bubble::after{content:"";position:absolute;right:-9px;top:50%;width:14px;height:14px;background:#ffffff;border-right:2px solid #14a39a;border-top:2px solid #14a39a;transform:translateY(-50%) rotate(45deg);border-radius:0 3px 0 0}
+.ajr-fab-bot{position:relative;display:grid;place-items:center;width:66px;height:66px;flex:0 0 66px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#ffffff 0,#e3f6f4 55%,#c8ebf2 100%);border:3px solid #ffffff;
+  box-shadow:0 10px 26px rgba(11,63,94,.32),0 0 0 3px rgba(20,163,154,.35)}
+.ajr-fab-bot svg{width:54px;height:54px;overflow:visible}
+.ajr-fab:hover .ajr-fab-bot,.ajr-fab:focus-visible .ajr-fab-bot{transform:translateY(-2px);box-shadow:0 14px 30px rgba(11,63,94,.38),0 0 0 4px rgba(20,163,154,.5)}
+.ajr-fab:focus-visible{outline:none}
+.ajr-fab:focus-visible .ajr-fab-bubble{outline:3px solid #0b5f94;outline-offset:2px}
+.ajr-fab-bot{transition:transform .2s ease,box-shadow .2s ease}
+
+/* Espaço no fim da página para o robô não cobrir o último botão. */
+body.ajr-on #content::after{content:"";display:block;height:92px}
+
+/* Animações do robô (respiram devagar; nada se mexe com "reduzir movimento"). */
+@keyframes ajr-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes ajr-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes ajr-glow{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes ajr-wave{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(-22deg)}20%,40%{transform:rotate(8deg)}}
+@keyframes ajr-pop{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes ajr-ring{0%{box-shadow:0 0 0 0 rgba(20,163,154,.55),0 0 0 9999px rgba(6,28,43,.55)}70%{box-shadow:0 0 0 12px rgba(20,163,154,0),0 0 0 9999px rgba(6,28,43,.55)}100%{box-shadow:0 0 0 0 rgba(20,163,154,0),0 0 0 9999px rgba(6,28,43,.55)}}
+.ajr-anim .ajr-bot-body{animation:ajr-bob 3.2s ease-in-out infinite;transform-origin:center}
+.ajr-anim .ajr-eye{animation:ajr-blink 4.6s infinite;transform-box:fill-box;transform-origin:center}
+.ajr-anim .ajr-antenna-dot{animation:ajr-glow 1.8s ease-in-out infinite}
+.ajr-anim .ajr-arm{animation:ajr-wave 4.5s ease-in-out infinite;transform-box:fill-box;transform-origin:10% 90%}
+
+/* ── Tela do assistente ──────────────────────────────────────── */
+.ajr-ov{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(6,28,43,.55);
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.ajr-ov[hidden]{display:none!important}
+body.ajr-open{overflow:hidden}
+.ajr-win{display:flex;flex-direction:column;width:min(1040px,100%);height:min(760px,calc(100dvh - 36px));min-height:0;overflow:hidden;border-radius:22px;
+  background:var(--ajr-bg);color:var(--ajr-ink);box-shadow:0 30px 80px rgba(4,24,38,.45);animation:ajr-pop .22s ease-out}
+.ajr-head{position:relative;display:flex;align-items:center;gap:14px;padding:16px 18px 14px;overflow:hidden;
+  background:linear-gradient(120deg,#dff6f1 0%,#e4f0fd 55%,#eef8e6 100%);border-bottom:1px solid var(--ajr-line)}
+.ajr-head-bot{flex:0 0 64px;width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:#ffffff;box-shadow:0 6px 18px rgba(11,63,94,.16)}
+.ajr-head-bot svg{width:54px;height:54px;overflow:visible}
+.ajr-head-copy{flex:1 1 auto;min-width:0}
+.ajr-kicker{display:block;font-size:11px;font-weight:900;letter-spacing:.12em;color:#0b5f94}
+.ajr-head h2{margin:2px 0 3px;font-size:clamp(18px,2.4vw,24px);line-height:1.15;font-weight:900;color:#0c2f45}
+.ajr-head p{margin:0;font-size:14px;line-height:1.35;color:#2f4a5e}
+.ajr-close{flex:0 0 auto;align-self:flex-start;display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:8px 14px;border-radius:12px;border:1px solid #9fc0d1;
+  background:#ffffff;color:#0c2f45;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.ajr-close:hover{background:#eef6fa}
+.ajr-here{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:9px 18px;background:#ffffff;border-bottom:1px solid var(--ajr-line);font-size:13px;color:#2f4a5e}
+.ajr-here b{color:#0c2f45;font-weight:800;overflow-wrap:anywhere}
+.ajr-here .ajr-here-txt{flex:1 1 220px;min-width:min(220px,100%)}
+.ajr-tabs{display:none;gap:6px;padding:8px 12px 0;background:var(--ajr-bg)}
+.ajr-tab{flex:1 1 0;min-height:42px;border:1px solid var(--ajr-line);border-bottom:0;border-radius:12px 12px 0 0;background:#e8f2f6;color:#2f4a5e;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.ajr-tab[aria-selected="true"]{background:#ffffff;color:#0c2f45;box-shadow:inset 0 3px 0 #14a39a}
+.ajr-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);flex:1 1 auto;min-height:0}
+.ajr-chat{display:flex;flex-direction:column;gap:12px;padding:16px 18px;overflow-y:auto;overscroll-behavior:contain;background:#ffffff}
+.ajr-side{display:flex;flex-direction:column;gap:10px;min-height:0;padding:14px 14px 16px;overflow-y:auto;overscroll-behavior:contain;background:var(--ajr-bg);border-left:1px solid var(--ajr-line)}
+.ajr-side h3,.ajr-sec-title{margin:4px 2px 0;font-size:12px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#0b5f94}
+.ajr-side-note{margin:0 2px;font-size:12px;line-height:1.35;color:#3c556a}
+
+/* Mensagens */
+.ajr-msg{display:flex;gap:10px;align-items:flex-start;max-width:100%;animation:ajr-pop .18s ease-out}
+.ajr-msg-av{flex:0 0 34px;width:34px;height:34px;border-radius:12px;display:grid;place-items:center;background:#e3f6f4}
+.ajr-msg-av svg{width:28px;height:28px}
+.ajr-card{flex:1 1 auto;min-width:0;padding:12px 14px;border-radius:4px 16px 16px 16px;background:#f2f9fb;border:1px solid #d6e9ef;color:#0c2f45;font-size:14px;line-height:1.45}
+.ajr-card h4{margin:0 0 6px;font-size:15.5px;line-height:1.25;font-weight:900;color:#0c2f45}
+.ajr-card p{margin:0 0 6px}
+.ajr-card ol,.ajr-card ul{margin:4px 0 6px;padding-left:22px}
+.ajr-card li{margin:3px 0}
+.ajr-card li::marker{color:#0b5f94;font-weight:900}
+.ajr-card b{color:#0a2638}
+.ajr-card .ajr-small{font-size:12.5px;color:#3c556a}
+.ajr-msg.me{justify-content:flex-end}
+.ajr-msg.me .ajr-card{flex:0 1 auto;max-width:min(520px,85%);border-radius:16px 4px 16px 16px;background:#0b5f94;border-color:#0b5f94;color:#ffffff;font-weight:700}
+.ajr-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.ajr-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;max-width:100%;padding:8px 13px;border-radius:12px;border:1px solid #0b5f94;
+  background:#0b5f94;color:#ffffff;font:inherit;font-size:13.5px;font-weight:800;line-height:1.2;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.ajr-btn:hover{background:#094d78;border-color:#094d78}
+.ajr-btn.soft{background:#ffffff;color:#0b4f7a;border-color:#9fc0d1}
+.ajr-btn.soft:hover{background:#eef6fa}
+.ajr-btn.teal{background:#0f766e;border-color:#0f766e}
+.ajr-btn.teal:hover{background:#0b5f58}
+.ajr-btn:focus-visible,.ajr-chip:focus-visible,.ajr-place:focus-visible,.ajr-close:focus-visible,.ajr-tab:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+.ajr-chips{display:flex;flex-wrap:wrap;gap:7px}
+.ajr-chip{display:inline-flex;align-items:center;gap:6px;min-height:38px;max-width:100%;padding:7px 12px;border-radius:999px;border:1px solid #b9d7e2;background:#ffffff;color:#0c3a55;
+  font:inherit;font-size:13.5px;font-weight:700;line-height:1.2;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.ajr-chip:hover{background:#e8f4f8;border-color:#7fb3c7}
+
+/* Lista "Ir direto para" */
+.ajr-filter{width:100%;min-height:42px;padding:9px 12px;border-radius:12px;border:1px solid #9fc0d1;background:#ffffff;color:#0c2f45;font:inherit;font-size:14px}
+.ajr-filter::placeholder{color:#5a6f80}
+.ajr-places{display:flex;flex-direction:column;gap:6px}
+.ajr-place{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:8px 11px;border-radius:12px;border:1px solid #d6e9ef;background:#ffffff;color:#0c2f45;
+  font:inherit;text-align:left;cursor:pointer}
+.ajr-place:hover{border-color:#7fb3c7;background:#f2f9fb}
+.ajr-place-ico{flex:0 0 30px;width:30px;height:30px;display:grid;place-items:center;border-radius:10px;background:#e3f2f7;font-size:16px}
+.ajr-place-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
+.ajr-place-txt b{font-size:13.5px;line-height:1.25;color:#0c2f45;overflow-wrap:anywhere}
+.ajr-place-txt small{font-size:12px;line-height:1.3;color:#3c556a;overflow-wrap:anywhere}
+.ajr-place-go{flex:0 0 auto;font-size:13px;font-weight:900;color:#0b5f94}
+.ajr-more{font-size:12.5px;color:#3c556a;margin:2px}
+
+/* Pergunta */
+.ajr-ask{display:flex;align-items:center;gap:8px;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:#ffffff;border-top:1px solid var(--ajr-line)}
+.ajr-ask input{flex:1 1 auto;min-width:0;min-height:46px;padding:10px 14px;border-radius:14px;border:1.5px solid #8fb6c8;background:#ffffff;color:#0c2f45;font:inherit;font-size:16px}
+.ajr-ask input::placeholder{color:#5a6f80}
+.ajr-ask input:focus{outline:none;border-color:#0b5f94;box-shadow:0 0 0 3px rgba(11,95,148,.18)}
+.ajr-ask .ajr-btn{min-height:46px;flex:0 0 auto}
+.ajr-mic{width:46px;padding:0}
+.ajr-mic.on{background:#b45309;border-color:#b45309}
+
+/* Destaque "mostrar onde fica" */
+.ajr-spot{position:fixed;z-index:9100;border-radius:14px;pointer-events:none;border:3px solid #14d1c3;animation:ajr-ring 1.6s ease-out infinite;box-shadow:0 0 0 9999px rgba(6,28,43,.55)}
+.ajr-spot-tip{position:fixed;z-index:9101;width:min(330px,calc(100vw - 24px));padding:13px 14px;border-radius:16px;background:#ffffff;color:#0c2f45;border:2px solid #14a39a;
+  box-shadow:0 16px 40px rgba(4,24,38,.35);font-size:14px;line-height:1.4;animation:ajr-pop .2s ease-out}
+.ajr-spot-tip b{display:block;margin-bottom:4px;font-size:15px;color:#0c2f45}
+.ajr-spot-tip .ajr-actions{margin-top:10px}
+.ajr-spot-catch{position:fixed;inset:0;z-index:9099;background:transparent}
+
+/* Tablet e celular: uma coluna, abas Conversa | Ir para, tela inteira no celular. */
+@media (max-width:860px){
+  .ajr-body{grid-template-columns:minmax(0,1fr)}
+  .ajr-tabs{display:flex}
+  .ajr-side{border-left:0;background:#ffffff}
+  .ajr-win:not([data-tab="ir"]) .ajr-side{display:none}
+  .ajr-win[data-tab="ir"] .ajr-chat{display:none}
+  .ajr-win[data-tab="ir"] .ajr-ask{display:none}
+}
+@media (max-width:640px){
+  .ajr-ov{padding:0;align-items:stretch}
+  .ajr-win{width:100%;height:100dvh;max-height:none;border-radius:0}
+  .ajr-head{padding:calc(10px + env(safe-area-inset-top)) 12px 10px;gap:10px}
+  .ajr-head-bot{flex-basis:48px;width:48px;height:48px;border-radius:15px}
+  .ajr-head-bot svg{width:40px;height:40px}
+  .ajr-head p{font-size:13px}
+  .ajr-close{min-height:40px;padding:7px 11px}
+  .ajr-here{padding:8px 12px}
+  .ajr-chat{padding:12px}
+  .ajr-side{padding:12px}
+  .ajr-msg-av{display:none}
+  .ajr-ask{padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+  .ajr-ask .ajr-btn.send span{display:none}
+  .ajr-fab-bot{width:58px;height:58px;flex-basis:58px}
+  .ajr-fab-bot svg{width:47px;height:47px}
+  .ajr-fab-bubble{font-size:13px;padding:8px 11px}
+  body.ajr-on #content::after{height:84px}
+}
+@media (max-width:360px){
+  .ajr-fab-bubble{font-size:12px;padding:7px 9px;letter-spacing:0}
+  .ajr-close span{display:none}
+}
+/* Telas baixas (celular deitado): robô e balão menores. */
+@media (max-height:480px){
+  .ajr-fab-bot{width:50px;height:50px;flex-basis:50px}
+  .ajr-fab-bot svg{width:40px;height:40px}
+  .ajr-fab-bubble{font-size:12px;padding:6px 10px}
+}
+@media (prefers-reduced-motion:reduce){
+  .ajr-anim *,.ajr-win,.ajr-msg,.ajr-spot,.ajr-spot-tip{animation:none!important}
+  .ajr-fab,.ajr-fab-bot{transition:none}
+}
+@media print{.ajr-fab,.ajr-ov,.ajr-spot,.ajr-spot-tip,.ajr-spot-catch{display:none!important}body.ajr-on #content::after{display:none}}
