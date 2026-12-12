@@ -4,10 +4,14 @@ import {supabase} from '../supabase_compat.js?v=7a75381f';
 
 const BOT_PHONE = '34684728023'; // número do bot na página oficial da CallMeBot (pode mudar)
 const BOT_PAGE = 'https://www.callmebot.com/blog/free-api-whatsapp-messages/';
-const COLS = 'id,nome,telefone,escopo,escopo_id,eventos,ativo,apikey_ok,created_at,updated_at';
+const COLS = 'id,nome,telefone,escopo,escopo_id,eventos,ativo,apikey_ok,telegram_code,telegram_ok,created_at,updated_at';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const toast = (m, t = 'info', ms) => window.toast?.(m, t, ms);
-const state = {recipients: [], log: [], preview: '', loading: true, error: ''};
+const state = {recipients: [], log: [], preview: '', provider: 'callmebot', telegram: null, loading: true, error: ''};
+const isMeta = () => state.provider === 'meta';
+const isTg = () => state.provider === 'telegram';
+const canSend = r => isMeta() || (isTg() ? r.telegram_ok : r.apikey_ok);
+const tgLink = r => state.telegram?.username && r.telegram_code ? `https://t.me/${state.telegram.username}?start=${r.telegram_code}` : '';
 
 export function normalizePhone(raw) {
   let d = String(raw || '').replace(/\D/g, '');
@@ -35,7 +39,8 @@ function scopeLabel(r) {
 }
 function statusChip(r) {
   if (!r.ativo) return '<span class="wa-chip is-paused">⏸ Pausado</span>';
-  return r.apikey_ok ? '<span class="wa-chip is-ok">✔ Recebendo avisos</span>' : '<span class="wa-chip is-wait">⏳ Falta a chave de ativação</span>';
+  if (isTg()) return r.telegram_ok ? '<span class="wa-chip is-ok">✔ Recebendo no Telegram</span>' : '<span class="wa-chip is-wait">⏳ Ainda não abriu o bot</span>';
+  return canSend(r) ? '<span class="wa-chip is-ok">✔ Recebendo avisos</span>' : '<span class="wa-chip is-wait">⏳ Falta a chave de ativação</span>';
 }
 const LOG_STATUS = {enviado: ['is-ok', '✔ Enviado'], erro: ['is-err', '✖ Erro'], 'aguardando-chave': ['is-wait', '⏳ Sem chave']};
 const fmtWhen = v => { const d = new Date(v); return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}); };
@@ -53,13 +58,14 @@ async function load() {
 async function loadPreview() {
   const {data, error} = await supabase.functions.invoke('whatsapp-notify', {body: {action: 'preview'}});
   state.preview = error ? 'Não foi possível montar a prévia agora.' : (data?.text || '');
+  if (!error && data?.provider && (data.provider !== state.provider || JSON.stringify(data.telegram || null) !== JSON.stringify(state.telegram))) { state.provider = data.provider; state.telegram = data.telegram || null; render(); }
   const box = document.getElementById('wa-preview-text'); if (box) box.innerHTML = whatsappHtml(state.preview);
 }
 
 function render() {
   const host = document.getElementById('content'); if (!host) return;
   const S = window.S || {};
-  const ready = state.recipients.filter(r => r.ativo && r.apikey_ok).length;
+  const ready = state.recipients.filter(r => r.ativo && canSend(r)).length;
   const last = state.log.find(x => x.status === 'enviado');
   host.innerHTML = `<section class="wa-page">
     <header class="wa-hero"><div><span class="workspace-kicker">COMUNICAÇÃO AUTOMÁTICA</span><h1>🔔 Avisos por WhatsApp</h1>
@@ -73,22 +79,28 @@ function render() {
           <div class="wa-rec-main"><strong>${esc(r.nome)}</strong><span class="wa-phone">${esc(formatPhone(r.telefone))}</span>
             <span class="wa-scope">${esc(scopeLabel(r))} · ${r.eventos === 'novos' ? 'só lançamentos novos' : 'novos e atualizações'}</span>${statusChip(r)}</div>
           <div class="wa-rec-actions">
-            <button type="button" class="wa-btn ${r.apikey_ok ? 'ghost' : 'primary'}" onclick="waKey('${r.id}')">🔑 ${r.apikey_ok ? 'Trocar chave' : 'Informar chave'}</button>
-            <button type="button" class="wa-btn ghost" onclick="waTest('${r.id}')" ${r.apikey_ok ? '' : 'disabled title="Informe a chave antes"'}>🧪 Enviar teste</button>
+            ${isTg() ? `<button type="button" class="wa-btn ${r.telegram_ok ? 'ghost' : 'primary'}" onclick="waTelegram('${r.id}')">📲 ${r.telegram_ok ? 'Reativar Telegram' : 'Link do Telegram'}</button>` : isMeta() ? '' : `<button type="button" class="wa-btn ${r.apikey_ok ? 'ghost' : 'primary'}" onclick="waKey('${r.id}')">🔑 ${r.apikey_ok ? 'Trocar chave' : 'Informar chave'}</button>`}
+            <button type="button" class="wa-btn ghost" onclick="waTest('${r.id}')" ${canSend(r) ? '' : 'disabled title="Informe a chave antes"'}>🧪 Enviar teste</button>
             <button type="button" class="wa-btn ghost" onclick="waToggle('${r.id}')">${r.ativo ? '⏸ Pausar' : '▶ Ativar'}</button>
             <button type="button" class="wa-btn ghost" onclick="waEdit('${r.id}')">✏️ Editar</button>
             <button type="button" class="wa-btn danger" onclick="waRemove('${r.id}')">🗑 Remover</button>
           </div></article>`).join('') : '<p class="wa-empty">Nenhum destinatário ainda.</p>'}</div>
         <button type="button" class="wa-btn primary wa-add" onclick="waEdit()">＋ Adicionar destinatário</button>
       </section>
-      <section class="wa-card wa-how"><h2>Ativar um número (uma vez por número)</h2>
+      ${isTg() ? `<section class="wa-card wa-how"><h2>Ativar no Telegram (uma vez por pessoa)</h2>
+        ${state.telegram?.error ? `<p class="wa-alert">${esc(state.telegram.error)}</p>` : ''}
+        <ol><li>Toque em <b>📲 Link do Telegram</b> do destinatário e mande o link para ele (pelo WhatsApp, por exemplo).</li>
+          <li>A pessoa abre o link no celular com o Telegram instalado e toca em <b>Iniciar</b>.</li>
+          <li>O robô responde “Pronto” e aqui aparece <b>✔ Recebendo no Telegram</b>. Depois use <b>🧪 Enviar teste</b>.</li></ol>
+        <p class="wa-note">Serviço gratuito do Telegram${state.telegram?.username ? ` · robô <b>@${esc(state.telegram.username)}</b>` : ''}. Cada link vale uma vez; depois de usado, o sistema cria outro.</p></section>` : isMeta() ? `<section class="wa-card wa-how"><h2>Envio pela API oficial do WhatsApp</h2>
+        <p class="wa-note">Os avisos saem pelo número oficial da Prefeitura na Meta. Não é preciso chave por destinatário: basta o WhatsApp com DDD. Cada aviso leva o nome do lançamento e o link para abrir no sistema.</p></section>` : `      <section class="wa-card wa-how"><h2>Ativar um número (uma vez por número)</h2>
         <ol><li><b>Salve o número +34 684 728 023 nos contatos</b> (obrigatório). Depois, no celular que vai receber, toque em <b>Abrir conversa com o robô</b>. A mensagem de autorização já vai escrita: só envie.</li>
           <li>Em até 2 minutos o robô responde com <b>“Your APIKEY is …”</b>. Copie esse número.</li>
           <li>Confira o número na resposta do robô (“Activated for 55…”): muitos números de WhatsApp daqui aparecem <b>sem o 9</b> (ex.: 55 87 7400-5690). O destinatário precisa estar com o número <b>exatamente igual</b>; se for diferente, use ✏️ Editar.</li>
           <li>Aqui, toque em <b>🔑 Informar chave</b> do destinatário, cole e salve. Depois use <b>🧪 Enviar teste</b>.</li></ol>
         <a class="wa-btn whatsapp" href="https://wa.me/${BOT_PHONE}?text=${encodeURIComponent('I allow callmebot to send me messages')}" target="_blank" rel="noopener">💬 Abrir conversa com o robô</a>
         <p class="wa-note">Serviço gratuito CallMeBot, para uso pessoal. Se o robô não responder, confira o número atual na <a href="${BOT_PAGE}" target="_blank" rel="noopener">página oficial</a>. A chave fica guardada no servidor e nunca aparece de novo na tela.</p>
-      </section>
+      </section>`}
     </div>
     <section class="wa-card"><h2>Prévia da mensagem <small>(com o último lançamento)</small></h2>
       <div class="wa-phone-frame"><div class="wa-bubble"><div id="wa-preview-text">${state.preview ? whatsappHtml(state.preview) : 'Montando a prévia…'}</div><span class="wa-time">agora ✓✓</span></div></div>
@@ -152,6 +164,17 @@ window.waKey = id => {
     if (error) throw new Error(error.message);
     toast('Chave salva. Toque em “Enviar teste” para conferir.', 'success', 6000);
   });
+};
+
+window.waTelegram = id => {
+  const r = state.recipients.find(x => x.id === id); if (!r) return;
+  const link = tgLink(r);
+  if (!link) return toast(state.telegram?.error || 'O robô do Telegram ainda não está configurado.', 'error', 8000);
+  const convite = `Olá, ${r.nome}! Para receber os avisos do Gestão de Atividades da Prefeitura de Sertânia no Telegram, abra este link e toque em Iniciar: ${link}`;
+  window.openModal('📲 Link do Telegram', '', `<div class="wa-form"><p class="wa-note">Mande este link para <b>${esc(r.nome)}</b>. Ao abrir e tocar em <b>Iniciar</b>, a pessoa passa a receber os avisos.</p>
+    <label>Link de ativação<input readonly value="${esc(link)}" onclick="this.select()"></label>
+    <div class="wa-form-actions"><button type="button" class="wa-btn ghost" onclick="navigator.clipboard?.writeText(${esc(JSON.stringify(link))}).then(()=>window.toast?.('Link copiado.','success'))">📋 Copiar</button>
+    <a class="wa-btn whatsapp" href="https://wa.me/${esc(r.telefone)}?text=${encodeURIComponent(convite)}" target="_blank" rel="noopener">💬 Mandar pelo WhatsApp</a></div></div>`);
 };
 
 window.waTest = async id => {

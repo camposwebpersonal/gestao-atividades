@@ -122,31 +122,117 @@ function summaryMessage(list: {c: Ctx; op: string}[]): string {
   return text.length > MAX_LEN ? text.slice(0, MAX_LEN - 30) + '\n…' : text;
 }
 
-// ── envio (CallMeBot) ──
-async function sendCallMeBot(phone: string, apikey: string, text: string) {
+// ── envio ──
+// Qual serviço envia: WHATSAPP_PROVIDER = 'callmebot' (padrão, grátis e sem garantia) ou 'meta'
+// (API oficial do WhatsApp Cloud). Para 'meta': META_WA_TOKEN (token permanente do usuário de
+// sistema), META_WA_PHONE_ID (ID do número), META_WA_TEMPLATE (nome do modelo de utilidade aprovado,
+// com {{1}} = título e {{2}} = link) e META_WA_LANG (padrão pt_BR). Segredos só no Supabase.
+// Sem WHATSAPP_PROVIDER: usa o Telegram assim que o segredo TELEGRAM_BOT_TOKEN existir; senão, CallMeBot.
+const TG_TOKEN = Deno.env.get('TELEGRAM_BOT_TOKEN') || '';
+const PROVIDER = (() => { const p = (Deno.env.get('WHATSAPP_PROVIDER') || '').toLowerCase(); return ['meta', 'telegram', 'callmebot'].includes(p) ? p : (TG_TOKEN ? 'telegram' : 'callmebot'); })();
+type SendResult = {ok: boolean; detail: string};
+const short = (body: string) => body.length > 260 ? body.slice(0, 50) + ' … ' + body.slice(-200) : body;
+
+// A CallMeBot responde 200/203 mesmo quando NÃO entrega: a resposta repete o texto e termina com
+// "Message queued" (enviado) ou "Message not sent" (ex.: "You have 0 messages left ... subscribe").
+// Só olhamos o fim da resposta, para o texto do próprio aviso não confundir a checagem.
+export function callMeBotFailed(status: number, body: string) {
+  if (status < 200 || status >= 300) return true;
+  const tail = body.slice(-200); // o fim da resposta é só a linha de situação
+  if (/not sent|0 messages? left|apikey is invalid|invalid apikey|wrong apikey|not (been )?activated|is banned|blocked|limit reached|too many/i.test(tail)) return true;
+  return !/message queued/i.test(tail);
+}
+async function sendCallMeBot(phone: string, apikey: string, text: string): Promise<SendResult> {
   const url = `https://api.callmebot.com/whatsapp.php?phone=%2B${phone}&apikey=${encodeURIComponent(apikey)}&text=${encodeURIComponent(text)}`;
   const res = await fetch(url);
   const body = (await res.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  // A CallMeBot responde 200/203 repetindo o texto e uma linha de situação. Só é falha quando a
-  // resposta diz explicitamente que a chave é inválida, o número não foi ativado ou está bloqueado.
-  const failed = /apikey is invalid|invalid apikey|wrong apikey|not (been )?activated|is banned|blocked|limit reached|too many/i.test(body);
-  const ok = res.ok && !failed;
-  const tail = body.length > 260 ? body.slice(0, 50) + ' … ' + body.slice(-200) : body;
-  return {ok, detail: `${res.status} ${tail}`};
+  return {ok: !callMeBotFailed(res.status, body), detail: `CallMeBot ${res.status} ${short(body)}`};
+}
+
+// Parâmetros de modelo não aceitam quebra de linha, tabulação nem mais de 4 espaços seguidos.
+export const templateParam = (v: unknown, n = 300) => cut(String(v ?? '').replace(/[\r\n\t]+/g, ' · ').replace(/ {4,}/g, '   '), n) || '-';
+async function sendMeta(phone: string, titulo: string, link: string): Promise<SendResult> {
+  const token = Deno.env.get('META_WA_TOKEN'), phoneId = Deno.env.get('META_WA_PHONE_ID'), template = Deno.env.get('META_WA_TEMPLATE');
+  if (!token || !phoneId || !template) return {ok: false, detail: 'Meta: faltam META_WA_TOKEN, META_WA_PHONE_ID ou META_WA_TEMPLATE nos segredos do Supabase.'};
+  const res = await fetch(`https://graph.facebook.com/v23.0/${encodeURIComponent(phoneId)}/messages`, {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({messaging_product: 'whatsapp', to: phone, type: 'template', template: {
+      name: template, language: {code: Deno.env.get('META_WA_LANG') || 'pt_BR'},
+      components: [{type: 'body', parameters: [{type: 'text', text: templateParam(titulo, 300)}, {type: 'text', text: templateParam(link, 500)}]}]}}),
+  });
+  const data = await res.json().catch(() => ({}));
+  const id = data?.messages?.[0]?.id;
+  // 200 com id = a Meta aceitou; a entrega final chega pelo webhook (ainda não ligado).
+  return res.ok && id ? {ok: true, detail: `Meta aceitou (${id})`} : {ok: false, detail: `Meta ${res.status} ${short(String(data?.error?.message || JSON.stringify(data)))}`};
+}
+
+// ── Telegram (bot grátis) ──
+// Cada destinatário recebe um link t.me/<bot>?start=<telegram_code>. Ao tocar em Iniciar, o Telegram
+// chama esta função (webhook com cabeçalho secreto) e o chat_id fica guardado em telegram_chat_id.
+// O código troca depois de usado, para um link repassado não servir de novo.
+const TG_API = (method: string) => `https://api.telegram.org/bot${TG_TOKEN}/${method}`;
+const FN_URL = `${Deno.env.get('SUPABASE_URL')}/functions/v1/whatsapp-notify`;
+async function tg(method: string, payload: Rec = {}) {
+  const res = await fetch(TG_API(method), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
+  const data = await res.json().catch(() => ({}));
+  return {status: res.status, data};
+}
+async function tgSecret() {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('pms-webhook:' + TG_TOKEN));
+  return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 48);
+}
+const escHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// Converte a formatação do WhatsApp (*negrito*, _itálico_) para o HTML do Telegram.
+export const telegramHtml = (text: string) => escHtml(text)
+  .replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<b>$2</b>')
+  .replace(/(^|[\s(])_([^_\n]+)_/g, '$1<i>$2</i>');
+async function sendTelegram(chatId: string, text: string): Promise<SendResult> {
+  if (!TG_TOKEN) return {ok: false, detail: 'Telegram: falta o segredo TELEGRAM_BOT_TOKEN no Supabase.'};
+  const {status, data} = await tg('sendMessage', {chat_id: chatId, text: telegramHtml(text).slice(0, 4000), parse_mode: 'HTML', link_preview_options: {is_disabled: true}});
+  return data?.ok ? {ok: true, detail: `Telegram entregue (${data.result?.message_id})`} : {ok: false, detail: `Telegram ${status} ${String(data?.description || '').slice(0, 200)}`};
+}
+let botInfo: {username?: string; webhook?: boolean; error?: string} | null = null;
+async function telegramSetup() {
+  if (botInfo?.username && botInfo.webhook) return botInfo;
+  if (!TG_TOKEN) return (botInfo = {error: 'Falta o segredo TELEGRAM_BOT_TOKEN.'});
+  const me = await tg('getMe');
+  if (!me.data?.ok) return (botInfo = {error: 'Token do Telegram recusado: ' + String(me.data?.description || me.status)});
+  const info = await tg('getWebhookInfo');
+  let webhook = info.data?.result?.url === FN_URL;
+  if (!webhook) { const set = await tg('setWebhook', {url: FN_URL, secret_token: await tgSecret(), allowed_updates: ['message']}); webhook = !!set.data?.ok; }
+  return (botInfo = {username: me.data.result.username, webhook});
+}
+async function telegramUpdate(update: Rec) {
+  const msg = update?.message; const chatId = msg?.chat?.id;
+  if (!chatId || msg?.chat?.type !== 'private') return;
+  const m = String(msg.text || '').trim().match(/^\/start(?:@\w+)?\s+([A-Za-z0-9_-]{8,64})$/);
+  if (m) {
+    const {data: r} = await db.from('whatsapp_recipients').update({telegram_chat_id: String(chatId), telegram_code: crypto.randomUUID().replace(/-/g, '').slice(0, 24), updated_at: new Date().toISOString()}).eq('telegram_code', m[1]).select('nome').maybeSingle();
+    if (r) { await tg('sendMessage', {chat_id: chatId, text: `✅ Pronto, ${r.nome}! A partir de agora você recebe aqui os avisos do Gestão de Atividades da Prefeitura de Sertânia.`}); return; }
+  }
+  await tg('sendMessage', {chat_id: chatId, text: 'Olá! Para receber os avisos do Gestão de Atividades, abra o link de ativação que o administrador enviou para você.'});
+}
+
+const missing = (r: Rec) => PROVIDER === 'callmebot' ? (!r.apikey && 'Destinatário ainda sem a chave da CallMeBot.') : PROVIDER === 'telegram' ? (!r.telegram_chat_id && 'Destinatário ainda não abriu o bot do Telegram.') : '';
+async function sendTo(r: Rec, titulo: string, text: string, link: string): Promise<SendResult> {
+  if (PROVIDER === 'telegram') return sendTelegram(r.telegram_chat_id, text);
+  return PROVIDER === 'meta' ? sendMeta(r.telefone, titulo, link) : sendCallMeBot(r.telefone, r.apikey, text);
 }
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 async function recipientsFor(c: Ctx, op: string) {
-  const {data} = await db.from('whatsapp_recipients').select('id,nome,telefone,escopo,escopo_id,eventos,ativo,apikey').eq('ativo', true);
+  const {data} = await db.from('whatsapp_recipients').select('id,nome,telefone,escopo,escopo_id,eventos,ativo,apikey,telegram_chat_id').eq('ativo', true);
   return (data || []).filter((r: Rec) => (r.eventos === 'todos' || op === 'insert') && (r.escopo === 'todos' || (r.escopo === 'secretaria' && r.escopo_id === c.secretaria?.id) || (r.escopo === 'grupo' && r.escopo_id === c.group?.id)));
 }
 
-async function deliver(recipients: Rec[], titulo: string, text: string, outboxIds: number[]) {
+async function deliver(recipients: Rec[], titulo: string, text: string, link: string, outboxIds: number[]) {
   let sent = 0, failed = 0;
   for (const r of recipients) {
-    if (!r.apikey) { await db.from('whatsapp_log').insert({recipient_id: r.id, nome: r.nome, telefone: r.telefone, titulo, mensagem: text, status: 'aguardando-chave', detalhe: 'Destinatário ainda sem a chave da CallMeBot.', outbox_ids: outboxIds}); continue; }
+    const falta = missing(r);
+    if (falta) { await db.from('whatsapp_log').insert({recipient_id: r.id, nome: r.nome, telefone: r.telefone, titulo, mensagem: text, status: 'aguardando-chave', detalhe: falta, outbox_ids: outboxIds}); continue; }
     try {
-      const out = await sendCallMeBot(r.telefone, r.apikey, text);
+      const out = await sendTo(r, titulo, text, link);
       out.ok ? sent++ : failed++;
       await db.from('whatsapp_log').insert({recipient_id: r.id, nome: r.nome, telefone: r.telefone, titulo, mensagem: text, status: out.ok ? 'enviado' : 'erro', detalhe: out.detail, outbox_ids: outboxIds});
     } catch (e) {
@@ -189,7 +275,9 @@ async function processQueue() {
     if (!recipients.length) { await db.from('whatsapp_outbox').update({status: 'ignorado', detalhe: 'Nenhum destinatário para este grupo.'}).in('id', ids); continue; }
     const text = relevant.length === 1 ? detailedMessage(relevant[0].c, relevant[0].op, relevant[0].before) : summaryMessage(relevant);
     const titulo = relevant.length === 1 ? cut(relevant[0].c.record.description, 90) : `${relevant.length} lançamentos · ${cut(relevant[0].c.group?.name, 60)}`;
-    const {sent, failed} = await deliver(recipients, titulo, text, ids);
+    const one = relevant.length === 1 ? relevant[0].c : null;
+    const link = one ? `${SITE}#foco/${one.table}/${encodeURIComponent(one.record.id)}` : (relevant[0].c.group ? `${SITE}#activity/${encodeURIComponent(relevant[0].c.group.id)}` : SITE);
+    const {sent, failed} = await deliver(recipients, titulo, text, link, ids);
     if (failed && !sent) await db.from('whatsapp_outbox').update({status: 'erro', detalhe: 'Falha no envio (veja o histórico).'}).in('id', ids);
   }
   return {grupos};
@@ -217,6 +305,12 @@ Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', {headers: CORS});
   let body: Rec = {};
   try { body = await req.json(); } catch { /* sem corpo */ }
+  const tgHeader = req.headers.get('x-telegram-bot-api-secret-token');
+  if (tgHeader !== null) {
+    if (!TG_TOKEN || tgHeader !== await tgSecret()) return json({error: 'não autorizado'}, 401);
+    try { await telegramUpdate(body); } catch (e) { console.error('telegram', e); }
+    return json({ok: true});
+  }
   const secret = req.headers.get('x-cron-secret');
   if (secret) {
     const {data: ok} = await db.rpc('pms_whatsapp_check_secret', {candidate: secret});
@@ -227,17 +321,19 @@ Deno.serve(async req => {
   if (!admin) return json({error: 'Somente administradores.'}, 401);
   const pick = body.table && body.id ? {table: String(body.table), id: String(body.id)} : await latestRecord();
   if (body.action === 'preview') {
-    if (!pick) return json({text: 'Ainda não há lançamentos para montar a prévia.'});
+    const telegram = PROVIDER === 'telegram' ? await telegramSetup() : null;
+    if (!pick) return json({provider: PROVIDER, telegram, text: 'Ainda não há lançamentos para montar a prévia.'});
     const c = await context(pick.table, pick.id);
-    return json({text: c ? detailedMessage(c, 'insert', null) : 'Lançamento não encontrado.'});
+    return json({provider: PROVIDER, telegram, text: c ? detailedMessage(c, 'insert', null) : 'Lançamento não encontrado.'});
   }
   if (body.action === 'test') {
-    const {data: r} = await db.from('whatsapp_recipients').select('id,nome,telefone,apikey').eq('id', body.recipient_id).maybeSingle();
+    const {data: r} = await db.from('whatsapp_recipients').select('id,nome,telefone,apikey,telegram_chat_id').eq('id', body.recipient_id).maybeSingle();
     if (!r) return json({ok: false, detail: 'Destinatário não encontrado.'}, 404);
-    if (!r.apikey) return json({ok: false, detail: 'Informe a chave da CallMeBot deste número antes de testar.'}, 400);
+    const falta = missing(r);
+    if (falta) return json({ok: false, detail: falta}, 400);
     const c = pick ? await context(pick.table, pick.id) : null;
-    const text = '🧪 *TESTE DE AVISO*\nSe você recebeu esta mensagem, os avisos por WhatsApp estão funcionando.\n\nExemplo com o último lançamento:\n\n' + (c ? detailedMessage(c, 'insert', null) : '(sem lançamentos)');
-    const out = await sendCallMeBot(r.telefone, r.apikey, text.slice(0, MAX_LEN));
+    const text = '🧪 *TESTE DE AVISO*\nSe você recebeu esta mensagem, os avisos do Gestão de Atividades estão funcionando.\n\nExemplo com o último lançamento:\n\n' + (c ? detailedMessage(c, 'insert', null) : '(sem lançamentos)');
+    const out = await sendTo(r, 'Teste de aviso' + (c ? ' · ' + cut(c.record.description, 80) : ''), text.slice(0, MAX_LEN), c ? `${SITE}#foco/${c.table}/${encodeURIComponent(c.record.id)}` : SITE);
     await db.from('whatsapp_log').insert({recipient_id: r.id, nome: r.nome, telefone: r.telefone, titulo: 'Teste de aviso', mensagem: text, status: out.ok ? 'enviado' : 'erro', detalhe: out.detail});
     return json(out, out.ok ? 200 : 502);
   }
