@@ -190,7 +190,7 @@ export function drawRecordsTable(doc, records, o) {
     startY: o.startY, head: o.head ? [o.head] : undefined, body,
     margin: o.margin, rowPageBreak: 'avoid', showHead: 'everyPage',
     styles: {fontSize: 7.4, cellPadding: {top: pad.t, bottom: pad.b, left: 2, right: pad.r}, overflow: 'linebreak', valign: 'top', textColor: [30, 41, 59], lineColor: [214, 224, 231], lineWidth: 0.15},
-    headStyles: {fillColor: o.headColor || [8, 81, 71], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 7.6, cellPadding: 2},
+    headStyles: {fillColor: o.headColor ? neuroTabela({headStyles: {fillColor: o.headColor}}).headStyles.fillColor : [231, 244, 238], textColor: o.headColor ? neuroTabela({headStyles: {fillColor: o.headColor}}).headStyles.textColor : [8, 81, 71], fontStyle: 'bold', fontSize: 7.6, cellPadding: 2},
     columnStyles: {0: {cellWidth: numW}, 1: {cellWidth: contentW}},
     didParseCell: data => {
       if (data.section !== 'body' || data.column.index !== 1) return;
@@ -238,7 +238,7 @@ export function drawRecordsGrid(doc, records, o) {
     startY: o.startY, head: o.head ? [[{content: o.head[o.head.length - 1], colSpan: n}]] : undefined, body,
     margin: o.margin, rowPageBreak: 'avoid', showHead: 'everyPage',
     styles: {fontSize: 7.4, cellPadding: {top: pad.t, bottom: pad.b, left: pad.l, right: pad.r}, overflow: 'linebreak', valign: 'top', textColor: [30, 41, 59], lineColor: [214, 224, 231], lineWidth: 0.15},
-    headStyles: {fillColor: o.headColor || [8, 81, 71], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 7.6, cellPadding: 2},
+    headStyles: {fillColor: o.headColor ? neuroTabela({headStyles: {fillColor: o.headColor}}).headStyles.fillColor : [231, 244, 238], textColor: o.headColor ? neuroTabela({headStyles: {fillColor: o.headColor}}).headStyles.textColor : [8, 81, 71], fontStyle: 'bold', fontSize: 7.6, cellPadding: 2},
     columnStyles: Object.fromEntries(Array.from({length: n}, (_, i) => [i, {cellWidth: cellW}])),
     didParseCell: data => {
       if (data.section !== 'body') return;
@@ -260,38 +260,133 @@ export function drawRecordsGrid(doc, records, o) {
   return doc.lastAutoTable.finalY;
 }
 
+// ── NEUROARQUITETURA nos PDFs (docs/NEURO-UX.md, regra permanente do Ricardo) ──
+// Abertura acolhedora e compacta: painel claro com anel de progresso, título e números em pílulas;
+// situação em uma frase com ícone de humor; seções com faixa suave e contagem. Vermelho só para atraso real.
+export const NEURO = {
+  ink: [11, 37, 64], text: [45, 60, 75], muted: [84, 100, 116], line: [214, 233, 223],
+  mint: [244, 250, 247], green: [21, 128, 61], teal: [13, 118, 110], amber: [146, 64, 14], red: [159, 18, 57],
+};
+const MOOD = {
+  done: {bg: [236, 248, 241], line: [190, 228, 206], cor: [21, 100, 70], icone: [34, 150, 90]},
+  focus: {bg: [255, 247, 230], line: [245, 215, 160], cor: [122, 72, 0], icone: [217, 140, 20]},
+  alert: {bg: [255, 241, 240], line: [246, 200, 196], cor: [150, 30, 30], icone: [205, 60, 50]},
+  calm: {bg: [238, 246, 250], line: [200, 225, 236], cor: [13, 79, 120], icone: [30, 120, 170]},
+};
+
+/** Arco desenhado em pequenos segmentos (jsPDF não tem arco pronto). Ângulos em graus, 0 = topo, sentido horário. */
+function arco(doc, cx, cy, r, de, ate, cor, lw) {
+  doc.setDrawColor(...cor); doc.setLineWidth(lw);
+  try { doc.setLineCap('round'); } catch (_) { /* versão sem lineCap */ }
+  const passos = Math.max(2, Math.ceil(Math.abs(ate - de) / 6));
+  let px = null, py = null;
+  for (let k = 0; k <= passos; k++) {
+    const a = ((de + (ate - de) * k / passos) - 90) * Math.PI / 180, x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+    if (px !== null) doc.line(px, py, x, y);
+    px = x; py = y;
+  }
+  try { doc.setLineCap('butt'); } catch (_) { /* idem */ }
+}
+
+/** Anel de progresso (a marca da tela do site) com o percentual dentro. */
+export function drawRing(doc, cx, cy, r, pct, legenda = 'feito') {
+  const p = Math.max(0, Math.min(100, Number(pct) || 0)), cheio = p >= 100;
+  arco(doc, cx, cy, r, 0, 360, [222, 236, 229], r * 0.3);
+  if (p > 0) arco(doc, cx, cy, r, 0, 360 * p / 100, cheio ? [22, 150, 80] : [16, 140, 120], r * 0.3);
+  const txt = (cheio ? 100 : Math.min(99.9, Math.floor(p * 10) / 10)).toLocaleString('pt-BR', {maximumFractionDigits: p < 10 ? 1 : 0}) + '%';
+  doc.setFont('helvetica', 'bold'); doc.setTextColor(...(cheio ? NEURO.green : NEURO.ink));
+  let fs = r * 1.15; doc.setFontSize(fs);
+  while (fs > 4 && doc.getTextWidth(txt) > r * 1.45) { fs -= 0.2; doc.setFontSize(fs); }
+  doc.text(txt, cx, cy + (legenda ? 0.2 : fs * 0.13), {align: 'center'});
+  if (legenda) { doc.setFont('helvetica', 'normal'); doc.setFontSize(Math.max(4, r * 0.62)); doc.setTextColor(...NEURO.muted); doc.text(legenda, cx, cy + r * 0.52, {align: 'center'}); }
+}
+
 /**
- * Cabeçalho COMPACTO de relatório (regra permanente): título + números + barrinha discreta em
- * no máximo ~11 mm. Nunca cards grandes nem barra de progresso larga ocupando meia folha.
+ * Abertura do relatório (compacta e acolhedora): painel claro com o anel de progresso à esquerda,
+ * título forte e os números em pílulas com bolinha de cor. Nunca ocupa meia folha.
  * stats: [{label, value, color?}] · pct: 0–100 ou null
  */
 export function drawCompactHeader(doc, x, y, width, title, stats = [], pct = null) {
-  doc.setFontSize(7.4); doc.setFont('helvetica', 'bold');
+  const temAnel = pct !== null && pct !== undefined && Number.isFinite(Number(pct));
+  const D = 13, pad = 3.2, tx = x + pad + (temAnel ? D + 4 : 1.2), tw = x + width - pad - tx;
   const parts = stats.filter(s => s && s.value !== undefined && s.value !== null && s.value !== '').map(s => ({...s, text: pdfSafe(String(s.value)) + ' ' + pdfSafe(s.label)}));
-  const statsW = parts.reduce((a, p) => a + doc.getTextWidth(p.text) + 4.4, 0);
-  doc.setFontSize(11); doc.setTextColor(10, 37, 58);
-  // título inteiro: se não couber ao lado dos números, os números descem para a linha de baixo
-  const full = pdfSafe(title || '');
-  const sameLine = doc.getTextWidth(full) <= width - statsW - 4;
-  const tl = doc.splitTextToSize(full, sameLine ? width - statsW - 4 : width);
-  doc.text(tl, x, y + 4.2);
-  if (!sameLine) y += tl.length * 4.6;
-  else if (tl.length > 1) y += (tl.length - 1) * 4.6;
-  let sx = x + width; doc.setFontSize(7.4);
-  for (const st of parts.slice().reverse()) {
-    doc.setFont('helvetica', 'bold'); const w = doc.getTextWidth(st.text) + 3.4; sx -= w;
-    doc.setFillColor(241, 246, 249); doc.roundedRect(sx, y + 0.9, w - 1, 4.6, 1, 1, 'F');
-    doc.setTextColor(...(st.color || [8, 81, 71])); doc.text(st.text, sx + 1.2, y + 4.2); sx -= 1;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(11.6);
+  const tl = doc.splitTextToSize(pdfSafe(title || ''), tw).slice(0, 2);
+  // pílulas em linhas (quebram quando não cabem)
+  doc.setFontSize(7.2);
+  const linhas = [[]]; let lw = 0;
+  parts.forEach(p => { const w = doc.getTextWidth(p.text) + 6.2; if (lw + w > tw && linhas[linhas.length - 1].length) { linhas.push([]); lw = 0; } linhas[linhas.length - 1].push({...p, w}); lw += w + 1.6; });
+  const hTxt = 3.2 + tl.length * 4.9 + (parts.length ? linhas.length * 5.9 : 0) + 1.6;
+  const h = Math.max(temAnel ? D + 5.2 : 0, hTxt);
+  doc.setFillColor(...NEURO.mint); doc.setDrawColor(...NEURO.line); doc.setLineWidth(0.2); doc.roundedRect(x, y, width, h, 2.2, 2.2, 'FD');
+  if (temAnel) drawRing(doc, x + pad + 1 + D / 2, y + h / 2, D / 2 - 0.6, pct);
+  const ty0 = y + (h - hTxt) / 2;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(11.6); doc.setTextColor(...NEURO.ink);
+  doc.text(tl, tx, ty0 + 3.2 + 3.9);
+  let py = ty0 + 3.2 + tl.length * 4.9 + 0.8;
+  if (parts.length) {
+    doc.setFontSize(7.2);
+    linhas.forEach(l => {
+      let px = tx;
+      l.forEach(p => {
+        const cor = p.color || [8, 81, 71];
+        doc.setFillColor(255, 255, 255); doc.setDrawColor(...NEURO.line); doc.setLineWidth(0.15); doc.roundedRect(px, py, p.w, 4.8, 2.4, 2.4, 'FD');
+        doc.setFillColor(...cor); doc.circle(px + 2.3, py + 2.4, 0.85, 'F');
+        doc.setFont('helvetica', 'bold'); doc.setTextColor(...cor); doc.text(p.text, px + 3.9, py + 3.35);
+        px += p.w + 1.6;
+      });
+      py += 5.9;
+    });
   }
-  let yy = y + 6.4;
-  if (pct !== null && pct !== undefined && Number.isFinite(Number(pct))) {
-    const p = Math.max(0, Math.min(100, Number(pct)));
-    doc.setFillColor(226, 232, 240); doc.roundedRect(x, yy, width, 1.2, 0.6, 0.6, 'F');
-    if (p > 0) { doc.setFillColor(...(p === 100 ? [34, 160, 94] : [59, 130, 246])); doc.roundedRect(x, yy, width * p / 100, 1.2, 0.6, 0.6, 'F'); }
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.setTextColor(90, 105, 120); doc.text(String(p).replace('.', ',') + '% concluído', x + width, yy + 3.6, {align: 'right'});
-    yy += 4.6;
+  return y + h + 2.6;
+}
+
+/** Ícone de humor desenhado (a fonte do PDF não tem emoji): ✓ tudo em dia · relógio aguardando · ! atraso · i informação. */
+function iconeHumor(doc, cx, cy, r, mood) {
+  const m = MOOD[mood] || MOOD.calm;
+  doc.setFillColor(...m.icone); doc.circle(cx, cy, r, 'F');
+  doc.setDrawColor(255, 255, 255); doc.setLineWidth(r * 0.28);
+  try { doc.setLineCap('round'); } catch (_) { /* sem lineCap */ }
+  if (mood === 'done') { doc.line(cx - r * 0.45, cy + r * 0.02, cx - r * 0.1, cy + r * 0.38); doc.line(cx - r * 0.1, cy + r * 0.38, cx + r * 0.5, cy - r * 0.35); }
+  else if (mood === 'focus') { doc.line(cx, cy, cx, cy - r * 0.52); doc.line(cx, cy, cx + r * 0.4, cy + r * 0.22); }
+  else if (mood === 'alert') { doc.line(cx, cy - r * 0.5, cx, cy + r * 0.12); doc.setFillColor(255, 255, 255); doc.circle(cx, cy + r * 0.48, r * 0.12, 'F'); }
+  else { doc.setFillColor(255, 255, 255); doc.circle(cx, cy - r * 0.48, r * 0.12, 'F'); doc.line(cx, cy - r * 0.12, cx, cy + r * 0.5); }
+  try { doc.setLineCap('butt'); } catch (_) { /* idem */ }
+}
+
+/** Situação em uma frase, num quadro calmo com ícone. mood: done | focus | alert | calm. */
+export function drawSituacao(doc, x, y, width, frase, mood = 'calm', {sub = ''} = {}) {
+  const m = MOOD[mood] || MOOD.calm, ix = x + 4.6;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(8.6);
+  const l = doc.splitTextToSize(pdfSafe(frase), width - 13);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2);
+  const ls = sub ? doc.splitTextToSize(pdfSafe(sub), width - 13) : [];
+  const h = Math.max(8.4, l.length * 3.9 + ls.length * 3.2 + 3.8);
+  doc.setFillColor(...m.bg); doc.setDrawColor(...m.line); doc.setLineWidth(0.2); doc.roundedRect(x, y, width, h, 2, 2, 'FD');
+  iconeHumor(doc, ix, y + h / 2, 2.4, mood);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(8.6); doc.setTextColor(...m.cor);
+  const ty = y + (h - (l.length * 3.9 + ls.length * 3.2)) / 2 + 2.9;
+  doc.text(l, x + 9.4, ty);
+  if (ls.length) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2); doc.setTextColor(...NEURO.text); doc.text(ls, x + 9.4, ty + l.length * 3.9 - 0.4); }
+  return y + h + 2.4;
+}
+
+/** Faixa de seção suave: bolinha de cor, título e a contagem numa pílula à direita. tom: done | pend | late | calm. */
+export function drawSecao(doc, x, y, width, titulo, tom = 'calm') {
+  const cor = {done: [34, 150, 90], pend: [217, 140, 20], late: [205, 60, 50]}[tom] || [16, 140, 150];
+  const bg = {done: [238, 249, 243], pend: [255, 248, 234], late: [255, 243, 242]}[tom] || [238, 246, 250];
+  const m = String(titulo || '').match(/^(.*?)\s*\((\d[\d.]*)\)(.*)$/);
+  const nome = pdfSafe(m ? (m[1] + (m[3] || '')).replace(/\s+·\s*$/, '') : titulo), qtd = m ? m[2] : '';
+  doc.setFillColor(...bg); doc.roundedRect(x, y, width, 6.2, 1.6, 1.6, 'F');
+  doc.setFillColor(...cor); doc.circle(x + 3, y + 3.1, 1.1, 'F');
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(8.4); doc.setTextColor(...NEURO.ink);
+  doc.text(doc.splitTextToSize(nome, width - 24)[0] || '', x + 5.6, y + 4.25);
+  if (qtd) {
+    doc.setFontSize(7.4); const w = doc.getTextWidth(qtd) + 4.4;
+    doc.setFillColor(...cor); doc.roundedRect(x + width - w - 1.4, y + 1.05, w, 4.1, 2, 2, 'F');
+    doc.setTextColor(255, 255, 255); doc.text(qtd, x + width - 1.4 - w / 2, y + 3.95, {align: 'center'});
   }
-  return yy + 1.2;
+  return y + 7.4;
 }
 
 /** Faixa de indicadores (cards) com largura dividida igualmente. */
@@ -328,6 +423,25 @@ export function drawCommonBox(doc, x, y, width, items, title = 'Comum a todos os
 }
 
 /**
+ * Neuroarquitetura em todas as tabelas dos PDFs: o cabeçalho escuro e pesado vira uma faixa clara da MESMA cor
+ * do módulo (cada um mantém a identidade), com a letra na cor escura — fundo claro, texto escuro.
+ */
+export function neuroTabela(options) {
+  const hs = options?.headStyles, cor = Array.isArray(hs?.fillColor) ? hs.fillColor : null;
+  if (!options || options.neuro === false) return options;
+  // sem cor escolhida: o azul padrão do autoTable vira o cabeçalho verde-claro do site (tema 'plain' fica como está)
+  if (!cor) return options.theme === 'plain' || hs?.fillColor === false || hs?.textColor !== undefined ? options : {...options, headStyles: {fillColor: [231, 244, 238], textColor: [8, 81, 71], ...(hs || {})},
+    alternateRowStyles: options.alternateRowStyles || {fillColor: [248, 251, 250]}, styles: {lineColor: [222, 232, 228], ...(options.styles || {})}};
+  const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  if (lum(cor) > 120) return options; // já é claro
+  const claro = cor.map(c => Math.round(c + (255 - c) * 0.87));
+  const texto = lum(cor) > 60 ? cor.map(c => Math.round(c * 0.62)) : cor;
+  return {...options, headStyles: {...hs, fillColor: claro, textColor: texto},
+    alternateRowStyles: options.alternateRowStyles || {fillColor: [248, 251, 250]},
+    styles: {lineColor: [222, 232, 228], ...(options.styles || {})}};
+}
+
+/**
  * Protege um documento jsPDF inteiro contra símbolos que a fonte padrão não tem
  * (∑, Σ, ✓, ⚠, emojis viravam "£", "&" ou quadrados no PDF).
  */
@@ -342,10 +456,10 @@ export function safePdf(doc) {
     const at = doc.autoTable.bind(doc);
     doc.autoTable = options => {
       const user = options?.didParseCell;
-      return at({...options, didParseCell: data => { if (user) user(data); if (Array.isArray(data.cell.text)) data.cell.text = data.cell.text.map(l => clean(l)); }});
+      return at({...neuroTabela(options), didParseCell: data => { if (user) user(data); if (Array.isArray(data.cell.text)) data.cell.text = data.cell.text.map(l => clean(l)); }});
     };
   }
   return doc;
 }
 
-if (typeof window !== 'undefined') Object.assign(window, {safePdf, drawRecordsTable, drawRecordsGrid, drawCompactHeader, drawCommonBox, pdfRecordLayout: recordLayout});
+if (typeof window !== 'undefined') Object.assign(window, {safePdf, drawRecordsTable, drawRecordsGrid, drawCompactHeader, drawCommonBox, drawSituacao, drawSecao, drawRing, NEURO_PDF: NEURO, pdfRecordLayout: recordLayout});

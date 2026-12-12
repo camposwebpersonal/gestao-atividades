@@ -1,7 +1,7 @@
 // Tabela compacta dos PDFs (mesmo desenho do PDF do bot do Telegram):
 // some com colunas vazias, larguras pelo conteúdo, linhas baixas, cabeçalho repetido a cada folha
 // e situação em pílula colorida. Uma linha por lançamento sempre que o texto couber.
-import {pdfSafe} from './pdf-records.js?v=c747dfb4';
+import {pdfSafe, drawSecao} from './pdf-records.js?v=71d7bd18';
 
 export const INK = [10, 37, 58], LINE = [221, 230, 236];
 export const TOM = {
@@ -65,7 +65,7 @@ export function larguras(doc, cols, rows, total, FS = 7, PAD = 1.05) {
 
 /**
  * Desenha a tabela e devolve o y final.
- * o: {x, y, w, bottom, top, titulo?, cols:[{h, bold, pill, fixed, keep, right, tone, min, maxLinhas}],
+ * o: {x, y, w, bottom, top, titulo?, tom? (done|pend|late|calm: cor da faixa da seção), cols:[{h, bold, pill, fixed, keep, right, tone, min, maxLinhas}],
  *     rows:[{cells, tom, sub, fill}], novaFolha(): chamada depois de doc.addPage() (cabeçalho/rodapé da folha)}
  */
 export function tabelaCompacta(doc, o) {
@@ -77,12 +77,10 @@ export function tabelaCompacta(doc, o) {
   let y = o.y;
   const folha = () => { doc.addPage(); o.novaFolha?.(); y = o.top; };
   const head = (cont = false) => {
-    if (o.titulo) {
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(8.2); doc.setTextColor(...INK);
-      doc.text(pdfSafe(o.titulo + (cont ? ' (continuação)' : '')), o.x, y + 3.2); y += 4.4;
-    }
-    doc.setFillColor(234, 243, 247); doc.roundedRect(o.x, y, o.w, 4.6, 0.8, 0.8, 'F');
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(6.2); doc.setTextColor(13, 79, 120);
+    // seção com faixa suave, bolinha da cor da situação e a contagem numa pílula (neuroarquitetura)
+    if (o.titulo) y = drawSecao(doc, o.x, y, o.w, cont ? String(o.titulo).replace(/\s*\((\d[\d.]*)\)/, ' (continuação) ($1)') : o.titulo, o.tom);
+    doc.setFillColor(242, 248, 245); doc.roundedRect(o.x, y, o.w, 4.6, 0.8, 0.8, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(6.2); doc.setTextColor(16, 94, 74);
     let cx = o.x;
     cols.forEach((c, i) => { const t = doc.splitTextToSize(pdfSafe(c.h).toUpperCase(), ws[i] - PAD * 2)[0] || ''; doc.text(t, c.right ? cx + ws[i] - PAD : cx + PAD, y + 3.15, c.right ? {align: 'right'} : undefined); cx += ws[i]; });
     y += 4.9;

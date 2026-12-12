@@ -37,7 +37,7 @@
 <script src="js/mulher-home.js?v=4eb0d01e"></script>
 <script src="js/secretaria-mulher.js?v=ff7102ac"></script>
 <script src="js/link-conferencia.js?v=f5d8f1cf"></script>
-<script src="js/contas-pdf-neuro.js?v=208ade1b"></script>
+<script src="js/contas-pdf-neuro.js?v=5bd889ce"></script>
 <script src="js/controle-distribuicao.js?v=e42eda0c"></script>
 <script src="js/controle-estoque.js?v=1cce0a85"></script>
 <style>
@@ -579,10 +579,10 @@ import {normalizeUsername,userEmail,usernameFromEmail} from './js/usuario-login.
 import {attendanceFields,readAttendance,recordExtra} from './js/atendimento-meta.js';
 import {isAttendanceSection,initAttendanceUI} from './js/atendimento-fluxo.js?v=96e12139';
 import {initAuditUI,adminAuditFields,readAdminAudit} from './js/autoria.js?v=daa63d76';
-import {generateDemandPdf} from './js/demand-pdf.js?v=cc732154';
+import {generateDemandPdf} from './js/demand-pdf.js?v=4c78bd11';
 import {reportDateTime} from './js/demand-report.js?v=cc16a0b3';
 import {customFields,controlFields,commonValues,isSystemKey} from './js/record-fields.js?v=5c92756d';
-import {drawRecordsTable,drawCommonBox,drawCompactHeader} from './js/pdf-records.js?v=c747dfb4';
+import {drawRecordsTable,drawCommonBox,drawCompactHeader} from './js/pdf-records.js?v=71d7bd18';
 import './js/modal-context.js?v=e2d49ca2';
 import './js/nav-trail.js?v=ebb1b069';
 import './js/group-extras.js?v=0461764f';
@@ -596,7 +596,7 @@ import {recordSecretary,secretaryIsFixed} from './js/record-context.js';
 import './js/field-labels.js?v=b924ccca';
 import './js/bulk-entry.js?v=5f063f44';
 import {activityLane,completedArchiveEntries,renderCompletedArchive,completionLaneTabs,recordIsCompleted} from './js/completed-archive.js?v=bb2eac18';
-import './js/report-agrupado.js?v=89c9bbbc';
+import './js/report-agrupado.js?v=f1e9ffa4';
 import './js/pdf-picker.js?v=bc05b6b4';
 import {fieldTypeHasOptions,customFieldControl,collectCustomFieldValues,formatCustomFieldValue} from './js/custom-fields.js?v=37ee1695';
 import {normalizeSearchText,flattenSearchValues,searchText,searchRecord,rankSearch,highlightSearchText} from './js/search-engine.js?v=b4129240';
@@ -3552,11 +3552,12 @@ async function _gerarPdfCore(secId,opts){
   function lSize(obj,maxW,maxH){if(!obj)return null;const ar=obj.w/obj.h;let w=maxW,h=maxW/ar;if(h>maxH){h=maxH;w=maxH*ar;}return{data:obj.d,w,h};}
 
   function cabecalho(){
-    doc.setFillColor(15,61,49);doc.rect(0,0,W,HDR_H,'F');
-    doc.setFillColor(121,184,65);doc.rect(0,HDR_H-2,W,2,'F');
+    // topo claro e leve (neuroarquitetura): faixa suave, linha verde → verde-água e letra escura
+    doc.setFillColor(246,251,248);doc.rect(0,0,W,HDR_H,'F');
+    doc.setFillColor(34,150,90);doc.rect(0,HDR_H-1.2,W/2,1.2,'F');doc.setFillColor(16,140,150);doc.rect(W/2,HDR_H-1.2,W/2,1.2,'F');
     if(logo&&lObj){const ls=lSize(lObj,22,24);if(ls)doc.addImage(ls.data,'PNG',W-mx-ls.w,3+(24-ls.h)/2,ls.w,ls.h,'logo_hdr','FAST');}
-    sf(13,true,[255,255,255]);doc.text('RELATÓRIO INSTITUCIONAL DE ATIVIDADE',mx+10,12);
-    sf(8,false,[214,240,226]);doc.text('Prefeitura Municipal de Sertânia — PE  •  Gestão de Atividades  •  '+now,mx+10,20);
+    sf(13,true,[11,37,64]);doc.text('RELATÓRIO INSTITUCIONAL DE ATIVIDADE',mx+10,12);
+    sf(8,false,[84,100,116]);doc.text('Prefeitura Municipal de Sertânia — PE  •  Gestão de Atividades  •  '+now,mx+10,20);
   }
 
   function rodape(){
@@ -3600,6 +3601,14 @@ async function _gerarPdfCore(secId,opts){
   const hdrW=covD?cw-34:cw;
   const hdrStats=_cp?[{label:'itens',value:totalItems,color:[37,99,235]},{label:'concluídos',value:concludedItems,color:[22,128,74]},{label:'pendentes',value:pendingItems,color:[55,71,89]},overdueCount?{label:'atrasados',value:overdueCount,color:[185,28,28]}:null,subTotal?{label:'subitens ('+subConc+' concl.)',value:subTotal,color:[55,71,89]}:null]:[{label:'itens',value:totalItems,color:[37,99,235]},subTotal?{label:'subitens',value:subTotal,color:[55,71,89]}:null];
   y=drawCompactHeader(doc,mx,y,hdrW,sec.name||'ATIVIDADE',hdrStats,_cp?pctGeral:null);
+  // situação em uma frase, com ícone de humor (neuroarquitetura): quem abre entende na hora como está
+  if(_cp&&totalItems&&window.drawSituacao){
+    const pl=(n,a,b)=>n+' '+(n===1?a:b);
+    const fr=concludedItems===totalItems?(totalItems===1?'O item está concluído. Tudo em dia.':'Todos os '+totalItems+' itens estão concluídos. Tudo em dia.')
+      :pl(concludedItems,'item concluído','itens concluídos')+' de '+totalItems+'; '+pl(pendingItems+overdueCount,'falta','faltam')+(overdueCount?' ('+pl(overdueCount,'com prazo vencido','com prazo vencido')+')':'')+'.';
+    const hm=concludedItems===totalItems?'done':overdueCount?'alert':'focus';
+    y=window.drawSituacao(doc,mx,y,hdrW,fr,hm,{sub:hm==='alert'?'Os itens com prazo vencido aparecem em vermelho na lista de prazos.':''});
+  }
   const txtBox=(label,text,clr)=>{
     if(!text)return;sf(7.6,false,[30,41,59]);
     const L=doc.splitTextToSize(text,hdrW-28);const h=Math.max(5,L.length*lhf(7.6)+2);chk(h);
@@ -3617,15 +3626,13 @@ async function _gerarPdfCore(secId,opts){
   // ── Ranking ──
   if(opts.showRanking&&itemProgs.length>0){
     chk(16);
-    doc.setFillColor(15,23,42);doc.roundedRect(mx,y,cw,10,2,2,'F');
-    sf(11,true,[255,255,255]);doc.text('RANKING DE PROGRESSO POR ITEM',mx+5,y+6.5);
-    y+=13;
+    if(window.drawSecao){y=window.drawSecao(doc,mx,y,cw,'Progresso por item ('+itemProgs.length+')','calm')+1.5;}else{doc.setFillColor(15,23,42);doc.roundedRect(mx,y,cw,10,2,2,'F');sf(11,true,[255,255,255]);doc.text('RANKING DE PROGRESSO POR ITEM',mx+5,y+6.5);y+=13;}
     const rBW=60,rLW=cw-rBW-16;
     itemProgs.forEach(({item,prog})=>{
       chk(10);
       const pct=prog.hasSubs?prog.pct:(item.concluded==1?100:0);
       const isDone=pct===100;
-      const rC=isDone?[34,197,94]:(pct>50?[59,130,246]:(pct>0?[245,158,11]:[200,60,60]));
+      const rC=isDone?[34,197,94]:(pct>50?[59,130,246]:(pct>0?[245,158,11]:[180,192,204]));
       const lbl=doc.splitTextToSize(item.description||'',rLW)[0]||'';
       doc.setFillColor(241,245,249);doc.rect(mx,y,cw,9,'F');
       sf(9.5,false,[30,41,59]);doc.text(lbl,mx+2,y+6);
@@ -3850,8 +3857,7 @@ async function _gerarPdfCore(secId,opts){
     });
     if(sepItems.length>0){
       y=(doc.lastAutoTable?doc.lastAutoTable.finalY:y)+5;chk(14);
-      doc.setFillColor(15,23,42);doc.roundedRect(mx,y,cw,11,2,2,'F');
-      sf(12.5,true,[255,255,255]);doc.text(opts.sepField.toUpperCase()+': '+opts.sepVal,mx+5,y+7.5);y+=14;
+      if(window.drawSecao){y=window.drawSecao(doc,mx,y,cw,opts.sepField.toUpperCase()+': '+opts.sepVal+' ('+sepItems.length+')','calm')+1.5;}else{doc.setFillColor(15,23,42);doc.roundedRect(mx,y,cw,11,2,2,'F');sf(12.5,true,[255,255,255]);doc.text(opts.sepField.toUpperCase()+': '+opts.sepVal,mx+5,y+7.5);y+=14;}
       let sTblH,sTblB=[],sTblE=[];
       if(useTable){
         const h=['#',window.customFieldLabel?.(sec,'description')||'Item / Descri\u00e7\u00e3o',window.customFieldLabel?.(sec,'responsaveis')||'Respons\u00e1veis',window.fieldLabel?.(sec,'observacao')||'Observa\u00e7\u00e3o'];(opts.efFields||[]).forEach(fn=>h.push(fn));if(_cp){h.push('Progresso');h.push('Status');h.push(window.fieldLabel?.(sec,'deadline_date')||'Prazo');}sTblH=[h];const totalCols=h.length;
@@ -3950,8 +3956,7 @@ async function _gerarPdfCore(secId,opts){
   });
   if(dlE.length>0){
     y=doc.lastAutoTable.finalY+5;chk(24);
-    doc.setFillColor(15,23,42);doc.roundedRect(mx,y,cw,11,2,2,'F');
-    sf(12.5,true,[255,255,255]);doc.text('PRAZOS DE ENTREGA',mx+5,y+7.5);y+=14;
+    if(window.drawSecao){y=window.drawSecao(doc,mx,y,cw,'Prazos de entrega ('+dlE.length+')',dlE.some(e=>e.isOver)?'late':'calm')+1.5;}else{doc.setFillColor(15,23,42);doc.roundedRect(mx,y,cw,11,2,2,'F');sf(12.5,true,[255,255,255]);doc.text('PRAZOS DE ENTREGA',mx+5,y+7.5);y+=14;}
     doc.autoTable({startY:y,head:[['Item / Sub-item','Prazo','Conclus\u00e3o','Status']],
       body:dlE.map(e=>[e.label,fmtD(e.deadline),e.conclusion_date?fmtD(e.conclusion_date):'-',{content:e.isDone?'Conclu\u00eddo':(e.isOver?'Atrasado':'Pendente'),styles:{textColor:e.isDone?[34,197,94]:(e.isOver?[200,30,30]:[60,80,100])}}]),
       margin:{left:mx,right:mx,top:BODY_TOP,bottom:H-FTR_Y+4},
