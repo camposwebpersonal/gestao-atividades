@@ -402,6 +402,8 @@
     else { atualizarResumo(); setTimeout(() => document.getElementById('ccf-local-q')?.focus(), 60); }
     ccLancarMesInput(); ccLancarConferir();
   };
+  // estado do formulário aberto (só leitura, para os testes conferirem as sugestões)
+  W.ccLancarEstado = () => F && {localId: F.localId, tipo: F.tipo, mesEditado: !!F.mesEditado, mesAutoValor: F.mesAutoValor, sugMes: F.sug?.mes, contasLocal: (F.contasLocal || []).length};
   W.F_vencEditado = () => { if (F) F.vencEditado = true; ccLancarConferir(); };
   W.ccLancarModo = function(modo){
     if (!F) return; F.modo = modo;

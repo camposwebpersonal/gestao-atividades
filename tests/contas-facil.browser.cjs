@@ -65,7 +65,7 @@ const conta = (id, local, cat, tipo, mes, valor, pago, venc, extra = {}) => row(
   await page.keyboard.press('Enter');
   await page.waitForSelector('#ccf-local-card:not([hidden])');
   assert.equal(await page.getAttribute('.ccf-tipo.is-on', 'data-tipo'), 'Luz', 'tipo mais comum do local');
-  assert.equal(await page.inputValue('#ccf-mes'), '12/2026', 'mês seguinte ao último');
+  assert.equal(await page.inputValue('#ccf-mes'), '12/2026', 'mês seguinte ao último · ' + JSON.stringify(await page.evaluate(() => ({estado: window.ccLancarEstado?.(), ativo: document.activeElement?.id, html: document.querySelector('.ccf-mesbox')?.outerHTML.slice(0, 300), erros: window.__errs})), null, 0) + ' · pageerrors: ' + JSON.stringify(errors));
   assert.match(await page.textContent('#ccf-mes-txt'), /Dezembro de 2026/);
   assert.match(await page.inputValue('#ccf-venc'), /^2027-01-28$/, 'vencimento no dia de costume');
   assert.match(await page.textContent('#ccf-ultima'), /NOV\/2026/);
