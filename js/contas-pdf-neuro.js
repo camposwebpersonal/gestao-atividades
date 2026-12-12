@@ -30,17 +30,28 @@
     doc.setFont('helvetica', 'normal'); doc.setTextColor(...C.muted); fitText(doc, sub, 10, 13.4, W - 34, 7.6, 5.5);
     return 21;
   }
+  // ícone de humor desenhado (a fonte do PDF não tem emoji): ✓ em dia · relógio · ! atraso · i aviso
+  function icone(doc, cx, cy, r, mood, cor) {
+    doc.setFillColor(...cor); doc.circle(cx, cy, r, 'F');
+    doc.setDrawColor(255, 255, 255); doc.setLineWidth(r * 0.28);
+    try { doc.setLineCap('round'); } catch (_) { /* sem lineCap */ }
+    if (mood === 'done') { doc.line(cx - r * .45, cy + r * .02, cx - r * .1, cy + r * .38); doc.line(cx - r * .1, cy + r * .38, cx + r * .5, cy - r * .35); }
+    else if (mood === 'focus') { doc.line(cx, cy, cx, cy - r * .52); doc.line(cx, cy, cx + r * .4, cy + r * .22); }
+    else if (mood === 'alert') { doc.line(cx, cy - r * .5, cx, cy + r * .12); doc.setFillColor(255, 255, 255); doc.circle(cx, cy + r * .48, r * .12, 'F'); }
+    else { doc.setFillColor(255, 255, 255); doc.circle(cx, cy - r * .48, r * .12, 'F'); doc.line(cx, cy - r * .12, cx, cy + r * .5); }
+    try { doc.setLineCap('butt'); } catch (_) { /* idem */ }
+  }
   // quadro "situação em uma frase": mood = done | focus | alert | calm
   function situation(doc, {x, y, w, mood, titulo, frase}) {
     const cor = {done: C.green, focus: C.amber, alert: C.red, calm: C.teal}[mood] || C.teal;
     const fundo = {done: [236, 253, 245], focus: [255, 251, 235], alert: [255, 241, 242], calm: [240, 249, 255]}[mood] || [240, 249, 255];
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.2);
-    const lines = doc.splitTextToSize(frase || '', w - 10);
+    const lines = doc.splitTextToSize(frase || '', w - 15);
     const h = 9 + lines.length * 3.6;
     doc.setFillColor(...fundo); doc.roundedRect(x, y, w, h, 1.8, 1.8, 'F');
-    doc.setFillColor(...cor); doc.roundedRect(x, y, 1.6, h, .8, .8, 'F');
-    doc.setFont('helvetica', 'bold'); doc.setTextColor(...cor); fitText(doc, titulo, x + 5, y + 5.2, w - 10, 10.5, 7);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.2); doc.setTextColor(...C.text); doc.text(lines, x + 5, y + 9.4);
+    icone(doc, x + 5, y + h / 2, 2.5, mood, cor);
+    doc.setFont('helvetica', 'bold'); doc.setTextColor(...cor); fitText(doc, titulo, x + 10, y + 5.2, w - 15, 10.5, 7);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.2); doc.setTextColor(...C.text); doc.text(lines, x + 10, y + 9.4);
     return y + h + 3;
   }
   // fichas de resumo: [{label, value, sub, tone}] — o valor encolhe até caber
@@ -82,10 +93,10 @@
     if (pend > 0.004) return {mood: 'focus', titulo: `Faltam ${qtd - qtdPago} conta(s) para fechar 100% · ${money(pend)}`, frase: `Total de ${money(total)} em ${qtd} conta(s). Já foram pagos ${money(pago)} (${pctTxt}). Nenhuma conta em atraso.`};
     return {mood: 'done', titulo: 'Tudo em dia: todas as contas estão pagas', frase: `${qtd} conta(s) quitadas, somando ${money(total)}.`};
   }
-  // estilos de tabela suaves (cabeçalho petróleo, zebra clarinha, linhas finas)
+  // estilos de tabela suaves (cabeçalho verde-claro com letra verde-escura, zebra clarinha, linhas finas)
   const table = {
     theme: 'grid',
-    headStyles: {fillColor: C.head, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 7.8},
+    headStyles: {fillColor: [231, 244, 238], textColor: C.head, fontStyle: 'bold', fontSize: 7.6},
     styles: {fontSize: 7.8, cellPadding: 1.5, textColor: C.text, lineColor: C.line, lineWidth: .15, overflow: 'linebreak', valign: 'middle', font: 'helvetica'},
     alternateRowStyles: {fillColor: [250, 252, 251]},
   };
