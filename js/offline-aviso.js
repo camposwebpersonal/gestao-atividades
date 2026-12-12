@@ -145,6 +145,7 @@
     ligarIndicador();
     if (navigator.onLine === false) { avisouOffline = true; estado.online = false; pintarIndicador(estado); setTimeout(avisoSemInternet, 600); }
     setTimeout(guardarSite, 8000);
+    setTimeout(() => window.checarConexao?.(), 2500); // o celular pode dizer online sem ter internet de verdade
     window.addEventListener('online', () => setTimeout(guardarSite, 4000));
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();

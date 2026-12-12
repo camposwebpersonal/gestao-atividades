@@ -1,5 +1,5 @@
-import {supabase,collection,doc,getDocs,setDoc,deleteDoc,query,orderBy} from '../supabase_compat.js?v=9cecbb12';
-import {locationEditorHtml,readLocationEditor,optimizePhoto,shareLocation} from './geolocation.js?v=5df770a4';
+import {supabase,collection,doc,getDocs,setDoc,deleteDoc,query,orderBy} from '../supabase_compat.js?v=1c60d3c0';
+import {locationEditorHtml,readLocationEditor,optimizePhoto,shareLocation} from './geolocation.js?v=2370e2af';
 import {uploadDurableImage} from './image-storage.js?v=cc738610';
 
 const state={rows:[],photos:[],query:'',focus:''};

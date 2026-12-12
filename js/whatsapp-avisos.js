@@ -2,7 +2,7 @@
 // Destinatários por Secretaria/Grupo, ativação da CallMeBot/Telegram, teste, prévia da mensagem e histórico.
 // Cada pessoa escolhe como recebe: a cada lançamento, só os resumos (diário, semanal e mensal) ou os dois,
 // e de quais secretarias/grupos. Os horários dos resumos ficam no cartão 🗞️ Resumos automáticos.
-import {supabase} from '../supabase_compat.js?v=9cecbb12';
+import {supabase} from '../supabase_compat.js?v=1c60d3c0';
 
 const BOT_PHONE = '34684728023'; // número do bot na página oficial da CallMeBot (pode mudar)
 const BOT_PAGE = 'https://www.callmebot.com/blog/free-api-whatsapp-messages/';

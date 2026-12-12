@@ -1,6 +1,6 @@
-import {supabase} from '../supabase_compat.js?v=9cecbb12';
+import {supabase} from '../supabase_compat.js?v=1c60d3c0';
 import {FIELD_GROUP_KEY,isFieldDemandGroup,fieldDemandTitle,cameraInputAttributes} from './camera-capture-core.js?v=78ae2b11';
-import {capturePosition,optimizePhoto,readPhotoLocation,googlePasteHtml} from './geolocation.js?v=5df770a4';
+import {capturePosition,optimizePhoto,readPhotoLocation,googlePasteHtml} from './geolocation.js?v=2370e2af';
 
 export {FIELD_GROUP_KEY,isFieldDemandGroup,cameraInputAttributes};
 const MAX_FIELD_PHOTOS=20;

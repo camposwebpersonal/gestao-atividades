@@ -15,8 +15,8 @@
 <link rel="preload" href="img/logo_sertania-header.webp" as="image" type="image/webp" fetchpriority="high">
 <link rel="modulepreload" href="js/vendor/supabase-js.mjs?v=87bbe424">
 <link rel="preconnect" href="https://xwlmpxypjheuhbxyfplo.supabase.co" crossorigin>
-<link rel="modulepreload" href="supabase_compat.js?v=9cecbb12">
-<link rel="modulepreload" href="js/modulos.js?v=b0437115">
+<link rel="modulepreload" href="supabase_compat.js?v=1c60d3c0">
+<link rel="modulepreload" href="js/modulos.js?v=801e914b">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script defer src="js/pdf-rodape.js?v=2ee0496e"></script>
@@ -567,16 +567,16 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <div id="toast"></div>
 
 <script type="module">
-import{initializeApp,getAuth,onAuthStateChanged,signOut,createUserAdminSession,createUserAdmin,editUserAdminSession,moveAttendanceRecord,updateRecordAuditAdmin,updateUserPassword,sendPasswordResetEmail,restoreTrashItem,permanentDeleteDoc}from"./supabase_compat.js?v=9cecbb12";
-import{getFirestore,collection,doc,addDoc,updateDoc,deleteDoc,getDocs,getDocsFromCache,getDoc,query,where,orderBy,serverTimestamp,writeBatch,setDoc,registerOfflineImageUploader,syncOfflineNow,getOfflineStatus,listPendingMutations,subscribeToRealtimeChanges}from"./supabase_compat.js?v=9cecbb12";
-import{canViewSupabaseStatus,updateSupabaseStatusAccessUI,renderSupabaseStatus,refreshSupabaseStatus,stopSupabaseStatusAutoRefresh,configureSupabaseUsage}from'./js/supabase-status.js?v=4f0e33f8';
+import{initializeApp,getAuth,onAuthStateChanged,signOut,createUserAdminSession,createUserAdmin,editUserAdminSession,moveAttendanceRecord,updateRecordAuditAdmin,updateUserPassword,sendPasswordResetEmail,restoreTrashItem,permanentDeleteDoc}from"./supabase_compat.js?v=1c60d3c0";
+import{getFirestore,collection,doc,addDoc,updateDoc,deleteDoc,getDocs,getDocsFromCache,getDoc,query,where,orderBy,serverTimestamp,writeBatch,setDoc,registerOfflineImageUploader,syncOfflineNow,getOfflineStatus,listPendingMutations,checarConexao,subscribeToRealtimeChanges}from"./supabase_compat.js?v=1c60d3c0";
+import{canViewSupabaseStatus,updateSupabaseStatusAccessUI,renderSupabaseStatus,refreshSupabaseStatus,stopSupabaseStatusAutoRefresh,configureSupabaseUsage}from'./js/supabase-status.js?v=bde6170d';
 import {uploadDurableImage} from './js/image-storage.js?v=cc738610';
 import {isRefillGroup,refillEditorHtml,readRefillEditor,applyRefillToExtra} from './js/pipa-refill.js?v=bdf11a1f';
 import {groupHasNeeds,needsEditorHtml,readNeedsEditor,applyNeedsToExtra} from './js/pipa-necessidades.js?v=25871ab5';
 import './js/multi-nest.js?v=c1b0b758';
-import './js/defesa-civil-questionarios.js?v=9deb9fe9';
-import './js/modulos.js?v=b0437115';
-import './js/water-points.js?v=475147e2';
+import './js/defesa-civil-questionarios.js?v=838c0cf6';
+import './js/modulos.js?v=801e914b';
+import './js/water-points.js?v=e731f258';
 import {normalizeUsername,userEmail,usernameFromEmail} from './js/usuario-login.js';
 import {attendanceFields,readAttendance,recordExtra} from './js/atendimento-meta.js';
 import {isAttendanceSection,initAttendanceUI} from './js/atendimento-fluxo.js?v=96e12139';
@@ -590,20 +590,20 @@ import './js/nav-trail.js?v=ebb1b069';
 import './js/group-extras.js?v=0461764f';
 import './js/search-reveal.js?v=cd881ca9';
 import './js/mass-select.js?v=aec6c75f';
-import './js/mail-settings.js?v=79ec60b3';
+import './js/mail-settings.js?v=cc25a98b';
 import './js/pwned-check.js?v=e0db86b9';
-import './js/whatsapp-avisos.js?v=11b7abf5';
-import './js/telegram-vincular.js?v=c44c2dbc';
+import './js/whatsapp-avisos.js?v=ef0fa70d';
+import './js/telegram-vincular.js?v=b79eb098';
 import {recordSecretary,secretaryIsFixed} from './js/record-context.js';
 import './js/field-labels.js?v=b924ccca';
-import './js/bulk-entry.js?v=68b3ec34';
+import './js/bulk-entry.js?v=cc9ce45d';
 import {activityLane,completedArchiveEntries,renderCompletedArchive,completionLaneTabs,recordIsCompleted} from './js/completed-archive.js?v=bb2eac18';
 import './js/report-agrupado.js?v=f1e9ffa4';
 import './js/pdf-picker.js?v=bc05b6b4';
 import {fieldTypeHasOptions,customFieldControl,collectCustomFieldValues,formatCustomFieldValue} from './js/custom-fields.js?v=37ee1695';
 import {normalizeSearchText,flattenSearchValues,searchText,searchRecord,rankSearch,highlightSearchText} from './js/search-engine.js?v=b4129240';
 import {prioritizeResults,dropdownHtml,recentPanelHtml,recordSearchFields,foundIn,dropdownRowHtml,resultsPageHtml} from './js/search-results.js?v=3b24e775';
-import {locationEditorHtml,readLocationEditor,capturePosition,optimizePhoto,locationOf,externalGeolocationEnabled,groupExternalGeolocationDefault} from './js/geolocation.js?v=5df770a4';
+import {locationEditorHtml,readLocationEditor,capturePosition,optimizePhoto,locationOf,externalGeolocationEnabled,groupExternalGeolocationDefault} from './js/geolocation.js?v=2370e2af';
 import {initSmartCamera} from './js/smart-camera.js?v=abf75fd3';
 
 initSmartCamera();
@@ -622,7 +622,7 @@ function renderOfflineState(state={}){
   const note=document.querySelector('.sidebar-footnote span:last-child');if(note)note.textContent=chip.textContent;
 }
 window.addEventListener('gestao-offline-state',event=>renderOfflineState(event.detail));
-window.listarGuardadosOffline=listPendingMutations;
+window.listarGuardadosOffline=listPendingMutations;window.checarConexao=checarConexao;
 window.sincronizarAgora=async()=>{
   if(!navigator.onLine){toast('Sem internet agora. Os lançamentos ficam guardados neste aparelho e vão sozinhos quando a conexão voltar.','info',5000);return;}
   try{const result=await syncOfflineNow();if(result?.failed)return;toast(result?.pending?'Ainda há lançamentos esperando a conexão melhorar. Tento de novo sozinho.':'Tudo enviado. ✨','success',4500);}catch(error){toast('Não consegui enviar agora: '+(error.message||error),'error',7000);}
@@ -764,8 +764,12 @@ console.log('=== VERSAO APP: v2.7-moverSubAntesDe-fix ===');
 // ── ERROS GLOBAIS ──
 // Handlers em onclick="..." e callbacks async não têm quem os capture: sem isto
 // qualquer falha de gravacão some no console e o usuário pensa que salvou.
+// Falha de rede (sem internet, sinal fraco, atualização do service worker) não é erro da pessoa:
+// fica só no console, o selo do topo confere a conexão e o aviso calmo de "sem internet" cuida do resto.
+const ERRO_DE_REDE=/ServiceWorker|fetching the script|Failed to fetch|NetworkError|Load failed|network error|ERR_INTERNET_DISCONNECTED|ERR_NETWORK|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION|Importing a module script failed|error loading dynamically imported module/i;
 function reportGlobalError(err,origin){
   const msg=(err&&(err.message||err.error?.message))||String(err||'Erro desconhecido');
+  if(ERRO_DE_REDE.test(msg)){console.warn('[sem conexão]',origin,msg);window.checarConexao?.();return;}
   console.error('[erro não tratado]',origin,err);
   if(typeof toast==='function')toast(err?.friendly?msg:'Erro inesperado: '+msg,'error',err?.friendly?9000:7000);
 }
@@ -980,7 +984,12 @@ window.workspaceFromHash=workspaceFromHash;
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
     const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=2fc4c316';
-    navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{registration.update();if(registration.waiting)registration.waiting.postMessage({type:'SKIP_WAITING'});registration.addEventListener('updatefound',()=>{const worker=registration.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller)worker.postMessage({type:'SKIP_WAITING'});});});console.log('SW registrado e atualizado');}).catch(e=>{console.error('SW erro:',e);toast('Modo offline indisponível: '+(e.message||e),'error');});
+    navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{
+      // Sem internet a atualização falha: tenta de novo em silêncio quando a rede voltar.
+      const atualizar=()=>{if(navigator.onLine===false)return;registration.update().catch(e=>console.info('SW: atualização fica para quando a internet voltar.',e?.message||e));};
+      atualizar();window.addEventListener('online',()=>setTimeout(atualizar,3000));
+      if(registration.waiting)registration.waiting.postMessage({type:'SKIP_WAITING'});registration.addEventListener('updatefound',()=>{const worker=registration.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller)worker.postMessage({type:'SKIP_WAITING'});});});console.log('SW registrado');
+    }).catch(e=>{console.warn('SW:',e?.message||e);if(navigator.onLine!==false&&!ERRO_DE_REDE.test(String(e?.message||e)))toast('Não consegui preparar o uso sem internet neste aparelho agora. Vou tentar de novo na próxima vez que o site abrir.','info',7000);});
   });
 }
 
@@ -5704,7 +5713,7 @@ window.importarContatosExpocose52=async function(){
 };
 </script>
 <script src="js/ajuda-robo.js?v=413e5b6b" defer></script>
-<script src="js/offline-aviso.js?v=0b0d409f" defer></script>
+<script src="js/offline-aviso.js?v=55cea2e1" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>
 <script src="js/site-facil.js?v=ae600d24"></script>
 </body>

@@ -1,10 +1,10 @@
-import {initDemandas,renderDemandas,demandSidebar} from './demandas-secretarias.js?v=ad2774c0';
-import {supabase} from '../supabase_compat.js?v=9cecbb12';
+import {initDemandas,renderDemandas,demandSidebar} from './demandas-secretarias.js?v=9999f701';
+import {supabase} from '../supabase_compat.js?v=1c60d3c0';
 import {modulePermission,groupPermission,demandSecretaryPermission,groupCreationPermission,groupDeletionPermission,itemCreationPermission,itemDeletionPermission} from './access-scope.js';
-import {fieldCaptureDashboardCard,initFieldCapture} from './camera-capture.js?v=3d40d3e8';
+import {fieldCaptureDashboardCard,initFieldCapture} from './camera-capture.js?v=f40dcd5c';
 import './perfuracao-pocos.js?v=6293b7f1';
-import './controle-extintores.js?v=5204d264';
-import './controle-licitacoes.js?v=4526eebf';
+import './controle-extintores.js?v=dc316f40';
+import './controle-licitacoes.js?v=d96bdaab';
 
 /* ── SISTEMA MODULAR DE LANÇAMENTOS ── */
 const MODULOS = [

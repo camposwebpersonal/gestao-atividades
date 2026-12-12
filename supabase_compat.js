@@ -43,9 +43,42 @@ function isOfflineError(error) {
   return isOfflineFailure(error);
 }
 
+// Conexão de verdade: o celular pode dizer "online" (Wi-Fi sem internet, sinal fraco, logo depois
+// do modo avião) sem conseguir falar com o servidor. Uma sondagem leve ao Supabase decide; sem
+// resposta, o selo mostra "Sem internet" e uma nova sondagem roda a cada 20 s até a rede voltar.
+let semRede = false, sondaTimer = 0, sondaEmCurso = null;
+const onlineAgora = () => globalThis.navigator?.onLine !== false && !semRede;
+function agendarSonda() {
+  if (sondaTimer || !semRede) return;
+  sondaTimer = globalThis.setTimeout?.(() => { sondaTimer = 0; checarConexao().catch(() => {}); }, 20000) || 0;
+}
+export function checarConexao() {
+  if (sondaEmCurso) return sondaEmCurso;
+  sondaEmCurso = (async () => {
+    let ok = false;
+    if (globalThis.navigator?.onLine !== false) {
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const t = globalThis.setTimeout?.(() => ctrl?.abort(), 6000);
+      try {
+        const r = await fetch(`${SUPABASE_URL}/auth/v1/health?sonda=${Date.now()}`, { mode: 'no-cors', cache: 'no-store', signal: ctrl?.signal });
+        ok = !(r.status === 503 && r.statusText === 'Offline'); // 503 "Offline" = resposta do service worker sem rede
+      } catch (_) { ok = false; }
+      finally { globalThis.clearTimeout?.(t); }
+    }
+    const voltou = semRede && ok;
+    semRede = globalThis.navigator?.onLine !== false && !ok;
+    await notifyOfflineState();
+    if (semRede) agendarSonda();
+    if (voltou) { scheduleSyncRetry({ reset: true }); syncOfflineNow().catch(error => console.error('Sincronização offline:', error)); }
+    return ok;
+  })().finally(() => { sondaEmCurso = null; });
+  return sondaEmCurso;
+}
+
 async function notifyOfflineState(extra = {}) {
+  if (extra.usingCache && !semRede && globalThis.navigator?.onLine !== false) globalThis.setTimeout?.(() => checarConexao().catch(() => {}), 0);
   const detail = {
-    online: globalThis.navigator?.onLine !== false,
+    online: onlineAgora(),
     pending: await pendingCount().catch(() => 0),
     syncing: Boolean(syncPromise),
     ...extra
@@ -149,7 +182,7 @@ function motivoRecusa(error) {
 
 export async function syncOfflineNow() {
   if (syncPromise) return syncPromise;
-  if (globalThis.navigator?.onLine === false) return notifyOfflineState();
+  if (!onlineAgora()) return notifyOfflineState();
   syncPromise = (async () => {
     const mutations = await listMutations();
     if (!mutations.length) return { applied: 0, pending: 0, failed: 0 };
@@ -179,6 +212,7 @@ export async function syncOfflineNow() {
         console.warn('Lançamento guardado não pôde ser enviado:', mutation.table, mutation.id, error);
       }
     }
+    if (offline) globalThis.setTimeout?.(() => checarConexao().catch(() => {}), 0);
     if (applied) globalThis.dispatchEvent?.(new CustomEvent('gestao-offline-sent', { detail: { applied } }));
     const pending = await pendingCount();
     const result = { applied, pending, failed, offline };
@@ -202,7 +236,10 @@ export async function listPendingMutations() {
   catch (_) { return []; }
 }
 
-globalThis.addEventListener?.('online', () => { scheduleSyncRetry({reset:true}); syncOfflineNow().catch(error => console.error('Sincronização offline:', error)); });
+globalThis.addEventListener?.('online', () => {
+  semRede = false;
+  checarConexao().then(ok => { if (!ok) return; scheduleSyncRetry({reset:true}); syncOfflineNow().catch(error => console.error('Sincronização offline:', error)); }).catch(() => {});
+});
 globalThis.addEventListener?.('offline', () => notifyOfflineState());
 
 // Map Firebase collection names to Supabase table names

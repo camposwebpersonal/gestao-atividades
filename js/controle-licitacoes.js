@@ -1,5 +1,5 @@
 /* Central de licitações: anos, grupos independentes e planilhas editáveis/offline. */
-import {supabase,collection,doc,addDoc,updateDoc,deleteDoc,serverTimestamp} from '../supabase_compat.js?v=9cecbb12';
+import {supabase,collection,doc,addDoc,updateDoc,deleteDoc,serverTimestamp} from '../supabase_compat.js?v=1c60d3c0';
 
 (function(){
   'use strict';
