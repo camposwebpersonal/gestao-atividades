@@ -35,7 +35,8 @@ async function capturePdf(page, run) {
   const {name, b64} = await page.evaluate(() => window.__pdf);
   const file = os.tmpdir() + '/' + name.replace(/[^\w.-]/g, '_');
   fs.writeFileSync(file, Buffer.from(b64, 'base64'));
-  return {file, text: execFileSync('pdftotext', ['-layout', file, '-']).toString()};
+  // raw: o texto de cada célula sai junto, mesmo quando quebra linha dentro da tabela
+  return {file, text: execFileSync('pdftotext', ['-layout', file, '-']).toString(), raw: execFileSync('pdftotext', ['-raw', file, '-']).toString().replace(/\s+/g, ' ')};
 }
 
 (async () => {
@@ -76,7 +77,7 @@ async function capturePdf(page, run) {
   await page.screenshot({path: os.tmpdir() + `/rf-opts-${W}.png`});
   const dem = await capturePdf(page, () => page.click('#rpt-opts .rpt-go'));
   assert.doesNotMatch(dem.text, /ATENDIMENTO\s+REGISTRO|Criado por|Última edição/);
-  assert.match(dem.text, /Assunto:\s*Esgoto/); assert.match(dem.text, /Urgente/); assert.match(dem.text, /Concluído em/);
+  assert.match(dem.text, /ASSUNTO/); assert.match(dem.raw, /Esgoto (entupido|estourado)/); assert.match(dem.text, /Urgente/); assert.match(dem.text, /CONCLUÍDO EM/);
 assert.doesNotMatch(dem.text, /Secretaria:\s*SECRETARIA DE AGRICULTURA/, 'secretaria do grupo não se repete');
   assert.doesNotMatch(dem.text, /£/);
   execFileSync('pdftoppm', ['-png', '-r', '80', '-f', '1', '-l', '1', dem.file, os.tmpdir() + '/rf-dem']);
@@ -86,7 +87,7 @@ assert.doesNotMatch(dem.text, /Secretaria:\s*SECRETARIA DE AGRICULTURA/, 'secret
   await page.evaluate(() => { window.gerarPdfDemanda('sane'); });
   await page.waitForSelector('#rpt-opts'); await page.check('#rpt-created'); await page.check('#rpt-updated');
   const dem2 = await capturePdf(page, () => page.click('#rpt-opts .rpt-go'));
-  assert.match(dem2.text, /Criado por não registrado/); assert.match(dem2.text, /Última edição por CARLOS EDNAILTON/);
+  assert.match(dem2.raw, /Criado por não registrado/); assert.match(dem2.raw, /Última edição por CARLOS EDNAILTON/);
 
   // 6) Apagar a geolocalização salva (com desfazer) e gravar sem ela.
   await page.evaluate(() => window.openItemModal('i1', 'a1', false, null));
