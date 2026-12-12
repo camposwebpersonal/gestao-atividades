@@ -72,7 +72,7 @@ const setDates = (page, de, ate) => page.evaluate(([de, ate]) => {
   await page.selectOption('#popt-pick .pdf-filt-campo', 'ef:Localidade');
   assert.match(await page.textContent('#popt-pick .pdf-filt-valor'), /SEDE \(2\)/);
   await page.selectOption('#popt-pick .pdf-filt-valor', 'SEDE');
-  assert.match(await page.textContent('#popt-pick .pdf-pick-total'), /Vão entrar 1 lançamento\b/);
+  assert.match(await page.textContent('#popt-pick .pdf-pick-total'), /Vão entrar 1 lançamento(?!s)/);
   pdf = await capturePdf(page, () => page.evaluate(() => window.confirmarGerarPdf()));
   assert.match(pdf.text, /Localidade: SEDE/);
   assert.match(pdf.text, /CISTERNA DA ESCOLA/); assert.doesNotMatch(pdf.text, /SÍTIO BOA VISTA/);

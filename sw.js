@@ -1,5 +1,5 @@
-const CACHE_NAME = 'gestao-pms-v330';
-// assets-hash: 2c84954bc962 (gerado por tools/stamp-versions.mjs — não editar)
+const CACHE_NAME = 'gestao-pms-v331';
+// assets-hash: 01dec3b2b214 (gerado por tools/stamp-versions.mjs — não editar)
 const STATIC_ASSETS = [
   'index.html',
   'login.html',
@@ -47,6 +47,7 @@ const STATIC_ASSETS = [
   'js/pdf-picker.js',
   'js/report-filters.js',
   'js/report-agrupado.js',
+  'js/pdf-tabela.js',
   'css/completed-details.css',
   'css/whatsapp-avisos.css',
   'css/record-fields.css',
