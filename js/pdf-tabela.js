@@ -38,7 +38,14 @@ export function larguras(doc, cols, rows, total, FS = 7, PAD = 1.05) {
     return ws;
   };
   const max = medidas.map(m => m.mx), p90 = medidas.map(m => m.p90);
-  if (soma('mx') <= total) return repartir(max, max);
+  // Tudo cabe inteiro: a sobra vai em partes iguais para as colunas de texto (não só para a maior),
+  // assim os números e as datas não ficam lá longe, na ponta da folha.
+  if (soma('mx') <= total) {
+    const texto = cols.map((c, i) => i > 0 && !c.right), n = texto.filter(Boolean).length;
+    if (!n) return repartir(max, max);
+    const parte = (total - soma('mx')) / n;
+    return max.map((w, i) => w + (texto[i] ? parte : 0));
+  }
   if (soma('p90') <= total) return repartir(p90, max);
   // Falta espaço até para 90%: acha um teto comum para as colunas de texto (as menores ficam inteiras);
   // colunas quase sempre vazias (ex.: observação) recebem um teto menor e quebram linha antes das outras.

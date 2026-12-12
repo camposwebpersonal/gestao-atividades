@@ -75,20 +75,30 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string): Uint8Arra
   // ── por espaço (relatório de secretaria inteira) ──
   if ((!r.umGrupo || !itens) && r.grupos.length > 1) {
     const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-    y = tabela(doc, {x: M, y, w: CW, H, M, titulo: rot.porGrupo, cols: [{h: rot.grupo, w: 3, bold: true}, {h: cap(rot.itens), w: 0.8, right: true}, {h: cap(rot.done), w: 0.8, right: true}, {h: itens ? 'Aguardando' : 'Em aberto', w: 0.8, right: true}, {h: cap(itens ? rot.late : rot.late.split(' ')[0]), w: 0.8, right: true}],
+    y = tabela(doc, {x: M, y, w: CW, H, M, titulo: rot.porGrupo, cols: [{h: rot.grupo, bold: true, keep: true}, {h: cap(rot.itens), right: true, fixed: true, keep: true}, {h: cap(rot.done), right: true, fixed: true, keep: true}, {h: itens ? 'Aguardando' : 'Em aberto', right: true, fixed: true, keep: true}, {h: cap(itens ? rot.late : rot.late.split(' ')[0]), right: true, fixed: true}],
       rows: r.grupos.map(g => { const pg = itens ? g.aguardando : g.aguardando - g.atrasados; return {cells: [g.name, String(g.total), String(g.concluidos), pg ? String(pg) : '—', g.atrasados ? String(g.atrasados) : '—']}; })});
     y += 3;
   }
 
   // ── lista: primeiro o que aguarda (atrasados no topo), depois os concluídos ──
+  // Colunas vazias somem sozinhas; larguras pelo conteúdo (igual a js/pdf-tabela.js do site).
   const comGrupo = !r.umGrupo && r.grupos.length > 1, comResp = !r.semResponsavel;
-  const cols = [{h: 'Nº', w: 0.35, right: true}, {h: rot.nome, w: 1.7, bold: true}, ...(comGrupo ? [{h: rot.grupo, w: 1.3}] : []), {h: rot.criado, w: 0.62}, {h: 'Situação', w: 1.05, pill: true}, ...(comResp ? [{h: 'Responsável', w: 0.9}] : []),
-    ...r.colunas.map(c => ({h: c, w: 1.1}))];
-  const linha = (l: Linha, i: number) => ({tom: l.tom, det: l.detalhes, cells: [String(i + 1), l.nome, ...(comGrupo ? [l.grupo] : []), l.criado, l.situacao, ...(comResp ? [l.responsavel || '—'] : []), ...l.campos.map(v => v || '—')]});
+  const curta = (c: string) => /^(valor|quantidade|itens|vencimento|fatura|tipo|m[eê]s|c[oó]digo|data)$/i.test(c.trim());
+  const base = (sit: Col): Col[] => [{h: 'Nº', right: true, fixed: true, keep: true}, {h: rot.nome, bold: true, keep: true}, ...(comGrupo ? [{h: rot.grupo}] : []), {h: rot.criado, fixed: true}, sit,
+    ...(comResp ? [{h: 'Responsável'}] : []), ...r.colunas.map(c => ({h: c, right: /^(valor|quantidade)$/i.test(c.trim()), fixed: curta(c)}))];
+  const linha = (sit: (l: Linha) => string) => (l: Linha, i: number): Row => ({tom: l.tom, det: l.detalhes, cells: [String(i + 1), l.nome, ...(comGrupo ? [l.grupo] : []), l.criado, sit(l), ...(comResp ? [l.responsavel || '—'] : []), ...l.campos.map(v => v || '—')]});
   const abertos = r.linhas.filter(l => !l.concluido).sort((a, b) => (a.tom === 'late' ? 0 : 1) - (b.tom === 'late' ? 0 : 1));
   const feitos = r.linhas.filter(l => l.concluido);
-  if (abertos.length) { y = tabela(doc, {x: M, y, w: CW, H, M, titulo: `${rot.secPend} (${abertos.length})`, cols, rows: abertos.map(linha)}); y += 3; }
-  if (feitos.length) { y = tabela(doc, {x: M, y, w: CW, H, M, titulo: `${rot.secDone} (${feitos.length})`, cols, rows: feitos.map(linha)}); y += 3; }
+  if (abertos.length) { y = tabela(doc, {x: M, y, w: CW, H, M, titulo: `${rot.secPend} (${abertos.length})`, cols: base({h: 'Situação', pill: true, fixed: abertos.every(l => l.situacao.length <= 30)}), rows: abertos.map(linha(l => l.situacao))}); y += 3; }
+  if (feitos.length) {
+    // "Concluído em 03/12/2026" / "Paga em 05/12/2026" viram uma coluna só de data; outras situações (estoque, extintores) ficam em pílula.
+    const m = feitos.map(l => l.situacao.match(/^(.+?) em (\d{2}\/\d{2}\/\d{4})$/));
+    const palavra = m.find(Boolean)?.[1];
+    const soData = !!palavra && feitos.every((l, i) => (m[i] && m[i]![1] === palavra) || l.situacao.trim() === palavra);
+    const sit: Col = soData ? {h: `${palavra} em`, fixed: true, keep: true, tone: [15, 95, 50]} : {h: 'Situação', pill: true, fixed: feitos.every(l => l.situacao.length <= 30)};
+    y = tabela(doc, {x: M, y, w: CW, H, M, titulo: `${rot.secDone} (${feitos.length})`, cols: base(sit), rows: feitos.map(linha(l => (soData ? (l.situacao.match(/\d{2}\/\d{2}\/\d{4}/) || ['—'])[0] : l.situacao)))});
+    y += 3;
+  }
   if (!r.total) {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...MUTED);
     doc.text(r.filtros ? 'Nada encontrado com esses filtros. Tente outro filtro ou um período maior pelo bot.' : 'Nada neste período. Tente um período maior pelo bot.', M, y + 4);
@@ -107,61 +117,124 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string): Uint8Arra
   return new Uint8Array(doc.output('arraybuffer'));
 }
 
-type Col = {h: string; w: number; right?: boolean; pill?: boolean; bold?: boolean};
+type Col = {h: string; w?: number; right?: boolean; pill?: boolean; bold?: boolean; fixed?: boolean; keep?: boolean; tone?: RGB; min?: number};
 type Row = {cells: string[]; tom?: Linha['tom']; det?: string[]};
 
-/** Tabela suave com quebra de linha, cabeçalho repetido a cada página e situação em pílula colorida. */
+const vazio = (v: unknown) => { const s = pdfSafe(v); return !s || s === '—' || s === '-'; };
+
+/** Larguras pelo conteúdo (igual a js/pdf-tabela.js do site): colunas curtas exatas; as de texto usam quase todas as linhas;
+ *  colunas quase vazias quebram antes; o nome em negrito tem prioridade. */
+function larguras(doc: any, cols: Col[], rows: Row[], total: number, FS: number, PAD: number) {
+  const cab = (c: Col) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(6.2); return doc.getTextWidth(pdfSafe(c.h).toUpperCase()) + PAD * 2 + 0.4; };
+  const extra = (c: Col) => PAD * 2 + (c.pill ? 2.4 : 0) + 0.4;
+  // largura do texto mais comprido (max) e de quase todas as linhas (90%) de cada coluna
+  const medidas = cols.map((c, i) => {
+    doc.setFont('helvetica', c.bold || c.pill ? 'bold' : 'normal'); doc.setFontSize(FS);
+    const ts = rows.map(r => doc.getTextWidth(pdfSafe(r.cells[i]) || '—')).sort((a, b) => a - b);
+    const h = cab(c), mx = Math.max(h, (ts[ts.length - 1] || 0) + extra(c));
+    const p90 = c.fixed || c.bold ? mx : Math.max(h, (ts[Math.min(ts.length - 1, Math.floor(ts.length * 0.9))] || 0) + extra(c));
+    const cheio = rows.length ? rows.filter(r => !vazio(r.cells[i])).length / rows.length : 1;
+    return {mx, p90, cheio, min: c.fixed ? mx : Math.max(h, Math.min(mx, c.min || 16))};
+  });
+  const soma = (k: 'mx' | 'p90') => medidas.reduce((a, m) => a + m[k], 0);
+  const flex = cols.map(c => !c.fixed);
+  const repartir = (base: number[], alvo: number[]) => { // sobra vai para as colunas de texto até o "alvo" de cada uma, depois proporcional
+    let ws = base.slice(), sobra = total - ws.reduce((a, b) => a + b, 0);
+    const falta = ws.map((w, i) => (flex[i] ? Math.max(0, alvo[i] - w) : 0)), tf = falta.reduce((a, b) => a + b, 0);
+    if (tf > 0) { const k = Math.min(1, sobra / tf); ws = ws.map((w, i) => w + falta[i] * k); sobra -= tf * k; }
+    if (sobra > 0.01) { const fs = ws.reduce((a, w, i) => a + (flex[i] ? w : 0), 0) || 1; ws = ws.map((w, i) => w + (flex[i] ? sobra * w / fs : 0)); }
+    return ws;
+  };
+  const max = medidas.map(m => m.mx), p90 = medidas.map(m => m.p90);
+  // Tudo cabe inteiro: a sobra vai em partes iguais para as colunas de texto (não só para a maior),
+  // assim os números e as datas não ficam lá longe, na ponta da folha.
+  if (soma('mx') <= total) {
+    const texto = cols.map((c: Col, i: number) => i > 0 && !c.right), n = texto.filter(Boolean).length;
+    if (!n) return repartir(max, max);
+    const parte = (total - soma('mx')) / n;
+    return max.map((w, i) => w + (texto[i] ? parte : 0));
+  }
+  if (soma('p90') <= total) return repartir(p90, max);
+  // Falta espaço até para 90%: acha um teto comum para as colunas de texto (as menores ficam inteiras);
+  // colunas quase sempre vazias (ex.: observação) recebem um teto menor e quebram linha antes das outras.
+  // a coluna principal (nome do pedido, em negrito) tem prioridade para caber numa linha
+  const peso = medidas.map((m, i) => (0.4 + 0.6 * m.cheio) * (cols[i].bold ? 1.35 : 1));
+  const fixo = medidas.reduce((a, m, i) => a + (flex[i] ? 0 : m.mx), 0);
+  let lo = 0, hi = Math.max(...p90);
+  for (let k = 0; k < 40; k++) {
+    const cap = (lo + hi) / 2;
+    const s = fixo + medidas.reduce((a, m, i) => a + (flex[i] ? Math.max(m.min, Math.min(m.p90, cap * peso[i])) : 0), 0);
+    if (s > total) hi = cap; else lo = cap;
+  }
+  const ws = medidas.map((m, i) => (flex[i] ? Math.max(m.min, Math.min(m.p90, lo * peso[i])) : m.mx));
+  const s = ws.reduce((a, b) => a + b, 0);
+  return s > total ? ws.map(w => (w * total) / s) : repartir(ws, p90);
+}
+
+/** Tabela compacta: some com colunas vazias, larguras pelo conteúdo, cabeçalho repetido a cada página,
+ *  situação em pílula colorida e subitens/observações em letra menor logo abaixo da linha, com uma barrinha verde. */
 function tabela(doc: any, o: {x: number; y: number; w: number; H: number; M: number; titulo: string; cols: Col[]; rows: Row[]}) {
-  const soma = o.cols.reduce((a, c) => a + c.w, 0), ws = o.cols.map(c => (c.w / soma) * o.w);
-  const FS = 7.2, LH = 3.05, PAD = 1.4, MAXL = 4, bottom = o.H - 10;
+  const usar = o.cols.map((c, i) => c.keep || o.rows.some(r => !vazio(r.cells[i])));
+  const cols = o.cols.filter((_, i) => usar[i]);
+  const rows = o.rows.map(r => ({...r, cells: r.cells.filter((_, i) => usar[i])}));
+  const FS = 7, LH = 2.85, PAD = 1.05, MAXL = 3, DLH = 2.55, bottom = o.H - 9.5;
+  const ws = larguras(doc, cols, rows, o.w, FS, PAD);
+  const detX = o.x + ws[0] + PAD, detW = o.w - ws[0] - PAD * 2 - 1.6;
   let y = o.y;
   const head = (cont = false) => {
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.4); doc.setTextColor(...INK);
-    doc.text(pdfSafe(o.titulo + (cont ? ' (continuação)' : '')), o.x, y + 3.4); y += 5;
-    doc.setFillColor(234, 243, 247); doc.roundedRect(o.x, y, o.w, 5.4, 1, 1, 'F');
-    doc.setFontSize(6.6); doc.setTextColor(13, 79, 120);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.2); doc.setTextColor(...INK);
+    doc.text(pdfSafe(o.titulo + (cont ? ' (continuação)' : '')), o.x, y + 3.2); y += 4.4;
+    doc.setFillColor(234, 243, 247); doc.roundedRect(o.x, y, o.w, 4.6, 0.8, 0.8, 'F');
+    doc.setFontSize(6.2); doc.setTextColor(13, 79, 120);
     let cx = o.x;
-    o.cols.forEach((c, i) => { const t = doc.splitTextToSize(pdfSafe(c.h).toUpperCase(), ws[i] - PAD * 2)[0] || ''; doc.text(t, c.right ? cx + ws[i] - PAD : cx + PAD, y + 3.7, c.right ? {align: 'right'} : undefined); cx += ws[i]; });
-    y += 5.8;
+    cols.forEach((c, i) => { const t = doc.splitTextToSize(pdfSafe(c.h).toUpperCase(), ws[i] - PAD * 2)[0] || ''; doc.text(t, c.right ? cx + ws[i] - PAD : cx + PAD, y + 3.15, c.right ? {align: 'right'} : undefined); cx += ws[i]; });
+    y += 4.9;
   };
-  if (y + 18 > bottom) { doc.addPage(); y = o.M; }
+  if (y + 16 > bottom) { doc.addPage(); y = o.M; }
   head();
-  o.rows.forEach((row, ri) => {
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(FS);
+  rows.forEach((row, ri) => {
     const lines = row.cells.map((v, i) => {
-      const l = doc.splitTextToSize(pdfSafe(v) || '—', ws[i] - PAD * 2 - (o.cols[i].pill ? 1.6 : 0));
+      const c = cols[i];
+      doc.setFont('helvetica', c.bold || c.pill ? 'bold' : 'normal'); doc.setFontSize(FS);
+      const l = doc.splitTextToSize(pdfSafe(v) || '—', ws[i] - PAD * 2 - (c.pill ? 2.4 : 0));
       if (l.length > MAXL) { l.length = MAXL; l[MAXL - 1] = String(l[MAXL - 1]).replace(/.{0,2}$/, '') + '…'; }
       return l;
     });
-    const detW = o.w - (ws[0] + PAD * 2);
-    const det: string[] = (row.det || []).flatMap(d => doc.splitTextToSize(pdfSafe(d.replace(/^↳/, '-')), detW).slice(0, 3)).slice(0, 16);
-    const h = Math.max(...lines.map(l => l.length)) * LH + PAD * 1.6 + (det.length ? det.length * 2.8 + 0.8 : 0);
-    if (y + h > bottom) { doc.addPage(); y = o.M; head(true); doc.setFont('helvetica', 'normal'); doc.setFontSize(FS); }
-    if (ri % 2 === 1) { doc.setFillColor(248, 250, 252); doc.rect(o.x, y, o.w, h, 'F'); }
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(6.3);
+    const det: string[] = (row.det || []).flatMap(d => {
+      const l = doc.splitTextToSize(pdfSafe(String(d).replace(/^↳\s*/, '')), detW);
+      if (l.length > 2) { l.length = 2; l[1] = String(l[1]).replace(/.{0,2}$/, '') + '…'; }
+      return l;
+    }).slice(0, 14);
+    const hl = Math.max(...lines.map(l => l.length)) * LH + 1.9, h = hl + (det.length ? det.length * DLH + 0.9 : 0);
+    if (y + h > bottom) { doc.addPage(); y = o.M; head(true); }
+    if (ri % 2 === 1) { doc.setFillColor(247, 249, 251); doc.rect(o.x, y, o.w, h, 'F'); }
     let cx = o.x;
     lines.forEach((l, i) => {
-      const c = o.cols[i];
-      if (c.pill && row.tom) {
-        const t = TOM[row.tom], pw = Math.min(ws[i] - PAD, Math.max(...l.map((s: string) => doc.getTextWidth(s))) + 2.4);
-        doc.setFillColor(...t.fill); doc.roundedRect(cx + PAD - 0.6, y + PAD * 0.5, pw, l.length * LH + 1.2, 1, 1, 'F');
-        doc.setFont('helvetica', 'bold'); doc.setTextColor(...t.text);
-        doc.text(l, cx + PAD + 0.6, y + PAD + 2.1);
-        doc.setFont('helvetica', 'normal');
+      const c = cols[i], ty = y + 0.95 + 2.15, vz = vazio(row.cells[i]);
+      doc.setFontSize(FS);
+      if (c.pill && row.tom && !vz) {
+        const t = TOM[row.tom];
+        doc.setFont('helvetica', 'bold');
+        const pw = Math.min(ws[i] - PAD, Math.max(...l.map((s: string) => doc.getTextWidth(s))) + 2.4);
+        doc.setFillColor(...t.fill); doc.roundedRect(cx + PAD - 0.5, y + 0.55, pw, l.length * LH + 0.8, 0.9, 0.9, 'F');
+        doc.setTextColor(...t.text); doc.text(l, cx + PAD + 0.7, ty);
       } else {
-        doc.setTextColor(...(c.bold ? INK : [45, 60, 75]) as RGB);
-        if (c.bold) doc.setFont('helvetica', 'bold');
-        doc.text(l, c.right ? cx + ws[i] - PAD : cx + PAD, y + PAD + 2.1, c.right ? {align: 'right'} : undefined);
-        doc.setFont('helvetica', 'normal');
+        doc.setFont('helvetica', c.bold && !vz ? 'bold' : 'normal');
+        doc.setTextColor(...(vz ? [170, 180, 190] : c.tone || (c.bold ? INK : [45, 60, 75])) as RGB);
+        doc.text(l, c.right ? cx + ws[i] - PAD : cx + PAD, ty, c.right ? {align: 'right'} : undefined);
       }
       cx += ws[i];
     });
     if (det.length) {
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(6.4); doc.setTextColor(...MUTED);
-      doc.text(det, o.x + ws[0] + PAD, y + h - det.length * 2.8 + 1.4, {lineHeightFactor: 1.24});
-      doc.setFontSize(FS);
+      const dy = y + hl - 0.4;
+      doc.setFillColor(110, 190, 150); doc.rect(detX - 0.2, dy, 0.6, det.length * DLH + 0.3, 'F');
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(6.3); doc.setTextColor(...MUTED);
+      det.forEach((d, k) => doc.text(d, detX + 1.4, dy + 1.95 + k * DLH));
     }
     y += h;
     doc.setDrawColor(...LINE); doc.setLineWidth(0.1); doc.line(o.x, y, o.x + o.w, y);
   });
+  doc.setFont('helvetica', 'normal');
   return y;
 }
