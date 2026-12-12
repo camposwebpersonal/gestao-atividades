@@ -64,3 +64,10 @@
   #navbar .btn-system,#navbar .btn-logout{flex-direction:row;white-space:nowrap;padding:6px 10px;gap:5px}
   #navbar{gap:8px}
 }
+
+/* Tablet (621–1099px), lista de lançamentos: o nome fica na primeira linha e o
+   situação + botões descem juntos para a segunda, como no celular, em vez de
+   sobrar um "+ Sub" sozinho numa linha. */
+@media (min-width:621px) and (max-width:1099px){
+  #content .activity-records.items-list>.item-row>.item-header>.item-info{flex:1 1 calc(100% - 110px)!important}
+}
