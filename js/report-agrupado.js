@@ -4,6 +4,7 @@
 // nenhuma coluna vazia. Respeita a mesma escolha da janela (período, "só onde", situação, um a um).
 import {recordIsCompleted} from './completed-archive.js?v=bb2eac18';
 import {fieldValues, recordDay, br, norm} from './report-filters.js?v=756b6add';
+import {tabelaCompacta} from './pdf-tabela.js?v=84d84b37';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const VAZIO = '(Não informado)';
@@ -99,16 +100,16 @@ export async function gerarPdfRelatorio(secId, campo, opts = {}) {
   const multi = groups.reduce((n, g) => n + g.recs.length, 0) > total;
 
   const {jsPDF} = window.jspdf;
-  const doc = new jsPDF({orientation: 'portrait', unit: 'mm', format: 'a4'});
+  const doc = new jsPDF({orientation: 'landscape', unit: 'mm', format: 'a4', compress: true});
   (window.safePdf || (d => d))(doc);
-  const W = 210, H = 297, mx = 10, cw = W - mx * 2, FOOT = 12, BOTTOM = H - FOOT - 3;
+  const W = 297, H = 210, mx = 10, cw = W - mx * 2, FOOT = 12, BOTTOM = H - FOOT - 3;
   let logo = null; try { logo = await window.loadB64?.('img/logo_sertania.png', 'png', 120); } catch { /* sem logo */ }
   const C = ccn.C;
   const font = (size, bold = false, color = C.text) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...color); };
   const title = String(sec.name || 'Relatório').toUpperCase();
   const sub = `Relatório agrupado por ${nome}  ·  emitido em ${ccn.hoje()}`;
   let y = ccn.header(doc, {W, title, sub, logo});
-  const top = 21;
+  const top = 21, topoFolha = y;
   const page = () => { doc.addPage(); y = ccn.header(doc, {W, title, sub, logo}); };
   const need = h => { if (y + h > BOTTOM) page(); };
 
@@ -155,41 +156,30 @@ export async function gerarPdfRelatorio(secId, campo, opts = {}) {
 
     // 4) Detalhe de cada valor
     const tpls = (S.fieldTemplates || []).filter(t => t.atividade_id === secId);
-    const others = rec => (window.recordCustomFields?.(rec, tpls) || []).filter(f => norm(f.key) !== norm(campo)).map(f => `${f.label}: ${f.value}`).join('\n');
     const showParent = unit === 'sub';
+    // Detalhe em tabela compacta (mesmo desenho do PDF do bot): cada campo vira coluna, colunas vazias somem.
+    const camposDe = rec => (window.recordCustomFields?.(rec, tpls) || []).filter(f => norm(f.key) !== norm(campo) && String(f.value ?? '').trim());
+    const rotulos = [...new Set(records.flatMap(r => camposDe(r).map(f => f.label)))];
+    const tomDe = s => (s === 'Concluído' ? 'done' : s === 'Atrasado' ? 'late' : 'pending');
     for (const g of groups) {
       need(24);
-      doc.setFillColor(232, 247, 238); doc.roundedRect(mx, y, cw, 8, 1.6, 1.6, 'F');
-      doc.setFillColor(...C.head); doc.roundedRect(mx, y, 1.6, 8, .8, .8, 'F');
-      font(9.6, true, C.ink); ccn.fitText(doc, g.value, mx + 4, y + 5.4, cw - 60, 9.6, 7);
-      font(8, true, C.green); doc.text(`${plural(g.recs.length, unitTxt[0], unitTxt[1])} · ${pct(g.recs.length, total)}`, mx + cw - 3, y + 5.4, {align: 'right'});
-      y += 10;
+      doc.setFillColor(232, 247, 238); doc.roundedRect(mx, y, cw, 7, 1.4, 1.4, 'F');
+      doc.setFillColor(...C.head); doc.roundedRect(mx, y, 1.6, 7, .8, .8, 'F');
+      font(9, true, C.ink); ccn.fitText(doc, g.value, mx + 4, y + 4.8, cw - 60, 9, 7);
+      font(7.8, true, C.green); doc.text(`${plural(g.recs.length, unitTxt[0], unitTxt[1])} · ${pct(g.recs.length, total)}`, mx + cw - 3, y + 4.8, {align: 'right'});
+      y += 8.5;
+      const cols = [{h: 'Nº', right: true, fixed: true, keep: true}, {h: unit === 'sub' ? 'Subitem' : 'Lançamento', bold: true, keep: true, maxLinhas: 4},
+        ...(showParent ? [{h: 'Item'}] : []), {h: 'Aberto em', fixed: true}, {h: 'Situação', pill: true, fixed: true, keep: true},
+        ...(campo === 'responsaveis' ? [] : [{h: 'Responsável'}]), ...rotulos.map(h => ({h}))];
       const rows = g.recs.map((r, i) => {
-        const dia = br(recordDay(r, 'lancamento'));
-        const situ = groupValues(r, '__situacao')[0];
-        return {cols: [String(i + 1), r.description || '', ...(showParent ? [parentName.get(r.item_id) || ''] : []), dia, situ, others(r)], late: situ === 'Atrasado', ok: situ === 'Concluído'};
+        const situ = groupValues(r, '__situacao')[0], cs = camposDe(r);
+        return {tom: tomDe(situ), cells: [String(i + 1), r.description || '', ...(showParent ? [parentName.get(r.item_id) || ''] : []), br(recordDay(r, 'lancamento')), situ,
+          ...(campo === 'responsaveis' ? [] : [r.responsaveis || '']), ...rotulos.map(l => cs.find(f => f.label === l)?.value || '')]};
       });
-      const hasOthers = rows.some(r => r.cols[r.cols.length - 1]);
-      const hasDate = rows.some(r => r.cols[showParent ? 3 : 2]);
-      const keep = (_, k) => !((k === (showParent ? 3 : 2) && !hasDate) || (k === rows[0].cols.length - 1 && !hasOthers));
-      const head = ['#', unit === 'sub' ? 'Subitem' : 'Lançamento', ...(showParent ? ['Item'] : []), 'Data', 'Situação', 'Outros dados'].filter(keep);
-      doc.autoTable({
-        ...ccn.table, startY: y, margin: {left: mx, right: mx, top: top + 2, bottom: FOOT + 4}, rowPageBreak: 'avoid',
-        head: [head], body: rows.map(r => r.cols.filter(keep)),
-        columnStyles: {0: {cellWidth: 8, halign: 'center', textColor: C.muted}, 1: {cellWidth: hasOthers ? 52 : 'auto', fontStyle: 'bold', textColor: C.ink}},
-        didParseCell: d => {
-          if (d.section !== 'body') return;
-          const name = head[d.column.index];
-          if (name === 'Data') d.cell.styles.cellWidth = 19;
-          if (name === 'Situação') { d.cell.styles.cellWidth = 23; const r = rows[d.row.index]; d.cell.styles.textColor = r.late ? C.red : r.ok ? C.green : C.amber; d.cell.styles.fontStyle = 'bold'; }
-          if (name === 'Item') d.cell.styles.cellWidth = 36;
-          if (name === 'Outros dados') d.cell.styles.fontSize = 7.2;
-        },
-        didDrawPage: d => { if (d.pageNumber > 1) ccn.header(doc, {W, title, sub, logo}); },
-      });
-      y = doc.lastAutoTable.finalY + 6;
+      y = tabelaCompacta(doc, {x: mx, y, w: cw, top: topoFolha, bottom: BOTTOM, cols, rows, novaFolha: () => ccn.header(doc, {W, title, sub, logo})}) + 5;
     }
   }
+
 
   window.pdfRodape?.todas(doc, {h: FOOT - 4, cor: C.band, texto: 'Relatório por ' + nome});
   const slug = opts.filters && window.reportFilters ? window.reportFilters.filtersSlug(opts.filters) : '';
