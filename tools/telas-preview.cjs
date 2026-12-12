@@ -7,6 +7,7 @@ fs.mkdirSync(OUT, {recursive: true});
 (async () => {
   const browser = await chromium.launch();
   const {page, errors} = await boot(browser, {width: W});
+  await page.evaluate(() => { try { (window.S?.secretarias||[]).forEach(s => s.demandas_ativa = true); window.render?.(); } catch (e) {} });
   const shot = async (name, full = true) => { await page.waitForTimeout(600); await page.screenshot({path: `${OUT}/${name}-${W}.png`, fullPage: full}).catch(e => console.log('shot fail', name, e.message)); };
   const run = async (name, fn, arg) => { try { await page.evaluate(() => { window.closeModal?.(); document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open')); }); await page.evaluate(fn, arg); await shot(name, !/^modal/.test(name)); } catch (e) { console.log('ERR', name, e.message.slice(0, 200)); } };
   for (const v of ['mod', 'map', 'secr', 'resp', 'cont', 'trash', 'adm', 'supabase-status']) await run('view-' + v, v => window.setView(v), v);

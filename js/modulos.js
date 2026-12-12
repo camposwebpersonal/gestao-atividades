@@ -196,13 +196,14 @@ function renderModuloGrupos(mod){
   const admin = window.S && S.isAdmin;
   const pode = admin || podeEditar;
   const novo = admin || podeCriar ? `<button class="btn-action primary demand-create-primary" onclick="window.criarGrupoModulo('${mod.id}')">＋ Criar grupo</button>` : '';
-  const mass = pode&&window.userCanDeleteGroups() ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-left:auto"><label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="ce-sel-all" onchange="window._ceToggleAllGrupos(this.checked)"> Selecionar todos</label><button class="btn-action" style="background:#7f1d1d;color:#fca5a5;border:1px solid #b91c1c" onclick="window._ceExcluirSelecionados('${mod.id}')">🗑️ Excluir selecionados</button></div>` : '';
+  // Seleção em massa só aparece quando há grupos; "Excluir" fica apagado até marcar algum (nada de botão vermelho à toa).
+  const mass = pode&&window.userCanDeleteGroups()&&grupos.length ? `<div class="module-mass-tools"><label><input type="checkbox" id="ce-sel-all" onchange="window._ceToggleAllGrupos(this.checked)"> Selecionar todos</label><button type="button" class="btn-action module-mass-delete" id="module-delete-selected" disabled onclick="window._ceExcluirSelecionados('${mod.id}')">🗑️ Excluir selecionados</button></div>` : '';
   const cards = grupos.map((g,index)=>{
     const p=_md.pct(g), col=_md.pColor(p);
     const total=_md.ativTotal(g),well=g.controle_pocos==1||g.extra_fields?.controle_pocos==1;
     const podeGrupo=admin||window.userCanGroup(g,'editar');
     return `<article class="module-group-row" style="--module-accent:${mod.color}" data-gid="${_md.esc(g.id)}" data-audit-id="${_md.esc(g.id)}">
-      ${podeGrupo&&window.userCanDeleteGroups()?`<input type="checkbox" class="cb-grupo module-group-checkbox" value="${_md.esc(g.id)}" aria-label="Selecionar ${_md.esc(g.name||'grupo')}">`:''}
+      ${podeGrupo&&window.userCanDeleteGroups()?`<input type="checkbox" class="cb-grupo module-group-checkbox" onchange="window._moduleSelUpdate?.()" value="${_md.esc(g.id)}" aria-label="Selecionar ${_md.esc(g.name||'grupo')}">`:''}
       <button type="button" class="module-group-open" onclick="window.openActivity(${_md.arg(g.id)})">
         <span class="module-group-number">${String(index+1).padStart(2,'0')}</span>
         <span class="module-group-copy"><strong>${_md.esc(g.name||'Sem nome')}</strong>${g.observacoes?`<small>${_md.esc(g.observacoes)}</small>`:''}</span>
@@ -217,7 +218,7 @@ function renderModuloGrupos(mod){
         <button type="button" class="card-btn" onclick="${well?`window.gerarPdfPocos(${_md.arg(g.id)})`:`window.gerarPdf(${_md.arg(g.id)})`}" aria-label="PDF de ${_md.esc(g.name)}" title="Gerar PDF">PDF</button>
       </div>
     </article>`;
-  }).join('') || `<div class="empty">Nenhum grupo de <strong>${_md.esc(mod.label)}</strong> cadastrado ainda.<br>Clique em <strong>+ Novo Grupo</strong> para começar.</div>`;
+  }).join('') || `<div class="empty module-empty"><span aria-hidden="true">🌱</span><strong>Ainda não há grupos em ${_md.esc(mod.label)}.</strong>${novo?`<span>Clique em <b>＋ Criar grupo</b> para começar. Cada grupo reúne os lançamentos de um mesmo assunto.</span>`:'<span>Quando um grupo for criado, ele aparece aqui.</span>'}</div>`;
   _md.setC(`<section class="module-groups-shell" style="--module-accent:${mod.color}"><div class="page-title">${title}</div>
     <div class="page-sub">${_md.esc(mod.desc)}</div>
     <div class="module-groups-toolbar">
@@ -292,6 +293,13 @@ window.confirmModuleGroupTransfer=async function(){
 
 window._ceToggleAllGrupos=function(checked){
   document.querySelectorAll('.cb-grupo').forEach(cb=>cb.checked=checked);
+  window._moduleSelUpdate?.();
+};
+// Mostra quantos grupos estão marcados e só libera "Excluir" quando há algum marcado.
+window._moduleSelUpdate=function(){
+  const btn=document.getElementById('module-delete-selected');if(!btn)return;
+  const n=document.querySelectorAll('.module-group-list .cb-grupo:checked').length;
+  btn.disabled=!n;btn.textContent=n?`🗑️ Excluir ${n} selecionado${n===1?'':'s'}`:'🗑️ Excluir selecionados';
 };
 
 window._ceExcluirSelecionados=async function(modId){
