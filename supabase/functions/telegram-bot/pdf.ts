@@ -103,7 +103,7 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string): Uint8Arra
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...MUTED);
     doc.text(r.filtros ? 'Nada encontrado com esses filtros. Tente outro filtro ou um período maior pelo bot.' : 'Nada neste período. Tente um período maior pelo bot.', M, y + 4);
   }
-  if (r.cortados) { doc.setFontSize(7); doc.setTextColor(...MUTED); doc.text('Muitos registros: este PDF traz os 1.500 primeiros. Peça um período menor ou use um filtro para ver o restante.', M, Math.min(y + 4, H - 12)); }
+  if (r.cortados) { doc.setFontSize(7); doc.setTextColor(...MUTED); doc.text('Muitos registros: este PDF traz os 3.000 primeiros. Peça um período menor ou use um filtro para ver o restante.', M, Math.min(y + 4, H - 12)); }
 
   // ── rodapé em todas as páginas ──
   const n = doc.getNumberOfPages();

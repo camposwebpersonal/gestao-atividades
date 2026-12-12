@@ -118,13 +118,13 @@ export function lerFormato(texto: string): Formato | null {
   return pdf && txt ? 'a' : pdf ? 'p' : txt ? 't' : null;
 }
 
-const PARADAS = new Set(['relatorio', 'relatorios', 'de', 'da', 'do', 'das', 'dos', 'em', 'no', 'na', 'nos', 'nas', 'e', 'pdf', 'texto', 'me', 'manda', 'mande', 'mandar', 'envia', 'envie', 'enviar', 'quero', 'queria', 'gostaria', 'por', 'favor', 'pfv', 'pf', 'demanda', 'demandas', 'solicitacao', 'solicitacoes', 'lancamento', 'lancamentos', 'mes', 'ano', 'hoje', 'ontem', 'semana', 'dia', 'dias', 'ultimo', 'ultimos', 'ultima', 'ultimas', 'passado', 'anterior', 'este', 'esse', 'esta', 'essa', 'neste', 'nesse', 'deste', 'desse', 'atual', 'sobre', 'o', 'a', 'as', 'os', 'para', 'pra', 'um', 'uma', 'secretaria', 'sec', 'tudo', 'geral', 'todo', 'toda', 'todos', 'todas', 'periodo', 'ate', 'com', 'arquivo', 'documento', 'mensagem', 'resumo', 'gerar', 'gera', 'ver', 'pedido', 'pedidos', 'oi', 'ola', 'bom', 'boa', 'tarde', 'noite', 'dia', 'obrigado', 'obrigada', 'controle', 'basico', 'basica', 'publico', 'publicos', 'servico', 'servicos', 'via', 'oficio']);
+const PARADAS = new Set(['relatorio', 'relatorios', 'de', 'da', 'do', 'das', 'dos', 'em', 'no', 'na', 'nos', 'nas', 'e', 'pdf', 'texto', 'me', 'manda', 'mande', 'mandar', 'envia', 'envie', 'enviar', 'quero', 'queria', 'gostaria', 'por', 'favor', 'pfv', 'pf', 'demanda', 'demandas', 'solicitacao', 'solicitacoes', 'lancamento', 'lancamentos', 'mes', 'ano', 'hoje', 'ontem', 'semana', 'dia', 'dias', 'ultimo', 'ultimos', 'ultima', 'ultimas', 'passado', 'anterior', 'este', 'esse', 'esta', 'essa', 'neste', 'nesse', 'deste', 'desse', 'atual', 'sobre', 'o', 'a', 'as', 'os', 'para', 'pra', 'um', 'uma', 'secretaria', 'sec', 'tudo', 'geral', 'todo', 'toda', 'todos', 'todas', 'periodo', 'ate', 'com', 'arquivo', 'documento', 'mensagem', 'resumo', 'gerar', 'gera', 'ver', 'pedido', 'pedidos', 'oi', 'ola', 'bom', 'boa', 'tarde', 'noite', 'dia', 'obrigado', 'obrigada', 'controle', 'basico', 'basica', 'publico', 'publicos', 'servico', 'servicos', 'via', 'oficio', 'criado', 'criada', 'criados', 'criadas', 'criou', 'quem', 'edicao', 'editado', 'editada', 'editou', 'alteracao', 'alterado', 'alterou', 'lancou', 'mexeu', 'auditoria', 'historico']);
 for (const m of [...MESES, ...MES_ABREV]) PARADAS.add(norm(m));
 for (const w of ['pendente', 'pendentes', 'aguardando', 'aberto', 'abertos', 'aberta', 'abertas', 'concluido', 'concluidos', 'concluida', 'concluidas', 'finalizado', 'finalizados', 'resolvido', 'resolvidos', 'atrasado', 'atrasados', 'atrasada', 'atrasadas', 'vencido', 'vencidos', 'vencida', 'vencidas', 'andamento', 'pago', 'pagos', 'paga', 'pagas', 'pagar', 'quitado', 'quitadas', 'subitem', 'subitens', 'observacao', 'observacoes', 'obs', 'completo', 'completa', 'detalhado', 'detalhada', 'lista', 'listagem', 'requisicao', 'requisicoes', 'so', 'somente', 'apenas', 'situacao', 'nao', 'prazo', 'atraso']) PARADAS.add(w);
 
 // ── filtros do pedido escrito ──
 export type Situacao = 'pend' | 'done' | 'late' | 'doing';
-export type Filtro = {sit?: Situacao; resp?: string; busca?: string; subs?: boolean; obs?: boolean; tipo?: string; req?: boolean};
+export type Filtro = {sit?: Situacao; resp?: string; busca?: string; subs?: boolean; obs?: boolean; aud?: boolean; tipo?: string; req?: boolean; campo?: string; valor?: string};
 // Palavras que encerram um nome de responsável ou um bairro escrito no meio do pedido.
 const FIM = `(?=\\s+(?:em|de|do|da|dos|das|no|na|nos|nas|pdf|texto|hoje|ontem|ultimos?|ultimas?|este|esse|neste|nesse|mes|ano|desde|tudo|bairro|localidade|rua|responsavel|so|somente|apenas|com|e|${MESES.map(norm).join('|')}|${MES_ABREV.join('|')})\\b|\\s+\\d|$)`;
 const RE_RESP = new RegExp(`\\b(?:do |da |pelo |pela )?responsavel(?: e)?\\s+([a-z0-9 ]+?)${FIM}`);
@@ -147,6 +147,7 @@ export function lerFiltros(texto: string): {f: Filtro; resto: string} {
   else if (/ (conclu[a-z]*|finalizad[oa]s?|resolvid[oa]s?|pag[oa]s?|quitad[oa]s?|em dia) /.test(n)) f.sit = 'done';
   if (/ (sub ?itens?|subitem|completo|completa|detalhad[oa]) /.test(n)) f.subs = true;
   if (/ (observac[a-z]*|obs|completo|completa|detalhad[oa]) /.test(n)) f.obs = true;
+  if (/ (criad[oa]s? por|quem (criou|lancou|editou|alterou|mexeu)|ultima (edicao|alteracao)|editad[oa]s? por|alterad[oa]s? por|auditoria|historico|completo|completa|detalhad[oa]) /.test(n)) f.aud = true;
   const t = n.match(/ (agua|energia|luz|telefone|internet|seguros?|aluguel|gas) /);
   if (t) f.tipo = TIPOS_CONTA[t[1]];
   if (/ requisic[a-z]* /.test(n)) f.req = true;
@@ -162,10 +163,12 @@ export function filtrosLabel(f: Filtro | undefined, sitTxt: Partial<Record<Situa
   if (f.tipo) out.push(`Tipo: ${f.tipo}`);
   if (f.resp) out.push(`Responsável: ${f.resp.toUpperCase()}`);
   if (f.busca) out.push(`Com “${f.busca}”`);
-  if (f.subs && f.obs) out.push('com subitens e observações'); else if (f.subs) out.push('com subitens'); else if (f.obs) out.push('com observações');
+  if (f.campo && f.valor) out.push(`${f.campo}: “${f.valor}”`);
+  const com = [f.subs ? 'subitens' : '', f.obs ? 'observações' : '', f.aud ? 'quem criou e editou' : ''].filter(Boolean);
+  if (com.length) out.push('com ' + (com.length > 1 ? com.slice(0, -1).join(', ') + ' e ' + com[com.length - 1] : com[0]));
   return out.join(' · ');
 }
-export const temFiltro = (f: Filtro | undefined) => !!f && !!(f.sit || f.resp || f.busca || f.tipo);
+export const temFiltro = (f: Filtro | undefined) => !!f && !!(f.sit || f.resp || f.busca || f.tipo || (f.campo && f.valor));
 
 /** Palavras do pedido que podem nomear um espaço ou uma secretaria. */
 export function palavrasChave(texto: string) {

@@ -234,7 +234,8 @@
   ✏️ Editar, "Como recebe" + várias secretarias/grupos. Teste: `tests/avisos-resumos.test.mjs` (`SHOW=1` imprime exemplos).
 - Relatórios pelo bot do Telegram (função `telegram-bot`, 12/12/2026): texto e PDF por botões (área → espaço → período →
   🔎 filtros → formato) ou por frase escrita ("saneamento novembro só pendentes pdf"). Filtros: situação, responsável,
-  palavra/bairro, tipo de conta, subitens, observações, requisições. Lê `items`, `contas`, `extintores`, `estoque` e
+  palavra/bairro, campo do formulário (um espaço por vez), tipo de conta, subitens, observações, quem criou e quem editou
+  (`created_by_name`/`updated_by_name`), requisições. Até 3.000 linhas por relatório (`LIMITE`; ~1 s de CPU). Lê `items`, `contas`, `extintores`, `estoque` e
   `requisicoes`. Acesso: com `/vincular` o Telegram fica ligado ao login do site (`whatsapp_recipients.user_id`, confirmado
   em `js/telegram-vincular.js` → `pms_telegram_vincular`) e o bot mostra o mesmo que o site (`pms_bot_grupos`,
   `pms_bot_module_allows`, iguais a `pms_my_group_ids`); sem vínculo, só os espaços de Demandas do alcance dos avisos

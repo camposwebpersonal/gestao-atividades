@@ -8,7 +8,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, lerPeriodo, lerFormato, lerFiltros, filtrosLabel, acharAlvo, palavrasChave, norm, type Formato, type Filtro} from './periodo.ts';
-import {acesso, contagens, montar, texto, nomeArquivo, frase, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo} from './relatorio.ts';
+import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo} from './relatorio.ts';
 import {gerarPdf} from './pdf.ts';
 
 type Rec = Record<string, any>;
@@ -158,11 +158,13 @@ async function passoFiltro(chat: string, msgId: number | null, dest: Rec, st: Re
   if (t === 'contas') rows.push([['Luz', 'Luz'], ['Água', 'Água'], ['Seguro', 'Seguro'], ['Todos os tipos', '']].map(([l, v]) => btn(marca((f.tipo || '') === v, l), 'ft:' + v)));
   if (t === 'itens') rows.push([btn(f.resp ? `👤 ${cut(f.resp.toUpperCase(), 18)}` : '👤 Responsável', 'fr')]);
   rows.push([btn(f.busca ? `🔎 “${cut(f.busca, 18)}”` : t === 'itens' ? '🔎 Palavra ou bairro' : '🔎 Palavra', 'fb')]);
+  if (t === 'itens' && sel.grp && sel.grp !== '*') rows.push([btn(f.campo && f.valor ? `📋 ${cut(f.campo, 14)}: “${cut(f.valor, 12)}”` : '📋 Campo do formulário', 'fk')]);
   const toggles: Rec[] = [];
   if (t === 'itens') toggles.push(btn(marca(!!f.subs, 'Subitens'), 'fx:s'));
   toggles.push(btn(marca(!!f.obs, 'Observações'), 'fx:o'));
   if (t === 'estoque') toggles.push(btn(marca(!!f.req, 'Requisições'), 'fx:r'));
   rows.push(toggles);
+  rows.push([btn(marca(!!f.aud, 'Quem criou e quem editou'), 'fx:a')]);
   rows.push([btn('🧹 Limpar', 'fc'), btn('✅ Pronto', 'fo')]);
   const ft = filtroTxt(t, f);
   await show(chat, msgId, `<b>${esc(await rotulo(dest, sel))}</b>\n🔎 <b>Filtros</b>${ft ? `\n${esc(ft)}` : '\nNenhum filtro: vem tudo.'}\n\nToque para ligar ou desligar. Depois, ✅ Pronto.`, {inline_keyboard: rows.filter(r => r.length)});
@@ -211,7 +213,7 @@ const AJUDA = `❓ <b>Como pedir um relatório</b>
 
 1. Toque em <b>📊 Pedir relatório</b>.
 2. Escolha a área, o espaço e o período.
-3. Se quiser, toque em <b>🔎 Filtrar</b>: situação, responsável, palavra ou bairro, subitens e observações.
+3. Se quiser, toque em <b>🔎 Filtrar</b>: situação, responsável, palavra ou bairro, campo do formulário, subitens, observações e quem criou e editou.
 4. Escolha receber em <b>texto</b>, em <b>PDF</b> ou os dois.
 
 Ou escreva o pedido do seu jeito, por exemplo:
@@ -220,7 +222,8 @@ Ou escreva o pedido do seu jeito, por exemplo:
 • <i>postes este mês bairro Centro</i>
 • <i>contas de luz vencidas</i>
 • <i>extintores</i>
-• <i>saneamento novembro completo</i> (com subitens e observações)
+• <i>saneamento novembro completo</i> (com subitens, observações e quem criou e editou)
+• <i>frota este ano quem criou</i>
 
 🔐 <b>/vincular</b> liga este Telegram ao seu login do site: aí você pede tudo o que vê no site, e só isso.
 <b>/desvincular</b> desfaz a ligação.`;
@@ -322,8 +325,29 @@ async function aoReceber(update: Rec) {
       else if (d === 'fx:s') { f.subs = !f.subs || undefined; st.sel.f = f; }
       else if (d === 'fx:o') { f.obs = !f.obs || undefined; st.sel.f = f; }
       else if (d === 'fx:r') { f.req = !f.req || undefined; st.sel.f = f; }
+      else if (d === 'fx:a') { f.aud = !f.aud || undefined; st.sel.f = f; }
       await gravarEstado(chat, dest, st);
       return passoFiltro(chat, msgId, dest, st);
+    }
+    // campo do formulário: lista os campos do espaço (sem contato e documentos) e pede o valor
+    if (d === 'fk' || d.startsWith('fk:')) {
+      if (!st.sel?.grp || st.sel.grp === '*' || !(await meus(dest)).some(g => g.id === st.sel.grp)) return passoFiltro(chat, msgId, dest, st);
+      if (d === 'fk:x') { const f: Filtro = {...(st.sel.f || {})}; delete f.campo; delete f.valor; st.sel.f = f; await gravarEstado(chat, dest, st); return passoFiltro(chat, msgId, dest, st); }
+      if (d === 'fk') {
+        const {data: tpl} = await db.from('field_templates').select('field_name,order_num').eq('atividade_id', st.sel.grp).order('order_num').limit(200);
+        const vistos = new Set<string>(), campos: string[] = [];
+        for (const t of tpl || []) { const nome = String(t.field_name || '').trim(), k = norm(nome); if (!k || vistos.has(k) || isSensivel(nome)) continue; vistos.add(k); campos.push(nome); if (campos.length >= 16) break; }
+        if (!campos.length) return show(chat, msgId, 'Este espaço não tem campos de formulário para filtrar. Use 🔎 Palavra ou bairro.', {inline_keyboard: [[btn('⬅️ Voltar aos filtros', 'fl')]]});
+        st.campos = campos; await gravarEstado(chat, dest, st);
+        const rows: Rec[][] = chunk(campos.map((c, i) => btn(cut(c, 30), 'fk:' + i)), 2);
+        if (st.sel.f?.campo) rows.push([btn('🧹 Tirar este filtro', 'fk:x')]);
+        rows.push([btn('⬅️ Voltar aos filtros', 'fl')]);
+        return show(chat, msgId, '📋 <b>Qual campo do formulário?</b>\nDepois você escreve o valor que quer (ou parte dele).', {inline_keyboard: rows});
+      }
+      const nome = (st.campos || [])[Number(d.slice(3))];
+      if (!nome) return passoFiltro(chat, msgId, dest, st);
+      st.await = 'campo'; st.campoNome = nome; await gravarEstado(chat, dest, st);
+      return send(chat, `📋 Escreva o valor de <b>${esc(nome)}</b> (ou parte dele). Para tirar este filtro, escreva <b>todos</b>.`, {force_reply: true, input_field_placeholder: 'Ex.: Centro'});
     }
     if (d === 'fr' || d === 'fb') {
       st.await = d === 'fr' ? 'resp' : 'busca'; await gravarEstado(chat, dest, st);
@@ -333,6 +357,12 @@ async function aoReceber(update: Rec) {
     return;
   }
 
+  if (st.await === 'campo' && txt && !txt.startsWith('/')) {
+    const v = norm(txt).slice(0, 60), f: Filtro = {...(st.sel?.f || {})};
+    if (!v || v === 'todos' || v === 'tudo' || !st.campoNome) { delete f.campo; delete f.valor; } else { f.campo = String(st.campoNome).slice(0, 60); f.valor = v; }
+    st.await = null; delete st.campoNome; st.sel = {...(st.sel || {}), f}; await gravarEstado(chat, dest, st);
+    return passoFiltro(chat, null, dest, st);
+  }
   if ((st.await === 'resp' || st.await === 'busca') && txt && !txt.startsWith('/')) {
     const v = norm(txt).slice(0, 60), f: Filtro = {...(st.sel?.f || {})};
     if (!v || v === 'todos' || v === 'tudo') delete f[st.await === 'resp' ? 'resp' : 'busca']; else f[st.await === 'resp' ? 'resp' : 'busca'] = v;

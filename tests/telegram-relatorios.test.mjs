@@ -62,7 +62,7 @@ const tables = {
     {atividade_id: 'g1', field_name: 'TELEFONE DE CONTATO', order_num: 2},
   ],
   items: [
-    {id: 'i1', atividade_id: 'g1', description: 'Rua A <esgoto>', status: 'pendente', concluded: 0, deadline_date: '2026-11-20', created_at: '2026-11-05T12:00:00Z', extra_fields: {BAIRRO: 'Centro', 'TELEFONE DE CONTATO': '87999990000'}},
+    {id: 'i1', atividade_id: 'g1', description: 'Rua A <esgoto>', status: 'pendente', concluded: 0, deadline_date: '2026-11-20', created_at: '2026-11-05T12:00:00Z', created_by_name: 'MARIA', updated_at: '2026-11-07T15:00:00Z', updated_by_name: 'JOSE', extra_fields: {BAIRRO: 'Centro', 'TELEFONE DE CONTATO': '87999990000'}},
     {id: 'i2', atividade_id: 'g1', description: 'Rua B', status: 'concluido', concluded: 1, conclusion_date: '2026-11-10', created_at: '2026-11-08T12:00:00Z', extra_fields: {BAIRRO: 'Alto'}},
     {id: 'i3', atividade_id: 'g1', description: 'Rua C', status: 'pendente', concluded: 0, created_at: '2026-10-08T12:00:00Z', extra_fields: {}},
     {id: 'L1', atividade_id: 'gk', description: 'Escola Municipal', created_at: '2026-01-01T12:00:00Z', concluded: 0},
@@ -117,7 +117,9 @@ assert.deepEqual(lerFiltros('saneamento novembro só pendentes pdf').f, {sit: 'p
 assert.equal(lerFiltros('obras responsável nego em dezembro').f.resp, 'nego');
 assert.equal(lerFiltros('iluminação bairro centro este mês').f.busca, 'centro');
 assert.deepEqual(lerFiltros('contas de energia vencidas').f, {sit: 'late', tipo: 'Luz'});
-assert.deepEqual(lerFiltros('saneamento "sitio novo" completo').f, {busca: 'sitio novo', subs: true, obs: true});
+assert.deepEqual(lerFiltros('saneamento "sitio novo" completo').f, {busca: 'sitio novo', subs: true, obs: true, aud: true});
+assert.equal(lerFiltros('frota este ano quem criou').f.aud, true);
+assert.equal(lerFiltros('saneamento última edição').f.aud, true);
 assert.equal(semFone('JUNIOR CESAR 87 9 9618 6025'), 'JUNIOR CESAR');
 
 const r = await montar(db, todos.filter(g => g.id === 'g1'), periodo('mesp', NOW), NOW);
@@ -141,6 +143,12 @@ assert.match(so.filtros, /aguardam/);
 assert.ok(so.linhas[0].detalhes.some(d => /Trecho 1/.test(d)), 'subitens embaixo do lançamento');
 assert.equal((await montar(db, g1, periodo('mesp', NOW), NOW, {busca: 'alto'})).total, 1, 'busca nos campos (bairro)');
 assert.equal((await montar(db, g1, periodo('tudo', NOW), NOW, {busca: '8799999'})).total, 0, 'telefone não serve de busca');
+// campo do formulário e quem criou/editou
+const porCampo = await montar(db, g1, periodo('tudo', NOW), NOW, {campo: 'BAIRRO', valor: 'centro', aud: true});
+assert.deepEqual(porCampo.linhas.map(l => l.id), ['i1'], 'filtro por campo do formulário');
+assert.match(porCampo.filtros, /BAIRRO: “centro”.*quem criou e editou/);
+assert.ok(porCampo.linhas[0].detalhes.some(d => /Criado por MARIA em 05\/11\/2026 · Última edição por JOSE em 07\/11\/2026/.test(d)));
+assert.equal((await montar(db, g1, periodo('tudo', NOW), NOW, {campo: 'BAIRRO', valor: 'norte'})).total, 0);
 const frota = await montar(db, adm.filter(g => g.id === 'gf'), periodo('mesp', NOW), NOW);
 assert.equal(frota.linhas[0].responsavel, 'JUNIOR', 'telefone sai do responsável');
 assert.doesNotMatch(texto(frota, 'R'), /9618/);

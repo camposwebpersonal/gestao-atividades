@@ -46,7 +46,7 @@ export const reais = (n: number) => 'R$ ' + n.toLocaleString('pt-BR', {minimumFr
 
 // Dados pessoais de contato e documentos nunca saem nos relatórios (só o necessário para acompanhar).
 const SENSIVEL = /contato|telefone|fone|celular|whats|cpf|\brg\b|identidade|nis\b|cartao sus|cns\b|e ?mail|nascimento|renda|senha|pix|conta bancaria|agencia|documentos? drive|endereco residencial/;
-const isSensivel = (nome: string) => SENSIVEL.test(norm(nome));
+export const isSensivel = (nome: string) => SENSIVEL.test(norm(nome));
 
 /** Espaços que nunca saem pelo Telegram: cadastros e tudo da Secretaria da Mulher (dados protegidos). */
 function bloqueado(g: Rec, secName: string, modulo: string) {
@@ -138,7 +138,19 @@ const numBR = (v: unknown) => { const s = String(v ?? '').replace(/[^\d,.-]/g, '
 const casaSit = (tom: Linha['tom'], concluido: boolean, sit?: Situacao) => !sit || (sit === 'done' ? concluido : sit === 'pend' ? !concluido : sit === 'late' ? tom === 'late' : tom === 'doing');
 const contem = (alvo: string, txts: unknown[]) => { const k = norm(alvo); return !k || txts.some(t => norm(t).includes(k)); };
 
-export const LIMITE = 1500;
+export const LIMITE = 3000;
+
+/** "Criado por Fulano em 01/12/2026 · Última edição por Beltrano em 05/12/2026" (opção "quem criou e editou"). */
+function auditoria(r: Rec, f: Filtro) {
+  if (!f.aud) return undefined;
+  const partes: string[] = [];
+  if (r.created_at || r.created_by_name) partes.push(`Criado${r.created_by_name ? ' por ' + cut(semFone(r.created_by_name), 40) : ''}${r.created_at ? ' em ' + dayRecife(r.created_at) : ''}`);
+  const editou = r.updated_at && (!r.created_at || Math.abs(Date.parse(r.updated_at) - Date.parse(r.created_at)) > 60_000);
+  if (editou) partes.push(`Última edição${r.updated_by_name ? ' por ' + cut(semFone(r.updated_by_name), 40) : ''} em ${dayRecife(r.updated_at)}`);
+  return partes.length ? partes.join(' · ') : undefined;
+}
+const dets = (xs: (string | undefined | false)[]) => { const d = xs.filter(Boolean) as string[]; return d.length ? d : undefined; };
+const AUD = ',created_at,created_by_name,updated_at,updated_by_name';
 
 function base(tipo: Tipo, rot: Rot, p: Periodo, f: Filtro | undefined) {
   return {tipo, rot, periodo: p, extras: [] as string[], resumo: '', antigosConcluidos: 0, cortados: 0, semResponsavel: false, semPeriodo: false,
@@ -171,13 +183,13 @@ export async function montar(db: any, grupos: Grupo[], p: Periodo, now = Date.no
 export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Date.now(), f: Filtro = {}): Promise<Relatorio> {
   const ids = grupos.map(g => g.id), umGrupo = grupos.length === 1;
   const {desde, ate} = limitesUtc(p);
-  const filtrado = !!(f.sit || f.resp || f.busca);
+  const filtrado = !!(f.sit || f.resp || f.busca || (f.campo && f.valor));
   const ler = (l: string[]) => todas(() => {
-    let q = db.from('items').select('id,atividade_id,description,status,concluded,conclusion_date,deadline_date,responsaveis,observacao,extra_fields,created_at').in('atividade_id', l);
+    let q = db.from('items').select('id,atividade_id,description,status,concluded,conclusion_date,deadline_date,responsaveis,observacao,extra_fields' + AUD).in('atividade_id', l);
     if (desde) q = q.gte('created_at', desde);
     if (ate) q = q.lt('created_at', ate);
     return q.order('created_at', {ascending: true});
-  }, filtrado ? 6000 : LIMITE + 1);
+  }, filtrado ? 8000 : LIMITE + 1);
   let rows = ids.length ? await porLotes(ids, ler) : [];
   rows.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   const hoje = hojeRecife(now);
@@ -185,6 +197,7 @@ export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Da
     const ef = extraOf(r);
     if (!casaSit(situacao(r, hoje).tom, Number(r.concluded) === 1, f.sit)) return false;
     if (f.resp && !contem(f.resp, [r.responsaveis])) return false;
+    if (f.campo && f.valor && !contem(f.valor, [val(ef, f.campo)])) return false;
     if (f.busca && !contem(f.busca, [r.description, r.observacao, r.responsaveis, ...Object.entries(ef).filter(([k, v]) => !isSensivel(k) && typeof v !== 'object').map(([, v]) => v)])) return false;
     return true;
   });
@@ -242,6 +255,7 @@ export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Da
     const det = sb.slice(0, 12);
     if (sb.length > 12) det.push(`↳ … e mais ${sb.length - 12} subitens`);
     if (f.obs && String(r.observacao || '').trim()) det.push('Obs.: ' + cut(semFone(r.observacao), 300));
+    const au = auditoria(r, f); if (au) det.push(au);
     return {id: r.id, grupo: String(nomeGrupo.get(r.atividade_id) || ''), nome: cut(nome || 'Sem nome', 160), criado: dayRecife(r.created_at), situacao: s.txt, tom: s.tom,
       concluido: Number(r.concluded) === 1, prazo: day(r.deadline_date), responsavel: cut(semFone(r.responsaveis), 60), campos: colunas.map(c => cut(val(ef, c), 160)),
       detalhes: det.length ? det : undefined, link: `${SITE}#foco/items/${encodeURIComponent(r.id)}`};
@@ -268,7 +282,7 @@ export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Da
 const mesesInteiros = (p: Periodo) => !!(p.from && p.to && p.from.endsWith('-01') && new Date(Date.parse(p.to + 'T12:00:00Z') + 86400000).toISOString().slice(8, 10) === '01');
 export async function montarContas(db: any, grupos: Grupo[], p: Periodo, now = Date.now(), f: Filtro = {}): Promise<Relatorio> {
   const ids = grupos.map(g => g.id), hoje = hojeRecife(now), umGrupo = grupos.length === 1;
-  const rows = await porLotes(ids, l => todas(() => db.from('contas').select('id,atividade_id,valor,extra_fields').in('atividade_id', l).order('id'), 20000));
+  const rows = await porLotes(ids, l => todas(() => db.from('contas').select('id,atividade_id,valor,extra_fields' + AUD).in('atividade_id', l).order('id'), 20000));
   const locaisIds = new Set<string>(), unidIds = new Set<string>();
   const dados = rows.map(r => { const e = extraOf(r); if (e.item_id) locaisIds.add(String(e.item_id)); if (e.subitem_id) unidIds.add(String(e.subitem_id)); return {r, e}; });
   const ref = (e: Rec) => { const m = String(e.mes_ano || '').match(/^(\d{1,2})\/(\d{4})$/); return m ? `${m[2]}-${m[1].padStart(2, '0')}-01` : ''; };
@@ -295,7 +309,7 @@ export async function montarContas(db: any, grupos: Grupo[], p: Periodo, now = D
     const l: Linha = {id: r.id, grupo: umGrupo ? local : String(nomeGrupo.get(r.atividade_id) || ''), nome: cut(unid && norm(unid) !== norm(local) ? `${local} · ${unid}` : local, 160),
       criado: String(e.mes_ano || '').trim() || (venc ? day(venc).slice(3) : ''), situacao: s.txt, tom: s.tom, concluido: pago, prazo: day(venc), responsavel: '',
       campos: [String(e.tipo || '').trim(), cut(e.fornecedor || '', 60), valor ? reais(valor) : '—', cut(e.numero_fatura || e.inscricao || '', 40)],
-      detalhes: f.obs && String(e.observacao || '').trim() ? ['Obs.: ' + cut(e.observacao, 200)] : undefined, link: `${SITE}#activity/${encodeURIComponent(r.atividade_id)}`};
+      detalhes: dets([f.obs && String(e.observacao || '').trim() && 'Obs.: ' + cut(e.observacao, 200), auditoria(r, f)]), link: `${SITE}#activity/${encodeURIComponent(r.atividade_id)}`};
     return {valor, e, l};
   };
   const itens = sel.map(conta).filter(x => casaSit(x.l.tom, x.l.concluido, f.sit) && (!f.busca || contem(f.busca, [x.l.nome, x.l.campos[1], x.l.campos[3], x.e.observacao])));
@@ -319,7 +333,7 @@ export async function montarContas(db: any, grupos: Grupo[], p: Periodo, now = D
 export async function montarExtintores(db: any, p: Periodo, now = Date.now(), f: Filtro = {}): Promise<Relatorio> {
   const hoje = hojeRecife(now);
   const [rows, {data: abas}] = await Promise.all([
-    todas(() => db.from('extintores').select('id,inventory_code,registro_tipo,categoria,setor_responsavel,local_nome,local_tipo,placa,veiculo_modelo,tipo_extintor,agente_extintor,capacidade,unidade_capacidade,data_vencimento,status,observacao,aba_id').order('local_nome'), 5000),
+    todas(() => db.from('extintores').select('id,inventory_code,registro_tipo,categoria,setor_responsavel,local_nome,local_tipo,placa,veiculo_modelo,tipo_extintor,agente_extintor,capacidade,unidade_capacidade,data_vencimento,status,observacao,aba_id,created_at,updated_at').order('local_nome'), 5000),
     db.from('extintor_abas').select('id,nome').limit(500),
   ]);
   const aba = new Map<string, string>((abas || []).map((a: Rec) => [a.id, String(a.nome || '').trim()]));
@@ -331,7 +345,7 @@ export async function montarExtintores(db: any, p: Periodo, now = Date.now(), f:
     const tipo = [r.tipo_extintor, r.agente_extintor, r.capacidade ? `${r.capacidade}${r.unidade_capacidade ? ' ' + r.unidade_capacidade : ''}` : ''].filter(Boolean).join(' · ');
     return {id: r.id, grupo: aba.get(r.aba_id) || String(r.categoria || r.registro_tipo || 'Outros'), nome: cut(local, 120), criado: String(r.inventory_code || '—'),
       situacao: s.txt, tom: s.tom, concluido: s.tom === 'done', prazo: day(venc), responsavel: '', campos: [cut(tipo, 60), day(venc) || '—', cut(r.setor_responsavel || '', 60)],
-      detalhes: f.obs && String(r.observacao || '').trim() ? ['Obs.: ' + cut(r.observacao, 200)] : undefined, link: SITE} as Linha;
+      detalhes: dets([f.obs && String(r.observacao || '').trim() && 'Obs.: ' + cut(r.observacao, 200), auditoria(r, f)]), link: SITE} as Linha;
   });
   const linhas = todasLinhas.filter(l => casaSit(l.tom, l.concluido, f.sit) && (!f.busca || contem(f.busca, [l.nome, l.grupo, l.campos.join(' ')])));
   return fechar({...base('extintores', ROT_EXT, {...p, label: 'Situação atual', curto: 'hoje'}, f), semPeriodo: true, semResponsavel: true,
@@ -341,25 +355,25 @@ export async function montarExtintores(db: any, p: Periodo, now = Date.now(), f:
 // ── estoque e requisições ──
 export async function montarEstoque(db: any, grupos: Grupo[], p: Periodo, _now = Date.now(), f: Filtro = {}): Promise<Relatorio> {
   const ids = grupos.map(g => g.id), nomeGrupo = new Map(grupos.map(g => [g.id, g.name]));
-  const rows = await porLotes(ids, l => todas(() => { let q = db.from('estoque').select('id,atividade_id,produto,tipo,quantidade,unidade,valor_total,data,destino,observacao').in('atividade_id', l); if (p.from) q = q.gte('data', p.from); if (p.to) q = q.lte('data', p.to); return q.order('data'); }, 6000));
+  const rows = await porLotes(ids, l => todas(() => { let q = db.from('estoque').select('id,atividade_id,produto,tipo,quantidade,unidade,valor_total,data,destino,observacao' + AUD).in('atividade_id', l); if (p.from) q = q.gte('data', p.from); if (p.to) q = q.lte('data', p.to); return q.order('data'); }, 6000));
   const filtrados = rows.filter(r => !f.busca || contem(f.busca, [r.produto, r.destino, r.observacao]));
   const linhas: Linha[] = filtrados.map(r => ({
     id: r.id, grupo: String(nomeGrupo.get(r.atividade_id) || ''), nome: cut(r.produto || 'Produto', 120), criado: day(r.data), situacao: String(r.tipo || 'Movimentação'), tom: /sai|said/i.test(norm(r.tipo)) ? 'doing' : 'done',
     concluido: true, prazo: '', responsavel: '', campos: [`${r.quantidade ?? ''} ${r.unidade || ''}`.trim(), Number(r.valor_total) ? reais(Number(r.valor_total)) : '—', cut(r.destino || '', 60)],
-    detalhes: f.obs && String(r.observacao || '').trim() ? ['Obs.: ' + cut(r.observacao, 200)] : undefined}));
+    detalhes: dets([f.obs && String(r.observacao || '').trim() && 'Obs.: ' + cut(r.observacao, 200), auditoria(r, f)])}));
   const soma = filtrados.reduce((a, r) => a + (Number(r.valor_total) || 0), 0);
   return fechar({...base('estoque', ROT_EST, p, f), semResponsavel: true, extras: soma ? [`${reais(soma)} movimentados`] : [], titulo: grupos.length === 1 ? grupos[0].name : 'Estoque', secretaria: 'Estoque',
     linhas: linhas.slice(0, LIMITE), cortados: linhas.length > LIMITE ? 1 : 0, colunas: ['Quantidade', 'Valor', 'Destino'], umGrupo: grupos.length === 1, link: SITE});
 }
 export async function montarRequisicoes(db: any, grupos: Grupo[], p: Periodo, _now = Date.now(), f: Filtro = {}): Promise<Relatorio> {
   const ids = grupos.map(g => g.id), nomeGrupo = new Map(grupos.map(g => [g.id, g.name]));
-  const rows = await porLotes(ids, l => todas(() => { let q = db.from('requisicoes').select('id,atividade_id,numero,data,origem,destino,observacao,itens,status').in('atividade_id', l); if (p.from) q = q.gte('data', p.from); if (p.to) q = q.lte('data', p.to); return q.order('data'); }, 6000));
+  const rows = await porLotes(ids, l => todas(() => { let q = db.from('requisicoes').select('id,atividade_id,numero,data,origem,destino,observacao,itens,status' + AUD).in('atividade_id', l); if (p.from) q = q.gte('data', p.from); if (p.to) q = q.lte('data', p.to); return q.order('data'); }, 6000));
   const linhas: Linha[] = rows.map(r => {
     const feito = /atendid|entreg|conclu|finaliz/.test(norm(r.status));
     const itens = Array.isArray(r.itens) ? r.itens : [];
     return {id: r.id, grupo: String(nomeGrupo.get(r.atividade_id) || ''), nome: `Nº ${r.numero ?? '—'}`, criado: day(r.data), situacao: String(r.status || 'Aberta'), tom: feito ? 'done' : 'pending', concluido: feito,
       prazo: '', responsavel: '', campos: [cut(r.origem || '', 50), cut(r.destino || '', 50), `${itens.length} ${itens.length === 1 ? 'item' : 'itens'}`],
-      detalhes: f.obs && String(r.observacao || '').trim() ? ['Obs.: ' + cut(r.observacao, 200)] : undefined} as Linha;
+      detalhes: dets([f.obs && String(r.observacao || '').trim() && 'Obs.: ' + cut(r.observacao, 200), auditoria(r, f)])} as Linha;
   }).filter(l => casaSit(l.tom, l.concluido, f.sit) && (!f.busca || contem(f.busca, [l.nome, ...l.campos])));
   return fechar({...base('estoque', ROT_REQ, p, f), semResponsavel: true, titulo: 'Requisições', secretaria: 'Estoque', linhas: linhas.slice(0, LIMITE), cortados: linhas.length > LIMITE ? 1 : 0,
     colunas: ['Origem', 'Destino', 'Itens'], umGrupo: grupos.length === 1, link: SITE});
