@@ -67,6 +67,45 @@ async function noOverflow(page, where) {
   await page.press('.ajr-ask input', 'Enter');
   await page.waitForFunction(() => /AGRICULTURA/.test(document.querySelector('.ajr-chat .ajr-msg:not(.me):last-child')?.textContent || ''));
   await settle(page);
+
+  // 3b) Botão da setinha (como no celular): toda frase tem resposta, e a resposta aparece na tela.
+  // Erro real de 12/12/2026: a conversa crescia para fora da tela e parecia que nada acontecia.
+  const sendBtn = page.locator('.ajr-ask .send');
+  const press = () => (W < 900 ? sendBtn.tap() : sendBtn.click());
+  async function perguntaNoBotao(q, re) {
+    const antes = await page.locator('.ajr-chat .ajr-msg').count();
+    await page.fill('.ajr-ask input', q);
+    await press();
+    await page.waitForFunction(([n, src]) => {
+      const ms = document.querySelectorAll('.ajr-chat .ajr-msg');
+      const last = ms[ms.length - 1];
+      return ms.length >= n + 2 && last && !last.querySelector('.ajr-typing') && new RegExp(src, 'i').test(last.textContent);
+    }, [antes, re.source]);
+    await page.waitForTimeout(500);
+    const vis = await page.evaluate(() => {
+      const chat = document.querySelector('.ajr-chat').getBoundingClientRect();
+      const ms = document.querySelectorAll('.ajr-chat .ajr-msg');
+      const r = ms[ms.length - 1].getBoundingClientRect();
+      const top = Math.max(r.top, chat.top, 0), bottom = Math.min(r.bottom, chat.bottom, innerHeight);
+      return {seen: bottom - top, chat: chat.height, vh: innerHeight};
+    });
+    assert.ok(vis.seen >= Math.min(60, vis.chat - 10), `resposta para "${q}" ficou fora da tela: ` + JSON.stringify(vis));
+    assert.equal(await page.inputValue('.ajr-ask input'), '', 'a caixa de pergunta não foi limpa');
+  }
+  await perguntaNoBotao('solicitação de luminária', /Entendi|Achei|registrar/);
+  await perguntaNoBotao('solicitação de estrada', /registrar/);
+  assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child [data-create]', {hasText: 'ESTRADAS'}).count() >= 1, 'pedido sem o grupo para lançar');
+  await perguntaNoBotao('xyzabc qualquer coisa', /Entendi/);
+  assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-btn', {hasText: 'Procurar'}).count() >= 1, 'sem caminho quando não sabe responder');
+  await perguntaNoBotao('obrigado', /Por nada/);
+  await perguntaNoBotao('oi', /Que bom ter você/);
+  await page.fill('.ajr-ask input', '   ');
+  await press();
+  await page.locator('.ajr-ask-hint').waitFor({state: 'visible'});
+  await page.fill('.ajr-ask input', 'a');
+  await page.locator('.ajr-ask-hint').waitFor({state: 'detached'});
+  await page.fill('.ajr-ask input', '');
+  await settle(page);
   await noOverflow(page, 'conversa');
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-win'))), []);
   await page.screenshot({path: `${SHOTS}/3-conversa-${W}.png`});

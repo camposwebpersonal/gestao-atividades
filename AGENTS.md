@@ -796,5 +796,7 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 - Grátis e local: nada de serviço pago de IA, nada gravado no banco. Respostas em `ENTRIES` (passos curtos + "Mostrar onde fica", que destaca o botão real na tela). Busca sem acento e com sinônimos (`SIN`). Voz pelo próprio navegador, quando existir.
 - Só mostra o que o usuário pode abrir: cada resposta tem `pode()`, e "Ir direto para" usa `userCanSeeSecretaria`, `userCan`, `userCanGroup`, `S.isAdmin`, `S.canViewTrash`.
 - Ao criar um botão ou tela nova importante, acrescente a resposta em `ENTRIES` e, se fizer sentido, a dica em `TIPS`.
+- Toda frase recebe resposta (regra do Ricardo: ninguém pode se sentir abandonado). `reply()` responde conversa curta (oi, obrigado, ajuda), "solicitação/pedido de X" (abre o grupo X e destaca ＋ Criar item), lugares por parte do nome (`PLACE_SYN` para palavras do dia a dia, ex.: lâmpada → luminárias) e, sem resposta, sempre oferece "Procurar nos lançamentos" e os gestos. Erros caem numa resposta amigável. Envio vazio mostra o aviso `.ajr-ask-hint`.
+- `.ajr-body` precisa de `grid-template-rows:minmax(0,1fr)` e `.ajr-chat` de `min-height:0`: sem isso a conversa cresce para fora da tela e parece que o envio não fez nada (erro real de 12/12/2026). O teste toca na setinha e confere que a resposta aparece.
 - O robô some (`.ajr-off`) quando há modal, busca, menu do celular ou outra janela por cima.
 - Teste: `tests/ajuda-robo.browser.cjs` (390, 768 e 1366).
