@@ -52,3 +52,15 @@
 @media (prefers-reduced-motion:no-preference){
   #content .card-btn.sf-done:active{transform:scale(.96)}
 }
+
+/* Tablet deitado e notebook pequeno (961–1280px): o cabeçalho cabia só a partir
+   de ~1100px e o botão Sair ficava cortado. Busca encolhe, nome vira só a bolinha,
+   botões em uma linha só. */
+@media (min-width:961px) and (max-width:1280px){
+  #navbar .global-search-wrap{min-width:0!important;flex:1 1 160px;padding:0 11px}
+  #navbar .global-search-shortcut{display:none}
+  #navbar .user-chip span{display:none}
+  #navbar .user-chip{padding:4px;border-radius:50%}
+  #navbar .btn-system,#navbar .btn-logout{flex-direction:row;white-space:nowrap;padding:6px 10px;gap:5px}
+  #navbar{gap:8px}
+}
