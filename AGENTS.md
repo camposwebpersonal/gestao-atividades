@@ -232,6 +232,16 @@
   `aviso_resumos_execucoes` (único por tipo+período, sem envio duplo). Dados: `pms_resumo_registros`, `pms_resumo_atrasados`,
   `pms_resumo_novos` (só service_role). Painel 🔔 Avisos: cartão "🗞️ Resumos automáticos" (horários + prévia) e, em
   ✏️ Editar, "Como recebe" + várias secretarias/grupos. Teste: `tests/avisos-resumos.test.mjs` (`SHOW=1` imprime exemplos).
+- Relatórios pelo bot do Telegram (função `telegram-bot`, 12/12/2026): texto e PDF por botões (área → espaço → período →
+  🔎 filtros → formato) ou por frase escrita ("saneamento novembro só pendentes pdf"). Filtros: situação, responsável,
+  palavra/bairro, campo do formulário (um espaço por vez), tipo de conta, subitens, observações, quem criou e quem editou
+  (`created_by_name`/`updated_by_name`), requisições. Até 3.000 linhas por relatório (`LIMITE`; ~1 s de CPU). Lê `items`, `contas`, `extintores`, `estoque` e
+  `requisicoes`. Acesso: com `/vincular` o Telegram fica ligado ao login do site (`whatsapp_recipients.user_id`, confirmado
+  em `js/telegram-vincular.js` → `pms_telegram_vincular`) e o bot mostra o mesmo que o site (`pms_bot_grupos`,
+  `pms_bot_module_allows`, iguais a `pms_my_group_ids`); sem vínculo, só os espaços de Demandas do alcance dos avisos
+  (`noAlcance`). Nunca saem cadastros, Secretaria da Mulher, contatos nem documentos. Deploy: sempre os 4 arquivos juntos
+  (`index.ts`, `periodo.ts`, `relatorio.ts`, `pdf.ts`), `verify_jwt` desligado; depois `?setup=1` renova webhook e comandos.
+  Teste: `tests/telegram-relatorios.test.mjs`. O visual do PDF (`pdf.ts`) segue `docs/NEURO-UX.md`.
 
 ## Navegação coerente em TODAS as telas (regra permanente)
 
@@ -750,6 +760,12 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 - **＋ Lançar conta** (botão verde no topo de todas as abas; `ccOpenLancamentoModal` agora abre o mesmo formulário via `ccLancar`): passos numerados (local com busca → tipo em botões → mês + valor → vencimento + "já foi paga?"), sugestões pelo histórico do local (tipo mais comum, mês seguinte ao último, dia de vencimento de costume, última conta e média), valor no formato brasileiro (1.234,56), mês aceita 12/2026, dez 2026, 122026…, aviso de conta repetida (mesmo local+tipo+mês) e de valor fora do normal, "Salvar e lançar outra", "Desfazer" no aviso, "Mais detalhes" (leitura, consumo kWh/m³ em `consumo_m3` para Água, nº da fatura, inscrição, fornecedor, observação) e **📋 Várias de uma vez** (colar linhas da planilha: Local · Tipo · Mês · Valor · Vencimento · Pago; acha o local pelo nome ou conta contrato; repetidas vêm desmarcadas).
 - **🔎 Procurar contas** (2ª aba e porta na Visão geral): uma lista só, a busca do topo acha por local, conta contrato, inscrição, nº da fatura, fornecedor, valor (15,15), mês (dez 2026), secretaria, situação e observação; fichas A pagar / Vencidas / Pagas e por tipo, filtros de secretaria, mês e ordem, grupos por mês com totais, ações ✓ Pagar · ✏️ Editar · 📍 No local, PDF do que está na tela (`ccProcurarPdf`).
 - Testes: `tests/contas-facil.test.cjs` (peças puras + aba) e `tests/contas-facil.browser.cjs` (fluxo real, 360–1920px, contraste) — rodam no CI.
+
+## Site fácil: botões com nome e cor de intenção (pedido do Ricardo, 12/12/2026)
+- `js/site-facil.js` decora os botões de linha (`button.card-btn`) e o Excluir dos formulários: dá dica (title), aria-label e cor pela intenção — ✓ Concluir verde com texto, ↺ Reabrir âmbar, 🗑️ excluir em contorno vermelho (nunca bloco vermelho cheio), duplicar neutro. Botão novo de linha: use os mesmos `onclick` (toggleDone, deleteItem, duplicarItem, openItemModal) que ele já reconhece, ou acrescente a regra em `RULES`.
+- `css/site-facil.css` (antes do contrast-guard): Desfazer/Refazer só aparecem quando há o que desfazer; rodapé dos formulários (Salvar/Cancelar/Excluir) fica fixo embaixo e o Salvar repetido do topo some; estado vazio dos módulos explica o próximo passo; "Excluir selecionados" só aparece com grupos e fica apagado até marcar algum.
+- Textos dos formulários em linguagem do dia a dia ("Cor do card", "Ícone do card"). Não volte a usar rótulos técnicos.
+- Celular e tablet (o site é muito usado no celular): conferir sempre em 360, 390, 768 e 1024px. No tablet deitado (961–1280px) o cabeçalho encolhe a busca e esconde o nome do usuário para o Sair caber; no tablet (621–1099px) a linha do lançamento mostra o nome em cima e situação + botões juntos embaixo. Nada pode passar da largura da tela.
 
 ## Robozinho "PRECISA DE AJUDA?" (pedido do Ricardo, 12/12/2026)
 - `js/ajuda-robo.js` + `css/ajuda-robo.css`: robô flutuante (canto de baixo, acima do rodapé) em todas as telas com alguém logado. O clique abre a tela própria do assistente (tela cheia no celular, abas "Conversa" e "Ir direto para" até 860px).

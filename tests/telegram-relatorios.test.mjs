@@ -1,8 +1,9 @@
 // Relatórios pelo bot do Telegram: leitura do pedido escrito, permissões e texto do relatório.
 // Roda com o Node 22 (lê os .ts da função direto, sem compilar).
 import assert from 'node:assert/strict';
-import {periodo, lerPeriodo, lerDatas, lerFormato, acharAlvo, noPeriodo, limitesUtc} from '../supabase/functions/telegram-bot/periodo.ts';
-import {gruposPermitidos, montar, texto, nomeArquivo, frase} from '../supabase/functions/telegram-bot/relatorio.ts';
+import {periodo, lerPeriodo, lerDatas, lerFormato, lerFiltros, acharAlvo, noPeriodo, limitesUtc} from '../supabase/functions/telegram-bot/periodo.ts';
+import {gruposPermitidos, acesso, montar, texto, nomeArquivo, frase, semFone, EXTINTORES_ID} from '../supabase/functions/telegram-bot/relatorio.ts';
+import {gerarPdf} from '../supabase/functions/telegram-bot/pdf.ts';
 
 const NOW = Date.parse('2026-12-12T10:00:00Z'); // 07:00 em Recife
 
@@ -42,15 +43,31 @@ const tables = {
     {id: 'gm', name: 'ATENDIMENTOS', demanda_secretaria_id: 's3', extra_fields: {}},
     {id: 'cad-x', name: 'CADASTRO', demanda_secretaria_id: 's1', extra_fields: {}},
     {id: 'gc', name: 'CADASTRO PIPA', demanda_secretaria_id: 's2', extra_fields: {modulo: 'cadastros'}},
+    {id: 'gf', name: 'VEÍCULOS', demanda_secretaria_id: null, extra_fields: {}},
+    {id: 'gk', name: 'CONTROLE DE CONTAS', demanda_secretaria_id: null, extra_fields: {}},
   ],
+  contas: [
+    {id: 'c1', atividade_id: 'gk', valor: 100.5, extra_fields: JSON.stringify(JSON.stringify({tipo: 'Luz', item_id: 'L1', mes_ano: '11/2026', data_vencimento: '2026-11-20', pago: true, data_pagamento: '2026-11-18'}))},
+    {id: 'c2', atividade_id: 'gk', valor: 50, extra_fields: {tipo: 'Água', item_id: 'L1', subitem_id: 'U1', mes_ano: '11/2026', data_vencimento: '2026-12-01', pago: false}},
+    {id: 'c3', atividade_id: 'gk', valor: 70, extra_fields: {tipo: 'Luz', item_id: 'L2', mes_ano: '10/2026', data_vencimento: '2026-10-10', pago: false}},
+  ],
+  extintores: [
+    {id: 'e1', inventory_code: 'EX-01', local_nome: 'Escola A', tipo_extintor: 'PQS', capacidade: 4, unidade_capacidade: 'kg', data_vencimento: '2027-05-01', status: 'ativo', aba_id: 'a1'},
+    {id: 'e2', inventory_code: 'EX-02', placa: 'ABC1D23', veiculo_modelo: 'Gol', data_vencimento: '2027-01-01', status: 'necessita_recarga', aba_id: 'a2'},
+  ],
+  extintor_abas: [{id: 'a1', nome: 'Prédios'}, {id: 'a2', nome: 'Veículos'}],
+  subitems: [{id: 'U1', item_id: 'i1', description: 'Trecho 1', status: 'pendente', concluded: 0, order_num: 1}],
   field_templates: [
     {atividade_id: 'g1', field_name: 'BAIRRO', order_num: 1},
     {atividade_id: 'g1', field_name: 'TELEFONE DE CONTATO', order_num: 2},
   ],
   items: [
-    {id: 'i1', atividade_id: 'g1', description: 'Rua A <esgoto>', status: 'pendente', concluded: 0, deadline_date: '2026-11-20', created_at: '2026-11-05T12:00:00Z', extra_fields: {BAIRRO: 'Centro', 'TELEFONE DE CONTATO': '87999990000'}},
+    {id: 'i1', atividade_id: 'g1', description: 'Rua A <esgoto>', status: 'pendente', concluded: 0, deadline_date: '2026-11-20', created_at: '2026-11-05T12:00:00Z', created_by_name: 'MARIA', updated_at: '2026-11-07T15:00:00Z', updated_by_name: 'JOSE', extra_fields: {BAIRRO: 'Centro', 'TELEFONE DE CONTATO': '87999990000'}},
     {id: 'i2', atividade_id: 'g1', description: 'Rua B', status: 'concluido', concluded: 1, conclusion_date: '2026-11-10', created_at: '2026-11-08T12:00:00Z', extra_fields: {BAIRRO: 'Alto'}},
     {id: 'i3', atividade_id: 'g1', description: 'Rua C', status: 'pendente', concluded: 0, created_at: '2026-10-08T12:00:00Z', extra_fields: {}},
+    {id: 'L1', atividade_id: 'gk', description: 'Escola Municipal', created_at: '2026-01-01T12:00:00Z', concluded: 0},
+    {id: 'L2', atividade_id: 'gk', description: 'Posto de Saúde', created_at: '2026-01-01T12:00:00Z', concluded: 0},
+    {id: 'f1', atividade_id: 'gf', description: 'Revisão do Gol', responsaveis: 'JUNIOR 87 9 9618 6025', status: 'pendente', concluded: 0, created_at: '2026-11-03T12:00:00Z', extra_fields: {PLACA: 'ABC1D23'}},
   ],
 };
 const db = {from(t) {
@@ -65,9 +82,14 @@ const db = {from(t) {
     lte(k, v) { rows = rows.filter(r => r[k] && new Date(r[k]) <= new Date(v)); return b; },
     order(k, o) { const s = o?.ascending === false ? -1 : 1; rows.sort((x, y) => (x[k] > y[k] ? 1 : -1) * s); return b; },
     limit(n) { lim = n; return b; },
+    range(a, z) { rows = rows.slice(a, z + 1); return b; },
     then(res) { const r = rows.slice(0, lim); return res(head ? {count: r.length, data: null} : {data: r}); },
   };
   return b;
+}, async rpc(fn, args) {
+  if (fn === 'pms_bot_grupos') return {data: args.p_user === 'u-admin' ? [{id: 'g1', modulo: 'atendimentos'}, {id: 'gf', modulo: 'frota'}, {id: 'gk', modulo: 'contas'}, {id: 'gm', modulo: 'atendimentos'}, {id: 'gc', modulo: 'cadastros'}] : [{id: 'g4', modulo: 'atendimentos'}]};
+  if (fn === 'pms_bot_module_allows') return {data: args.p_user === 'u-admin'};
+  return {data: null, error: {message: 'rpc desconhecida'}};
 }};
 
 const todos = await gruposPermitidos(db, {escopo: 'todos'});
@@ -78,9 +100,27 @@ const soPipa = await gruposPermitidos(db, {escopo: 'grupo', escopo_id: 'g4'});
 assert.deepEqual(soPipa.map(g => g.id), ['g4']);
 assert.deepEqual(await gruposPermitidos(db, {escopo: 'grupo', escopo_id: 'gm'}), [], 'nem com permissão direta');
 const escolhidos = await gruposPermitidos(db, {escopo: 'todos', secretaria_ids: ['s2'], grupo_ids: ['g2']});
-assert.deepEqual(escolhidos.map(g => g.id).sort(), ['g2', 'g4'], 'filtro por secretaria/espaço só estreita');
-const fora = await gruposPermitidos(db, {escopo: 'secretaria', escopo_id: 's1', secretaria_ids: ['s2']});
-assert.deepEqual(fora, [], 'a lista nunca amplia o escopo');
+assert.deepEqual(escolhidos.map(g => g.id).sort(), ['g2', 'g4'], 'secretarias/espaços escolhidos decidem (mesma regra dos avisos)');
+const listaDecide = await gruposPermitidos(db, {escopo: 'secretaria', escopo_id: 's1', secretaria_ids: ['s2']});
+assert.deepEqual(listaDecide.map(g => g.id), ['g4'], 'com lista, vale a lista (igual a noAlcance)');
+
+// ---- Telegram ligado ao login do site: o mesmo acesso do site, menos o que é protegido
+const adm = await acesso(db, {user_id: 'u-admin', escopo: 'grupo', escopo_id: 'g4'});
+assert.deepEqual(adm.map(g => g.id).sort(), [EXTINTORES_ID, 'g1', 'gf', 'gk'].sort(), 'site decide; Mulher e cadastros continuam fora');
+assert.equal(adm.find(g => g.id === 'gk').tipo, 'contas');
+assert.equal(adm.find(g => g.id === 'gf').secId, 'mod:frota');
+const comum = await acesso(db, {user_id: 'u-comum', escopo: 'todos'});
+assert.deepEqual(comum.map(g => g.id), ['g4'], 'login ligado: o alcance dos avisos não amplia o acesso do site');
+
+// ---- filtros escritos
+assert.deepEqual(lerFiltros('saneamento novembro só pendentes pdf').f, {sit: 'pend'});
+assert.equal(lerFiltros('obras responsável nego em dezembro').f.resp, 'nego');
+assert.equal(lerFiltros('iluminação bairro centro este mês').f.busca, 'centro');
+assert.deepEqual(lerFiltros('contas de energia vencidas').f, {sit: 'late', tipo: 'Luz'});
+assert.deepEqual(lerFiltros('saneamento "sitio novo" completo').f, {busca: 'sitio novo', subs: true, obs: true, aud: true});
+assert.equal(lerFiltros('frota este ano quem criou').f.aud, true);
+assert.equal(lerFiltros('saneamento última edição').f.aud, true);
+assert.equal(semFone('JUNIOR CESAR 87 9 9618 6025'), 'JUNIOR CESAR');
 
 const r = await montar(db, todos.filter(g => g.id === 'g1'), periodo('mesp', NOW), NOW);
 assert.equal(r.total, 2);
@@ -94,4 +134,44 @@ assert.ok(t.includes('&lt;esgoto&gt;'), 'texto escapado para o HTML do Telegram'
 assert.ok(!t.includes('87999990000'));
 assert.match(frase(r), /prazo vencido/);
 assert.match(nomeArquivo(r), /^Relatorio_.+\.pdf$/);
+
+// filtros no relatório de lançamentos
+const g1 = todos.filter(g => g.id === 'g1');
+const so = await montar(db, g1, periodo('mesp', NOW), NOW, {sit: 'pend', subs: true});
+assert.equal(so.total, 1);
+assert.match(so.filtros, /aguardam/);
+assert.ok(so.linhas[0].detalhes.some(d => /Trecho 1/.test(d)), 'subitens embaixo do lançamento');
+assert.equal((await montar(db, g1, periodo('mesp', NOW), NOW, {busca: 'alto'})).total, 1, 'busca nos campos (bairro)');
+assert.equal((await montar(db, g1, periodo('tudo', NOW), NOW, {busca: '8799999'})).total, 0, 'telefone não serve de busca');
+// campo do formulário e quem criou/editou
+const porCampo = await montar(db, g1, periodo('tudo', NOW), NOW, {campo: 'BAIRRO', valor: 'centro', aud: true});
+assert.deepEqual(porCampo.linhas.map(l => l.id), ['i1'], 'filtro por campo do formulário');
+assert.match(porCampo.filtros, /BAIRRO: “centro”.*quem criou e editou/);
+assert.ok(porCampo.linhas[0].detalhes.some(d => /Criado por MARIA em 05\/11\/2026 · Última edição por JOSE em 07\/11\/2026/.test(d)));
+assert.equal((await montar(db, g1, periodo('tudo', NOW), NOW, {campo: 'BAIRRO', valor: 'norte'})).total, 0);
+const frota = await montar(db, adm.filter(g => g.id === 'gf'), periodo('mesp', NOW), NOW);
+assert.equal(frota.linhas[0].responsavel, 'JUNIOR', 'telefone sai do responsável');
+assert.doesNotMatch(texto(frota, 'R'), /9618/);
+
+// contas
+const contas = await montar(db, adm.filter(g => g.id === 'gk'), periodo('mesp', NOW), NOW);
+assert.equal(contas.tipo, 'contas');
+assert.equal(contas.total, 2, 'mês de referência 11/2026');
+assert.equal(contas.concluidos, 1);
+assert.ok(contas.extras.some(e => /150,50/.test(e)), 'valor total');
+assert.ok(contas.linhas.some(l => /Escola Municipal · Trecho 1/.test(l.nome)));
+assert.match(frase(contas), /2 contas no período: 1 paga, 1 vencida\. Valor total R\$ 150,50/);
+const vencidas = await montar(db, adm.filter(g => g.id === 'gk'), periodo('tudo', NOW), NOW, {sit: 'late', tipo: 'Luz'});
+assert.deepEqual(vencidas.linhas.map(l => l.id), ['c3']);
+
+// extintores
+const ext = await montar(db, adm.filter(g => g.id === EXTINTORES_ID), periodo('tudo', NOW), NOW);
+assert.equal(ext.total, 2);
+assert.equal(ext.atrasados, 1);
+assert.ok(ext.semResponsavel && ext.semPeriodo);
+assert.match(texto(ext, 'R'), /Precisa de recarga/);
+
+// PDF de cada tipo abre sem erro
+const {jsPDF} = await import('jspdf').catch(() => ({}));
+if (jsPDF) for (const rel of [so, contas, ext]) assert.ok(gerarPdf(jsPDF, rel, 'Teste').length > 2000);
 console.log('telegram-relatorios: ok');

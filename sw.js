@@ -1,5 +1,5 @@
-const CACHE_NAME = 'gestao-pms-v328';
-// assets-hash: ddd9d64cd46b (gerado por tools/stamp-versions.mjs — não editar)
+const CACHE_NAME = 'gestao-pms-v337';
+// assets-hash: 242cb0c4146c (gerado por tools/stamp-versions.mjs — não editar)
 const STATIC_ASSETS = [
   'index.html',
   'login.html',
@@ -44,7 +44,11 @@ const STATIC_ASSETS = [
   'js/report-options.js',
   'js/modal-context.js',
   'js/whatsapp-avisos.js',
+  'js/telegram-vincular.js',
   'js/pdf-picker.js',
+  'js/report-filters.js',
+  'js/report-agrupado.js',
+  'js/pdf-tabela.js',
   'css/completed-details.css',
   'css/whatsapp-avisos.css',
   'css/record-fields.css',
@@ -80,11 +84,13 @@ const STATIC_ASSETS = [
   'css/date-br.css',
   'css/contas-neuro.css',
   'css/contas-facil.css',
+  'css/site-facil.css',
   'css/ajuda-robo.css',
   'css/neuro-groups.css',
   'css/controle-leite.css',
   'js/pdf-layout.js',
   'css/pdf-layout.css',
+  'css/pdf-opts.css',
   'js/cadastro-links.js',
   'js/contas-relatorio.js',
   'js/contas-pdf-neuro.js',
@@ -138,6 +144,7 @@ const STATIC_ASSETS = [
   'js/ordenacao-visual.js',
   'js/controle-contas.js',
   'js/contas-facil.js',
+  'js/site-facil.js',
   'js/ajuda-robo.js',
   'js/controle-distribuicao.js',
   'js/controle-estoque.js',

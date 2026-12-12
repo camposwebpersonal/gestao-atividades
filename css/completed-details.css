@@ -59,6 +59,23 @@
 .pdf-pick-row{display:flex;align-items:center;gap:9px;padding:7px 10px;border-bottom:1px solid #f0f4f6;cursor:pointer;color:#0f172a;font-size:13px}
 .pdf-pick-row.is-on{background:#ecf8f1}.pdf-pick-name{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}.pdf-pick-row small{font-size:11px;color:#475569;white-space:nowrap}
 .pdf-pick-empty{margin:10px;color:#475569;font-size:13px}
+.pdf-pick-row[data-out]{display:none}
+.pdf-pick-scope label.is-on,.pdf-filt-chips label.is-on{border-color:#15845b;background:#e8f7ee;color:#0f5132}
+/* Filtros do relatório: período e "só onde". Fundo claro → texto escuro. */
+.pdf-filt{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px dashed #b9cbd8;border-radius:9px;background:#fff}
+.pdf-filt-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.pdf-filt-lbl{font-size:13px;font-weight:800;color:#0f3d5c;min-width:86px}
+.pdf-filt-chips{display:flex;flex-wrap:wrap;gap:5px}
+.pdf-filt-chips label{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:1px solid #c9dbe6;border-radius:999px;background:#fff;color:#0f172a;font-size:12px;font-weight:700;cursor:pointer}
+.pdf-filt-chips label:has(input:checked){border-color:#15845b;background:#e8f7ee;color:#0f5132}
+.pdf-filt-chips input{accent-color:#15845b;width:15px;height:15px;margin:0}
+.pdf-filt-datas{display:flex;flex-wrap:wrap;gap:10px}.pdf-filt-datas[hidden],.pdf-filt-base[hidden],.pdf-filt-valor[hidden]{display:none}
+.pdf-filt-datas label,.pdf-filt-base{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#0f172a}
+.pdf-filt input[type=date],.pdf-filt .dbr-text,.pdf-filt select{min-height:34px;padding:4px 8px;border:1px solid #b9cbd8;border-radius:8px;background:#fff;color:#0f172a;font-size:13px;max-width:100%}
+.pdf-filt-campo,.pdf-filt-valor{flex:1 1 170px}
+.pdf-pick-total{display:flex;flex-direction:column;gap:2px;padding:9px 12px;border-radius:9px;background:#e8f7ee;border:1px solid #a7dcbc;color:#0f5132;font-size:14px}
+.pdf-pick-total small{color:#334155;font-size:12px;font-weight:600}
+.pdf-pick-total.is-empty{background:#fff6e5;border-color:#f0c36d;color:#7a4500}
 .cr-card,.cr-tools{scroll-margin-top:140px}
 .completed-month-screen-head .cr-tools{grid-column:1/-1;padding:4px 0 0;background:transparent}
 /* overflow:hidden fazia o cabeçalho "grudar" dentro da própria caixa e cobrir o 1º lançamento no celular. */

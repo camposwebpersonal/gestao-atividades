@@ -129,6 +129,21 @@ body.ajr-open{overflow:hidden}
 .ajr-spot-catch{position:fixed;inset:0;z-index:9099;background:transparent}
 
 /* Tablet e celular: uma coluna, abas Conversa | Ir para, tela inteira no celular. */
+/* Gestos (padrão Casa Lilás): cartões grandes com verbo + o que acontece; o principal cheio. */
+.ajr-gestos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:12px}
+.ajr-gesto{display:flex;align-items:center;gap:12px;min-height:64px;padding:12px 14px;border-radius:16px;border:1.5px solid var(--ajr-line);
+  background:#ffffff;color:var(--ajr-ink);text-align:left;cursor:pointer;font:inherit;transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}
+.ajr-gesto:hover{transform:translateY(-2px);border-color:#14a39a;box-shadow:0 8px 22px rgba(11,95,148,.14)}
+.ajr-gesto:focus-visible{outline:3px solid #14a39a;outline-offset:2px}
+.ajr-gesto-ic{flex:0 0 40px;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:21px;background:#e6f6f3}
+.ajr-gesto-txt{display:grid;gap:2px;min-width:0}
+.ajr-gesto-txt b{font-size:15px;line-height:1.25;color:#0c2f45}
+.ajr-gesto-txt small{font-size:12.5px;line-height:1.3;color:#3d5868}
+.ajr-gesto.is-main{background:linear-gradient(135deg,#0b5f94,#0f766e);border-color:transparent;color:#ffffff}
+.ajr-gesto.is-main .ajr-gesto-ic{background:rgba(255,255,255,.18)}
+.ajr-gesto.is-main .ajr-gesto-txt b{color:#ffffff}
+.ajr-gesto.is-main .ajr-gesto-txt small{color:#e3f6f3}
+
 @media (max-width:860px){
   .ajr-body{grid-template-columns:minmax(0,1fr)}
   .ajr-tabs{display:flex}
@@ -167,6 +182,7 @@ body.ajr-open{overflow:hidden}
   .ajr-fab-bubble{font-size:12px;padding:6px 10px}
 }
 @media (prefers-reduced-motion:reduce){
+  .ajr-gesto,.ajr-gesto:hover{transition:none;transform:none}
   .ajr-anim *,.ajr-win,.ajr-msg,.ajr-spot,.ajr-spot-tip{animation:none!important}
   .ajr-fab,.ajr-fab-bot{transition:none}
 }

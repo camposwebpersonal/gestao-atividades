@@ -46,7 +46,8 @@ async function noOverflow(page, where) {
   const win = page.locator('.ajr-win');
   await win.waitFor({state: 'visible'});
   await settle(page);
-  assert.match(await page.locator('#ajr-title').innerText(), /Como posso ajudar/);
+  assert.match(await page.locator('#ajr-title').innerText(), /^(Bom dia|Boa tarde|Boa noite)/);
+  assert.ok(await page.locator('.ajr-chat .ajr-gesto').count() >= 2, 'boas-vindas sem os cartões de gestos');
   const wb = await win.boundingBox();
   assert.ok(wb.width <= vp.width + 1 && wb.height <= vp.height + 1, 'assistente maior que a tela');
   if (W <= 640) assert.ok(wb.width >= vp.width - 1, 'no celular o assistente ocupa a tela inteira');
@@ -71,7 +72,8 @@ async function noOverflow(page, where) {
   await page.screenshot({path: `${SHOTS}/3-conversa-${W}.png`});
 
   // 4) "Ir direto para": filtra e leva à tela.
-  if (W <= 860) await page.click('.ajr-tab[data-tab="ir"]');
+  await page.locator('.ajr-chat .ajr-gesto', {hasText: 'Ir para uma área'}).first().click();
+  await page.waitForFunction(() => document.querySelector('.ajr-win').dataset.tab === 'ir');
   await page.fill('.ajr-side .ajr-filter', 'mapa');
   await page.locator('.ajr-side .ajr-place', {hasText: 'Mapa geral'}).first().click();
   await page.locator('.ajr-ov').waitFor({state: 'hidden'});

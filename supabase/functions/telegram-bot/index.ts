@@ -1,12 +1,14 @@
 // Bot do Telegram do Gestão de Atividades (Prefeitura de Sertânia).
 // Recebe o webhook do Telegram: ativa os avisos (/start <código>) e atende pedidos de relatório
-// em texto ou PDF, por botões (secretaria → espaço → período → formato) ou por frase escrita
-// ("saneamento novembro pdf"). Só responde a quem já está cadastrado nos avisos, e só com os
-// espaços que o escopo desse cadastro permite. Segredo: TELEGRAM_BOT_TOKEN (o mesmo dos avisos).
+// em texto ou PDF, por botões (área → espaço → período → filtros → formato) ou por frase escrita
+// ("saneamento novembro só pendentes pdf"). Só responde a quem já está cadastrado nos avisos.
+// Acesso: com /vincular, o Telegram fica ligado ao login do site e o bot mostra o mesmo que o site mostra
+// para essa pessoa (contas, frota, extintores…); sem isso, só os espaços de Demandas do alcance dos avisos.
+// Segredo: TELEGRAM_BOT_TOKEN (o mesmo dos avisos).
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {jsPDF} from 'npm:jspdf@2.5.2';
-import {periodo, ultimosMeses, lerDatas, lerPeriodo, lerFormato, acharAlvo, norm, type Formato} from './periodo.ts';
-import {gruposPermitidos, contagens, montar, texto, nomeArquivo, frase, SITE, type Grupo} from './relatorio.ts';
+import {periodo, ultimosMeses, lerDatas, lerPeriodo, lerFormato, lerFiltros, filtrosLabel, acharAlvo, palavrasChave, norm, type Formato, type Filtro} from './periodo.ts';
+import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo} from './relatorio.ts';
 import {gerarPdf} from './pdf.ts';
 
 type Rec = Record<string, any>;
@@ -50,46 +52,72 @@ async function destinatario(chat: string) {
   return data;
 }
 
+// ── acesso (lido uma vez por mensagem) ──
+const cacheAcesso = new Map<string, {t: number; g: Grupo[]}>();
+async function meus(dest: Rec): Promise<Grupo[]> {
+  const k = `${dest.id}:${dest.user_id || ''}`, c = cacheAcesso.get(k);
+  if (c && Date.now() - c.t < 20_000) return c.g;
+  const g = await acesso(db, dest);
+  cacheAcesso.set(k, {t: Date.now(), g});
+  return g;
+}
+const ehModulo = (secId?: string) => String(secId || '').startsWith('mod:');
+const iconeArea = (secId: string, nome: string) => ehModulo(secId) ? (MODULOS[secId.slice(4)]?.icone || '📁') : icone(nome);
+const nomeArea = (nome: string) => nome.replace(/^SECRETARIA (MUNICIPAL )?(DE |DA |DO |DOS |DAS )?/i, '');
+// Palavras que ajudam a achar uma área de módulo pelo pedido escrito ("contas de luz", "extintores vencidos").
+const APELIDOS: Record<string, string> = {contas: 'contas conta agua luz energia seguro seguros faturas', extintores: 'extintor extintores', frota: 'frota veiculos veiculo carros carro multas',
+  estoque: 'estoque requisicoes requisicao', distribuicao: 'distribuicao leite', rh: 'rh pessoal servidores', eventos: 'eventos evento', projetos: 'projetos projeto', obras: 'obras obra'};
+
+/** Os espaços que a seleção atual cobre. */
+function escolhidos(todos: Grupo[], sel: Sel): Grupo[] {
+  if (sel.sec === '*') return todos.filter(g => g.tipo === 'itens' && !ehModulo(g.secId));
+  if (sel.grp && sel.grp !== '*') return todos.filter(g => g.id === sel.grp);
+  return todos.filter(g => g.secId === sel.sec);
+}
+const tipoSel = (todos: Grupo[], sel: Sel): Tipo => escolhidos(todos, sel)[0]?.tipo || 'itens';
+
 // ── passos ──
-type Sel = {sec?: string; grp?: string; per?: string; fmt?: Formato};
+type Sel = {sec?: string; grp?: string; per?: string; fmt?: Formato; f?: Filtro};
 const primeiroNome = (n: string) => String(n || '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0] || 'olá';
+const DICA_VINCULAR = '\n\n🔐 Para pedir também o que você vê no site (contas, frota, extintores e outros), envie /vincular.';
 
 async function passoSecretaria(chat: string, msgId: number | null, dest: Rec, st: Rec) {
-  const grupos = await gruposPermitidos(db, dest);
-  const cont = await contagens(db, grupos.map(g => g.id));
-  const porSec = new Map<string, {id: string; name: string; n: number}>();
-  for (const g of grupos) { const s = porSec.get(g.secId) || {id: g.secId, name: g.secName, n: 0}; s.n += cont.get(g.id) || 0; porSec.set(g.secId, s); }
-  const secs = [...porSec.values()].filter(s => s.n > 0).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  if (!secs.length) return show(chat, msgId, '🌿 Ainda não há lançamentos nos espaços que você acompanha.', {inline_keyboard: []});
-  if (secs.length === 1) { st.sel = {sec: secs[0].id}; await gravarEstado(chat, dest, st); return passoGrupo(chat, msgId, dest, st); }
+  const grupos = await meus(dest);
+  const cont = await contagens(db, grupos);
+  const porArea = new Map<string, {id: string; name: string; n: number}>();
+  for (const g of grupos) { const s = porArea.get(g.secId) || {id: g.secId, name: g.secName, n: 0}; s.n += cont.get(g.id) || 0; porArea.set(g.secId, s); }
+  const areas = [...porArea.values()].filter(s => s.n > 0).sort((a, b) => Number(ehModulo(a.id)) - Number(ehModulo(b.id)) || a.name.localeCompare(b.name, 'pt-BR'));
+  if (!areas.length) return show(chat, msgId, '🌿 Ainda não há registros nas áreas que você acompanha.' + (dest.user_id ? '' : DICA_VINCULAR), {inline_keyboard: []});
+  if (areas.length === 1) { st.sel = {sec: areas[0].id}; await gravarEstado(chat, dest, st); return passoGrupo(chat, msgId, dest, st); }
   const rows: Rec[][] = [];
   if (st.last?.label) rows.push([btn(`🔁 Repetir: ${cut(st.last.label, 40)}`, 'r')]);
-  for (let i = 0; i < secs.length; i += 2) rows.push(secs.slice(i, i + 2).map(s => btn(`${icone(s.name)} ${cut(s.name.replace(/^SECRETARIA (DE |DA |DO )?/i, ''), 22)}`, `s:${s.id}`)));
-  if (dest.escopo === 'todos') rows.push([btn('🌐 Visão geral (todas as secretarias)', 's:*')]);
-  await show(chat, msgId, `📊 <b>Relatório</b>\nDe qual secretaria, ${esc(primeiroNome(dest.nome))}?\n\n<i>Dica: você também pode escrever o pedido, por exemplo “saneamento novembro pdf”.</i>`, {inline_keyboard: rows});
+  for (let i = 0; i < areas.length; i += 2) rows.push(areas.slice(i, i + 2).map(s => btn(`${iconeArea(s.id, s.name)} ${cut(nomeArea(s.name), 22)}`, `s:${s.id}`)));
+  if (areas.filter(a => !ehModulo(a.id)).length > 1) rows.push([btn('🌐 Visão geral das demandas', 's:*')]);
+  await show(chat, msgId, `📊 <b>Relatório</b>\nDe qual área, ${esc(primeiroNome(dest.nome))}?\n\n<i>Dica: você também pode escrever o pedido, por exemplo “saneamento novembro só pendentes pdf”.</i>${dest.user_id ? '' : DICA_VINCULAR}`, {inline_keyboard: rows});
 }
 
 async function passoGrupo(chat: string, msgId: number | null, dest: Rec, st: Rec) {
   const sel: Sel = st.sel || {};
   if (sel.sec === '*') { sel.grp = '*'; return passoPeriodo(chat, msgId, dest, st); }
-  const todos = await gruposPermitidos(db, dest);
+  const todos = await meus(dest);
   const grupos = todos.filter(g => g.secId === sel.sec);
-  const cont = await contagens(db, grupos.map(g => g.id));
+  if (grupos.some(g => g.id === EXTINTORES_ID)) { sel.grp = EXTINTORES_ID; sel.per = 'tudo'; st.sel = sel; await gravarEstado(chat, dest, st); return passoFormato(chat, msgId, dest, st); }
+  const cont = await contagens(db, grupos);
   const lista = grupos.filter(g => cont.get(g.id)).sort((a, b) => (cont.get(b.id)! - cont.get(a.id)!));
   if (!lista.length) return passoSecretaria(chat, msgId, dest, st);
   if (lista.length === 1) { sel.grp = lista[0].id; st.sel = sel; await gravarEstado(chat, dest, st); return passoPeriodo(chat, msgId, dest, st); }
   const rows: Rec[][] = lista.slice(0, 24).map(g => [btn(`${cut(g.name, 44)} · ${cont.get(g.id)}`, `g:${g.id}`)]);
-  rows.push([btn(`🏛️ Todos os espaços da secretaria`, 'g:*')]);
-  const nTotal = todos.length && new Set(todos.map(g => g.secId)).size;
-  if (nTotal > 1) rows.push([btn('⬅️ Voltar', 'm')]);
-  await show(chat, msgId, `${icone(lista[0].secName)} <b>${esc(lista[0].secName)}</b>\nQual espaço?`, {inline_keyboard: rows});
+  rows.push([btn(ehModulo(sel.sec) ? '📚 Todos juntos' : '🏛️ Todos os espaços da secretaria', 'g:*')]);
+  if (new Set(todos.map(g => g.secId)).size > 1) rows.push([btn('⬅️ Voltar', 'm')]);
+  await show(chat, msgId, `${iconeArea(lista[0].secId, lista[0].secName)} <b>${esc(lista[0].secName)}</b>\nQual ${lista[0].tipo === 'contas' ? 'controle' : 'espaço'}?`, {inline_keyboard: rows});
 }
 
 async function rotulo(dest: Rec, sel: Sel) {
-  const grupos = await gruposPermitidos(db, dest);
-  if (sel.sec === '*') return '🌐 Todas as secretarias';
+  const grupos = await meus(dest);
+  if (sel.sec === '*') return '🌐 Todas as demandas';
+  if (sel.grp === EXTINTORES_ID) return '🧯 Extintores';
   if (sel.grp && sel.grp !== '*') { const g = grupos.find(x => x.id === sel.grp); return g ? `📁 ${g.name}` : ''; }
-  const g = grupos.find(x => x.secId === sel.sec); return g ? `${icone(g.secName)} Todos os espaços · ${g.secName}` : '';
+  const g = grupos.find(x => x.secId === sel.sec); return g ? `${iconeArea(g.secId, g.secName)} ${ehModulo(g.secId) ? 'Tudo' : 'Todos os espaços'} · ${g.secName}` : '';
 }
 
 async function passoPeriodo(chat: string, msgId: number | null, dest: Rec, st: Rec) {
@@ -104,27 +132,59 @@ async function passoPeriodo(chat: string, msgId: number | null, dest: Rec, st: R
   await show(chat, msgId, `<b>${esc(await rotulo(dest, st.sel || {}))}</b>\nDe qual período?`, kb);
 }
 
+const SIT_BTN: Record<string, [string, string][]> = {
+  itens: [['Todos', ''], ['⏳ Aguardando', 'pend'], ['⏰ Atrasados', 'late'], ['✅ Concluídos', 'done']],
+  contas: [['Todas', ''], ['⏳ A pagar', 'pend'], ['⏰ Vencidas', 'late'], ['✅ Pagas', 'done']],
+  extintores: [['Todos', ''], ['⚠️ Precisam de cuidado', 'pend'], ['⏰ Vencidos ou recarga', 'late'], ['✅ Em dia', 'done']],
+  estoque: [],
+};
+const filtroTxt = (t: Tipo, f?: Filtro) => filtrosLabel(f, t === 'contas' ? {pend: 'Só as não pagas', done: 'Só as pagas', late: 'Só as vencidas'} : t === 'extintores' ? {pend: 'Só os que precisam de cuidado', done: 'Só os em dia', late: 'Só os vencidos ou para recarga'} : {});
+
 async function passoFormato(chat: string, msgId: number | null, dest: Rec, st: Rec) {
-  const p = periodo(st.sel?.per || '');
-  const kb = {inline_keyboard: [[btn('📝 Texto aqui', 'f:t'), btn('📄 PDF', 'f:p')], [btn('📝 + 📄 Os dois', 'f:a')], [btn('⬅️ Trocar o período', 'bp')]]};
-  await show(chat, msgId, `<b>${esc(await rotulo(dest, st.sel || {}))}</b>\n🗓️ ${esc(p?.label || '')}\nComo prefere receber?`, kb);
+  const sel: Sel = st.sel || {}, p = periodo(sel.per || '');
+  const t = tipoSel(await meus(dest), sel), ft = filtroTxt(t, sel.f);
+  const kb = {inline_keyboard: [[btn('📝 Texto aqui', 'f:t'), btn('📄 PDF', 'f:p')], [btn('📝 + 📄 Os dois', 'f:a')],
+    [btn(ft ? '🔎 Mudar os filtros' : '🔎 Filtrar (situação, nome, palavra…)', 'fl')],
+    [btn(t === 'extintores' ? '⬅️ Voltar' : '⬅️ Trocar o período', t === 'extintores' ? 'm' : 'bp')]]};
+  await show(chat, msgId, `<b>${esc(await rotulo(dest, sel))}</b>\n🗓️ ${esc(t === 'extintores' ? 'Situação atual' : p?.label || '')}${ft ? `\n🔎 ${esc(ft)}` : ''}\nComo prefere receber?`, kb);
+}
+
+async function passoFiltro(chat: string, msgId: number | null, dest: Rec, st: Rec) {
+  const sel: Sel = st.sel || {}, f: Filtro = sel.f || {};
+  const t = tipoSel(await meus(dest), sel), rows: Rec[][] = [];
+  const marca = (on: boolean, txt: string) => (on ? '✔️ ' : '') + txt;
+  const sits = SIT_BTN[t] || [];
+  if (sits.length) { rows.push(sits.slice(0, 2).map(([l, v]) => btn(marca((f.sit || '') === v, l), 'fs:' + v))); rows.push(sits.slice(2).map(([l, v]) => btn(marca((f.sit || '') === v, l), 'fs:' + v))); }
+  if (t === 'contas') rows.push([['Luz', 'Luz'], ['Água', 'Água'], ['Seguro', 'Seguro'], ['Todos os tipos', '']].map(([l, v]) => btn(marca((f.tipo || '') === v, l), 'ft:' + v)));
+  if (t === 'itens') rows.push([btn(f.resp ? `👤 ${cut(f.resp.toUpperCase(), 18)}` : '👤 Responsável', 'fr')]);
+  rows.push([btn(f.busca ? `🔎 “${cut(f.busca, 18)}”` : t === 'itens' ? '🔎 Palavra ou bairro' : '🔎 Palavra', 'fb')]);
+  if (t === 'itens' && sel.grp && sel.grp !== '*') rows.push([btn(f.campo && f.valor ? `📋 ${cut(f.campo, 14)}: “${cut(f.valor, 12)}”` : '📋 Campo do formulário', 'fk')]);
+  const toggles: Rec[] = [];
+  if (t === 'itens') toggles.push(btn(marca(!!f.subs, 'Subitens'), 'fx:s'));
+  toggles.push(btn(marca(!!f.obs, 'Observações'), 'fx:o'));
+  if (t === 'estoque') toggles.push(btn(marca(!!f.req, 'Requisições'), 'fx:r'));
+  rows.push(toggles);
+  rows.push([btn(marca(!!f.aud, 'Quem criou e quem editou'), 'fx:a')]);
+  rows.push([btn('🧹 Limpar', 'fc'), btn('✅ Pronto', 'fo')]);
+  const ft = filtroTxt(t, f);
+  await show(chat, msgId, `<b>${esc(await rotulo(dest, sel))}</b>\n🔎 <b>Filtros</b>${ft ? `\n${esc(ft)}` : '\nNenhum filtro: vem tudo.'}\n\nToque para ligar ou desligar. Depois, ✅ Pronto.`, {inline_keyboard: rows.filter(r => r.length)});
 }
 
 async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt: Formato) {
   const sel: Sel = st.sel || {}, p = periodo(sel.per || '');
   if (!p) return passoPeriodo(chat, msgId, dest, st);
-  const todos = await gruposPermitidos(db, dest);
-  const grupos: Grupo[] = sel.sec === '*' ? todos : sel.grp && sel.grp !== '*' ? todos.filter(g => g.id === sel.grp) : todos.filter(g => g.secId === sel.sec);
-  if (!grupos.length) return send(chat, 'Esse espaço não está entre os que você acompanha. Toque em 📊 Pedir relatório para escolher outro.', MENU_KB);
+  const grupos: Grupo[] = escolhidos(await meus(dest), sel);
+  if (!grupos.length) return send(chat, 'Essa área não está entre as que você pode ver. Toque em 📊 Pedir relatório para escolher outra.', MENU_KB);
   const umaHora = new Date(Date.now() - 3600_000).toISOString();
   const {count} = await db.from('telegram_relatorios_log').select('id', {count: 'exact', head: true}).eq('recipient_id', dest.id).gte('created_at', umaHora);
   if ((count || 0) >= LIMITE_HORA) return send(chat, '⏳ Você já pediu muitos relatórios nesta hora. Tente de novo daqui a pouco.');
   if (msgId) await tg('editMessageReplyMarkup', {chat_id: chat, message_id: msgId, reply_markup: {inline_keyboard: []}});
   await tg('sendChatAction', {chat_id: chat, action: fmt === 't' ? 'typing' : 'upload_document'});
-  const r = await montar(db, grupos, p);
-  const label = `${r.umGrupo ? r.titulo : r.titulo.replace(/^Todos os espaços · /, '')} · ${p.curto}`;
+  const r = await montar(db, grupos, p, Date.now(), sel.f || {});
+  const label = `${r.umGrupo ? r.titulo : r.titulo.replace(/^Todos os espaços · /, '')} · ${r.semPeriodo ? 'agora' : p.curto}${r.filtros ? ' · ' + r.filtros : ''}`;
   st.last = {sel: {...sel, fmt: undefined}, label}; await gravarEstado(chat, dest, st);
-  const depois = (pdf: boolean) => ({inline_keyboard: [[...(pdf ? [btn('📄 Receber em PDF', 'x:p')] : []), btn('🗓️ Outro período', 'bp')], [btn('📊 Novo relatório', 'm')]]});
+  const depois = (pdf: boolean) => ({inline_keyboard: [[...(pdf ? [btn('📄 Receber em PDF', 'x:p')] : []), ...(r.semPeriodo ? [] : [btn('🗓️ Outro período', 'bp')])], [btn('🔎 Outro filtro', 'fl'), btn('📊 Novo relatório', 'm')]]});
+  const titulo = cut(`${r.titulo}${r.filtros ? ' · ' + r.filtros : ''}`, 200);
   let detalhe = '';
   try {
     if (fmt === 't' || fmt === 'a' || !r.total) await send(chat, texto(r, dest.nome), depois(fmt === 't' && r.total > 0));
@@ -132,7 +192,7 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
       const pdf = gerarPdf(jsPDF, r, String(dest.nome || '').replace(/\s*\(teste\)/i, ''));
       const form = new FormData();
       form.append('chat_id', chat);
-      form.append('caption', `📄 <b>${esc(cut(r.titulo, 80))}</b>\n🗓️ ${esc(p.label)}\n${esc(cut(frase(r), 700))}`);
+      form.append('caption', `📄 <b>${esc(cut(r.titulo, 80))}</b>\n🗓️ ${esc(r.periodo.label)}${r.filtros ? `\n🔎 ${esc(cut(r.filtros, 120))}` : ''}\n${esc(cut(frase(r), 600))}`);
       form.append('parse_mode', 'HTML');
       form.append('reply_markup', JSON.stringify(depois(false)));
       form.append('document', new Blob([pdf], {type: 'application/pdf'}), nomeArquivo(r));
@@ -141,10 +201,10 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
       if (!out?.ok) throw new Error('Telegram recusou o PDF: ' + String(out?.description || res.status).slice(0, 160));
       detalhe = `PDF ${Math.round(pdf.length / 1024)} KB`;
     }
-    await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo: r.titulo, periodo: p.label, formato: fmt, linhas: r.total, status: 'enviado', detalhe: detalhe || null});
+    await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo, periodo: r.periodo.label, formato: fmt, linhas: r.total, status: 'enviado', detalhe: detalhe || null});
   } catch (e) {
     const msg = String((e as Error).message || e).slice(0, 220);
-    await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo: r.titulo, periodo: p.label, formato: fmt, linhas: r.total, status: 'erro', detalhe: msg});
+    await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo, periodo: r.periodo.label, formato: fmt, linhas: r.total, status: 'erro', detalhe: msg});
     await send(chat, '😕 Não consegui montar o PDF agora. O relatório em texto continua disponível: toque abaixo.', {inline_keyboard: [[btn('📝 Receber em texto', 'f:t')]]});
   }
 }
@@ -152,37 +212,59 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
 const AJUDA = `❓ <b>Como pedir um relatório</b>
 
 1. Toque em <b>📊 Pedir relatório</b>.
-2. Escolha a secretaria, o espaço e o período.
-3. Escolha receber em <b>texto</b>, em <b>PDF</b> ou os dois.
+2. Escolha a área, o espaço e o período.
+3. Se quiser, toque em <b>🔎 Filtrar</b>: situação, responsável, palavra ou bairro, campo do formulário, subitens, observações e quem criou e editou.
+4. Escolha receber em <b>texto</b>, em <b>PDF</b> ou os dois.
 
 Ou escreva o pedido do seu jeito, por exemplo:
-• <i>saneamento novembro pdf</i>
-• <i>água de pipa últimos 7 dias</i>
-• <i>infraestrutura mês passado</i>
-• <i>saneamento 01/11/2026 a 15/11/2026 pdf</i>
+• <i>saneamento novembro só pendentes pdf</i>
+• <i>água de pipa últimos 7 dias responsável João</i>
+• <i>postes este mês bairro Centro</i>
+• <i>contas de luz vencidas</i>
+• <i>extintores</i>
+• <i>saneamento novembro completo</i> (com subitens, observações e quem criou e editou)
+• <i>frota este ano quem criou</i>
 
-Você recebe só os espaços que acompanha nos avisos. O PDF sai no mesmo padrão dos relatórios do site.`;
+🔐 <b>/vincular</b> liga este Telegram ao seu login do site: aí você pede tudo o que vê no site, e só isso.
+<b>/desvincular</b> desfaz a ligação.`;
 
-// ── pedido escrito ("saneamento novembro pdf") ──
+// ── pedido escrito ("saneamento novembro só pendentes pdf") ──
 async function pedidoEscrito(chat: string, dest: Rec, st: Rec, txt: string) {
-  const grupos = await gruposPermitidos(db, dest);
-  const secs = [...new Map(grupos.map(g => [g.secId, {id: g.secId, name: g.secName}])).values()];
-  const alvo = acharAlvo(txt, grupos.map(g => ({id: g.id, name: g.name, secId: g.secId})), secs);
+  const grupos = await meus(dest);
+  const {f, resto} = lerFiltros(txt);
+  const areas = [...new Map(grupos.map(g => [g.secId, {id: g.secId, name: ehModulo(g.secId) ? `${g.secName} ${APELIDOS[g.secId.slice(4)] || ''}` : g.secName}])).values()];
+  const alvo = acharAlvo(resto, grupos.map(g => ({id: g.id, name: g.name, secId: g.secId})), areas);
   const per = lerPeriodo(txt), fmt = lerFormato(txt);
+  const temF = Object.keys(f).length > 0;
   if (!alvo.grupos.length && !alvo.secretaria) {
-    if (per && st.sel?.sec) { st.sel.per = per.code; await gravarEstado(chat, dest, st); return fmt ? gerar(chat, null, dest, st, fmt) : passoFormato(chat, null, dest, st); }
-    return send(chat, `Não encontrei esse espaço entre os que você acompanha. 🙂\nToque em <b>📊 Pedir relatório</b> para escolher pelos botões, ou escreva, por exemplo: <i>saneamento novembro pdf</i>.`, MENU_KB);
+    // "e o mês passado?" / "só os atrasados": sem área nova no pedido, vale a última escolha. Área desconhecida não reaproveita nada.
+    if ((per || temF) && st.sel?.sec && !palavrasChave(resto).length) { if (per) st.sel.per = per.code; if (temF) st.sel.f = f; await gravarEstado(chat, dest, st); return st.sel.per ? (fmt ? gerar(chat, null, dest, st, fmt) : passoFormato(chat, null, dest, st)) : passoPeriodo(chat, null, dest, st); }
+    return send(chat, `Não encontrei essa área entre as que você pode ver. 🙂\nToque em <b>📊 Pedir relatório</b> para escolher pelos botões, ou escreva, por exemplo: <i>saneamento novembro pdf</i>.${dest.user_id ? '' : DICA_VINCULAR}`, MENU_KB);
   }
   if (alvo.grupos.length > 1) {
-    st.sel = {per: per?.code, fmt: fmt || undefined}; st.pend = true; await gravarEstado(chat, dest, st);
-    const cont = await contagens(db, alvo.grupos.map(g => g.id));
+    st.sel = {per: per?.code, fmt: fmt || undefined, f: temF ? f : undefined}; st.pend = true; await gravarEstado(chat, dest, st);
+    const cont = await contagens(db, alvo.grupos.map(a => grupos.find(g => g.id === a.id)!).filter(Boolean));
     return send(chat, 'Encontrei mais de um espaço com esse nome. Qual deles?', {inline_keyboard: alvo.grupos.slice(0, 10).map(g => [btn(`${cut(g.name, 40)} · ${cont.get(g.id) || 0}`, `g:${g.id}`)])});
   }
   const g = alvo.grupos[0];
-  st.sel = g ? {sec: g.secId || undefined, grp: g.id, per: per?.code} : {sec: alvo.secretaria!.id, grp: '*', per: per?.code};
+  st.sel = g ? {sec: g.secId || undefined, grp: g.id, per: per?.code, f: temF ? f : undefined} : {sec: alvo.secretaria!.id, grp: '*', per: per?.code, f: temF ? f : undefined};
+  // Extintores: sempre a situação atual. Uma área de módulo com um só controle vira esse controle.
+  const cobre = escolhidos(grupos, st.sel);
+  if (cobre.some(x => x.id === EXTINTORES_ID)) { st.sel.grp = EXTINTORES_ID; st.sel.per = 'tudo'; }
   st.pend = false; await gravarEstado(chat, dest, st);
-  if (!per) return passoPeriodo(chat, null, dest, st);
+  if (!st.sel.per) return passoPeriodo(chat, null, dest, st);
   return gerar(chat, null, dest, st, fmt || 't');
+}
+
+// ── ligar o Telegram ao login do site ──
+async function vincular(chat: string, dest: Rec, st: Rec) {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  st.vinc = code; st.vinc_exp = new Date(Date.now() + 15 * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z'); delete st.vinc_ok;
+  await gravarEstado(chat, dest, st);
+  const ja = dest.user_id ? '\n\nEste Telegram já está ligado a um login. Se abrir o link com outro login, a ligação passa para ele.' : '';
+  return send(chat, `🔐 <b>Ligar ao seu login do site</b>\n\n1. Toque no botão abaixo.\n2. Entre no site com o <b>seu</b> login, se pedir.\n3. Confirme na janela que aparece.\n\nDepois disso, os relatórios mostram exatamente o que você vê no site. O link vale por 15 minutos e só funciona uma vez.${ja}`,
+    {inline_keyboard: [[{text: '🔐 Abrir o site e confirmar', url: `${SITE}?telegram=${code}`}]]});
 }
 
 // ── roteamento ──
@@ -204,15 +286,19 @@ async function aoReceber(update: Rec) {
   if (!dest.ativo) return send(chat, 'Seus avisos estão pausados no sistema, por isso os relatórios também ficam pausados. Fale com o administrador.');
   const st = await lerEstado(chat);
   const msgId: number | null = cb?.message?.message_id || null;
+  if (st.vinc_ok) {
+    delete st.vinc_ok; await gravarEstado(chat, dest, st);
+    await send(chat, '✅ Telegram ligado ao seu login do site. Agora os relatórios mostram tudo o que você vê no site, e só isso.', MENU_KB);
+  }
 
   if (cb) {
     const d = String(cb.data || '');
     if (d === 'm') { st.sel = {}; st.await = null; await gravarEstado(chat, dest, st); return passoSecretaria(chat, msgId, dest, st); }
-    if (d === 'r' && st.last?.sel) { st.sel = {...st.last.sel}; await gravarEstado(chat, dest, st); return passoPeriodo(chat, msgId, dest, st); }
+    if (d === 'r' && st.last?.sel) { st.sel = {...st.last.sel}; await gravarEstado(chat, dest, st); return st.sel.grp === EXTINTORES_ID ? passoFormato(chat, msgId, dest, st) : passoPeriodo(chat, msgId, dest, st); }
     if (d.startsWith('s:')) { st.sel = {sec: d.slice(2)}; await gravarEstado(chat, dest, st); return passoGrupo(chat, msgId, dest, st); }
     if (d.startsWith('g:')) {
       const id = d.slice(2), sel: Sel = st.sel || {};
-      if (id !== '*') { const g = (await gruposPermitidos(db, dest)).find(x => x.id === id); if (!g) return passoSecretaria(chat, msgId, dest, st); sel.sec = g.secId; }
+      if (id !== '*') { const g = (await meus(dest)).find(x => x.id === id); if (!g) return passoSecretaria(chat, msgId, dest, st); sel.sec = g.secId; }
       sel.grp = id; st.sel = sel;
       const pend = st.pend; st.pend = false; await gravarEstado(chat, dest, st);
       if (pend && sel.per) return gerar(chat, msgId, dest, st, sel.fmt || 't');
@@ -227,9 +313,69 @@ async function aoReceber(update: Rec) {
     if (d.startsWith('p:')) { if (!periodo(d.slice(2))) return passoPeriodo(chat, msgId, dest, st); st.sel = {...(st.sel || {}), per: d.slice(2)}; await gravarEstado(chat, dest, st); return passoFormato(chat, msgId, dest, st); }
     if (d.startsWith('f:')) return gerar(chat, msgId, dest, st, d.slice(2) as Formato);
     if (d === 'x:p') { if (st.last?.sel) st.sel = {...st.last.sel}; return gerar(chat, null, dest, st, 'p'); }
+    // filtros
+    if (d === 'fl' || d === 'fo' || d === 'fc' || /^f[stx]:/.test(d)) {
+      if (!st.sel?.per && st.last?.sel) st.sel = {...st.last.sel};
+      if (!st.sel?.per) return passoSecretaria(chat, msgId, dest, st);
+      const f: Filtro = {...(st.sel.f || {})};
+      if (d === 'fo') { st.sel.f = Object.keys(f).length ? f : undefined; await gravarEstado(chat, dest, st); return passoFormato(chat, msgId, dest, st); }
+      if (d === 'fc') st.sel.f = undefined;
+      else if (d.startsWith('fs:')) { const v = d.slice(3); if (['pend', 'done', 'late', 'doing'].includes(v)) f.sit = v as Filtro['sit']; else delete f.sit; st.sel.f = f; }
+      else if (d.startsWith('ft:')) { const v = d.slice(3); if (v) f.tipo = v.slice(0, 20); else delete f.tipo; st.sel.f = f; }
+      else if (d === 'fx:s') { f.subs = !f.subs || undefined; st.sel.f = f; }
+      else if (d === 'fx:o') { f.obs = !f.obs || undefined; st.sel.f = f; }
+      else if (d === 'fx:r') { f.req = !f.req || undefined; st.sel.f = f; }
+      else if (d === 'fx:a') { f.aud = !f.aud || undefined; st.sel.f = f; }
+      await gravarEstado(chat, dest, st);
+      return passoFiltro(chat, msgId, dest, st);
+    }
+    // campo do formulário: lista os campos do espaço (sem contato e documentos) e pede o valor
+    if (d === 'fk' || d.startsWith('fk:')) {
+      if (!st.sel?.grp || st.sel.grp === '*' || !(await meus(dest)).some(g => g.id === st.sel.grp)) return passoFiltro(chat, msgId, dest, st);
+      if (d === 'fk:x') { const f: Filtro = {...(st.sel.f || {})}; delete f.campo; delete f.valor; st.sel.f = f; await gravarEstado(chat, dest, st); return passoFiltro(chat, msgId, dest, st); }
+      if (d === 'fk') {
+        const {data: tpl} = await db.from('field_templates').select('field_name,order_num').eq('atividade_id', st.sel.grp).order('order_num').limit(200);
+        const vistos = new Set<string>(), campos: string[] = [];
+        for (const t of tpl || []) { const nome = String(t.field_name || '').trim(), k = norm(nome); if (!k || vistos.has(k) || isSensivel(nome)) continue; vistos.add(k); campos.push(nome); if (campos.length >= 16) break; }
+        if (!campos.length) return show(chat, msgId, 'Este espaço não tem campos de formulário para filtrar. Use 🔎 Palavra ou bairro.', {inline_keyboard: [[btn('⬅️ Voltar aos filtros', 'fl')]]});
+        st.campos = campos; await gravarEstado(chat, dest, st);
+        const rows: Rec[][] = chunk(campos.map((c, i) => btn(cut(c, 30), 'fk:' + i)), 2);
+        if (st.sel.f?.campo) rows.push([btn('🧹 Tirar este filtro', 'fk:x')]);
+        rows.push([btn('⬅️ Voltar aos filtros', 'fl')]);
+        return show(chat, msgId, '📋 <b>Qual campo do formulário?</b>\nDepois você escreve o valor que quer (ou parte dele).', {inline_keyboard: rows});
+      }
+      const nome = (st.campos || [])[Number(d.slice(3))];
+      if (!nome) return passoFiltro(chat, msgId, dest, st);
+      st.await = 'campo'; st.campoNome = nome; await gravarEstado(chat, dest, st);
+      return send(chat, `📋 Escreva o valor de <b>${esc(nome)}</b> (ou parte dele). Para tirar este filtro, escreva <b>todos</b>.`, {force_reply: true, input_field_placeholder: 'Ex.: Centro'});
+    }
+    if (d === 'fr' || d === 'fb') {
+      st.await = d === 'fr' ? 'resp' : 'busca'; await gravarEstado(chat, dest, st);
+      return send(chat, d === 'fr' ? '👤 Escreva o nome do responsável (ou parte dele). Para tirar este filtro, escreva <b>todos</b>.' : '🔎 Escreva a palavra, o bairro ou a localidade. Para tirar este filtro, escreva <b>todos</b>.',
+        {force_reply: true, input_field_placeholder: d === 'fr' ? 'Ex.: João' : 'Ex.: Centro'});
+    }
     return;
   }
 
+  if (st.await === 'campo' && txt && !txt.startsWith('/')) {
+    const v = norm(txt).slice(0, 60), f: Filtro = {...(st.sel?.f || {})};
+    if (!v || v === 'todos' || v === 'tudo' || !st.campoNome) { delete f.campo; delete f.valor; } else { f.campo = String(st.campoNome).slice(0, 60); f.valor = v; }
+    st.await = null; delete st.campoNome; st.sel = {...(st.sel || {}), f}; await gravarEstado(chat, dest, st);
+    return passoFiltro(chat, null, dest, st);
+  }
+  if ((st.await === 'resp' || st.await === 'busca') && txt && !txt.startsWith('/')) {
+    const v = norm(txt).slice(0, 60), f: Filtro = {...(st.sel?.f || {})};
+    if (!v || v === 'todos' || v === 'tudo') delete f[st.await === 'resp' ? 'resp' : 'busca']; else f[st.await === 'resp' ? 'resp' : 'busca'] = v;
+    st.await = null; st.sel = {...(st.sel || {}), f}; await gravarEstado(chat, dest, st);
+    return passoFiltro(chat, null, dest, st);
+  }
+  if (/^\/vincular\b/i.test(txt)) return vincular(chat, dest, st);
+  if (/^\/desvincular\b/i.test(txt)) {
+    if (!dest.user_id) return send(chat, 'Este Telegram não está ligado a nenhum login. Para ligar, envie /vincular.', MENU_KB);
+    await db.from('whatsapp_recipients').update({user_id: null, updated_at: new Date().toISOString()}).eq('id', dest.id);
+    cacheAcesso.clear();
+    return send(chat, 'Pronto: este Telegram não está mais ligado ao seu login. Os relatórios voltam a mostrar só os espaços dos seus avisos.', MENU_KB);
+  }
   if (st.await === 'datas' && !txt.startsWith('/')) {
     const p = lerDatas(txt);
     if (!p) return send(chat, 'Não entendi as datas. Escreva assim: <b>01/11/2026 a 15/11/2026</b>', {force_reply: true});
@@ -257,7 +403,7 @@ async function configurar() {
   const info = await tg('getWebhookInfo'), cur = info?.result || {};
   const precisa = cur.url !== BOT_URL || !(cur.allowed_updates || []).includes('callback_query');
   const set = precisa ? await tg('setWebhook', {url: BOT_URL, secret_token: await tgSecret(), allowed_updates: ['message', 'callback_query']}) : {ok: true};
-  await tg('setMyCommands', {commands: [{command: 'relatorio', description: 'Pedir um relatório (texto ou PDF)'}, {command: 'ajuda', description: 'Como pedir relatórios'}, {command: 'menu', description: 'Abrir o menu'}]});
+  await tg('setMyCommands', {commands: [{command: 'relatorio', description: 'Pedir um relatório (texto ou PDF)'}, {command: 'ajuda', description: 'Como pedir relatórios'}, {command: 'menu', description: 'Abrir o menu'}, {command: 'vincular', description: 'Ligar ao seu login do site'}]});
   return {ok: !!set?.ok, bot: me.result.username, webhook: set?.ok ? 'telegram-bot' : 'falhou'};
 }
 

@@ -382,7 +382,7 @@
       <header class="ajr-head${reduce() ? '' : ' ajr-anim'}">
         <div class="ajr-head-bot">${botSvg()}</div>
         <div class="ajr-head-copy"><span class="ajr-kicker">ASSISTENTE DO SITE</span><h2 id="ajr-title"></h2>
-          <p>Pergunte do seu jeito ou toque num assunto. Eu explico e mostro onde fica.</p></div>
+          <p>Como posso ajudar hoje? Pergunte do seu jeito. Eu explico com calma e mostro onde fica.</p></div>
         <button type="button" class="ajr-close" data-ajr="close" aria-label="Fechar o assistente">✕ <span>Fechar</span></button>
       </header>
       <div class="ajr-here"><span class="ajr-here-txt">📍 Você está em: <b data-ajr="here"></b></span>
@@ -409,12 +409,12 @@
     ov.addEventListener('click', ev => {
       if (ev.target === ov) return close();
       const b = ev.target.closest('[data-ajr],[data-tab],[data-entry],[data-act],[data-place],[data-pick]');
-      if (!b || !ov.contains(b)) return;
+      if (!b || !ov.contains(b) || b === win) return;
       if (b.dataset.ajr === 'close') return close();
       if (b.dataset.ajr === 'dicas') { setTab('chat'); return dicas(); }
       if (b.dataset.ajr === 'tour') return tour();
       if (b.dataset.ajr === 'mic') return listen(b);
-      if (b.classList.contains('ajr-tab')) return setTab(b.dataset.tab);
+      if (b.dataset.tab) return setTab(b.dataset.tab);
       if (b.dataset.entry) { setTab('chat'); return showEntry(b.dataset.entry, true); }
       if (b.dataset.act) return runAction(b.dataset.act);
       if (b.dataset.place) return goPlace(b.dataset.place);
@@ -486,14 +486,23 @@
     botMsg(entryHtml(e));
   }
 
+  // Gestos, não botões: as três coisas que mais se procura, em cartões grandes (o principal cheio).
+  function gestos() {
+    const g = [
+      {ic: '🔎', v: 'Achar alguém ou um pedido', sub: 'pelo nome, telefone ou lugar', attr: `data-entry="buscar"`},
+      allowed(ENTRIES.find(e => e.id === 'criar')) ? {ic: '➕', v: 'Fazer um lançamento', sub: 'passo a passo, com o botão destacado', attr: `data-entry="criar"`} : null,
+      {ic: '🧭', v: 'Ir para uma área', sub: 'secretarias, grupos e telas', attr: `data-tab="ir"`},
+      {ic: '💡', v: 'Entender esta tela', sub: 'o que cada botão faz aqui', attr: `data-ajr="dicas"`}
+    ].filter(Boolean).slice(0, 3);
+    return `<div class="ajr-gestos">${g.map((x, i) => `<button type="button" class="ajr-gesto${i ? '' : ' is-main'}" ${x.attr}><span class="ajr-gesto-ic" aria-hidden="true">${x.ic}</span><span class="ajr-gesto-txt"><b>${esc(x.v)}</b><small>${esc(x.sub)}</small></span></button>`).join('')}</div>`;
+  }
   function greet() {
     chat.innerHTML = '';
-    const n = firstName();
-    const pop = ['buscar', 'criar', 'concluir', 'pdf', 'foto', 'lote', 'contas', 'secretarias'].map(id => ENTRIES.find(e => e.id === id)).filter(allowed).slice(0, 6);
-    botMsg(`<h4>${n ? `Olá, ${esc(n)}! 👋` : 'Olá! 👋'} Sou o assistente do site.</h4>
-      <p>Escreva sua dúvida do seu jeito (ex.: <b>“como gerar o PDF”</b>) ou toque num assunto. Em cada resposta eu posso <b>mostrar na tela onde fica</b>.</p>
-      ${chips(pop)}
-      <div class="ajr-actions"><button type="button" class="ajr-btn" data-ajr="dicas">💡 Dicas desta tela</button><button type="button" class="ajr-btn soft" data-tab="ir">🧭 Ir direto para uma área</button></div>`);
+    const pop = ['concluir', 'pdf', 'foto', 'lote', 'contas', 'editar', 'secretarias'].map(id => ENTRIES.find(e => e.id === id)).filter(allowed).slice(0, 5);
+    botMsg(`<h4>Estou aqui para deixar tudo mais fácil 🌿</h4>
+      <p>Escreva sua dúvida do seu jeito, por exemplo <b>“como gerar o PDF”</b>. Em cada resposta eu posso <b>mostrar na tela onde fica</b>.</p>
+      ${gestos()}
+      <p class="ajr-small" style="margin-top:12px">Outros assuntos que ajudam no dia a dia:</p>${chips(pop)}`);
   }
 
   function renderSide(filter = '') {
@@ -541,7 +550,7 @@
     }
     if (pl.length) { botMsg(`<h4>🧭 Achei estes lugares</h4><p>Toque para ir direto:</p>${plHtml}`); return; }
     const pop = ['buscar', 'criar', 'concluir', 'pdf', 'foto', 'secretarias'].map(id => ENTRIES.find(e => e.id === id)).filter(allowed);
-    botMsg(`<h4>Hum, não achei uma resposta para isso 🤔</h4>
+    botMsg(`<h4>Ainda não sei responder isso, mas dá para achar juntos 🌿</h4>
       <p>Tente com outras palavras (ex.: “apagar”, “relatório”, “foto”). Se for um <b>nome de pessoa ou lugar</b>, eu procuro nos lançamentos:</p>
       <div class="ajr-actions">${actBtn({l: `🔎 Procurar “${q.slice(0, 40)}” no sistema`, go: () => GO.busca(q)})}</div>
       <p class="ajr-small" style="margin-top:10px">Assuntos mais pedidos:</p>${chips(pop)}`);
@@ -729,12 +738,24 @@
   }
 
   // ── abrir / fechar ───────────────────────────────────────────
+  // Acolhimento (docs/NEURO-UX.md): saudação pelo horário, com o nome, e a data no alto.
+  function saudacao() {
+    const h = new Date().getHours();
+    const s = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+    const n = firstName();
+    return n ? `${s}, ${n} 👋` : `${s} 👋`;
+  }
+  function hoje() {
+    const d = new Date();
+    const dia = d.toLocaleDateString('pt-BR', {weekday: 'long'});
+    return `${dia} · ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  }
   function open(q) {
     buildPanel();
     clearSpot();
     lastFocus = D.activeElement;
-    const n = firstName();
-    ov.querySelector('#ajr-title').textContent = n ? `Olá, ${n}! Como posso ajudar?` : 'Olá! Como posso ajudar?';
+    ov.querySelector('#ajr-title').textContent = saudacao();
+    ov.querySelector('.ajr-kicker').textContent = 'ASSISTENTE DO SITE · ' + hoje().toUpperCase();
     ov.querySelector('[data-ajr="here"]').textContent = hereText();
     if (!chat.children.length) greet();
     renderSide('');
