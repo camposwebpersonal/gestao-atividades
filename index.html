@@ -478,6 +478,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/universo.css?v=81e51842">
 <link rel="stylesheet" href="css/pdf-opts.css?v=6c37d0c2">
 <link rel="stylesheet" href="css/site-facil.css?v=41e1ed72">
+<link rel="stylesheet" href="css/ajuda-robo.css?v=691f3672">
 <link rel="stylesheet" href="css/contrast-guard.css?v=fdab26af">
 <link rel="preconnect" href="https://images.weserv.nl">
 <link rel="preconnect" href="https://i.ibb.co">
@@ -976,7 +977,7 @@ window.workspaceFromHash=workspaceFromHash;
 // ── PWA SERVICE WORKER ──
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=03166a8b';
+    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=c5621aeb';
     navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{registration.update();if(registration.waiting)registration.waiting.postMessage({type:'SKIP_WAITING'});registration.addEventListener('updatefound',()=>{const worker=registration.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller)worker.postMessage({type:'SKIP_WAITING'});});});console.log('SW registrado e atualizado');}).catch(e=>{console.error('SW erro:',e);toast('Modo offline indisponível: '+(e.message||e),'error');});
   });
 }
@@ -5695,6 +5696,7 @@ window.importarContatosExpocose52=async function(){
   return criados;
 };
 </script>
+<script src="js/ajuda-robo.js?v=77b26395" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>
 <script src="js/site-facil.js?v=ef9d614e"></script>
 </body>

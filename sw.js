@@ -1,5 +1,5 @@
-const CACHE_NAME = 'gestao-pms-v336';
-// assets-hash: 10ead76defc8 (gerado por tools/stamp-versions.mjs — não editar)
+const CACHE_NAME = 'gestao-pms-v337';
+// assets-hash: 242cb0c4146c (gerado por tools/stamp-versions.mjs — não editar)
 const STATIC_ASSETS = [
   'index.html',
   'login.html',
@@ -85,6 +85,7 @@ const STATIC_ASSETS = [
   'css/contas-neuro.css',
   'css/contas-facil.css',
   'css/site-facil.css',
+  'css/ajuda-robo.css',
   'css/neuro-groups.css',
   'css/controle-leite.css',
   'js/pdf-layout.js',
@@ -144,6 +145,7 @@ const STATIC_ASSETS = [
   'js/controle-contas.js',
   'js/contas-facil.js',
   'js/site-facil.js',
+  'js/ajuda-robo.js',
   'js/controle-distribuicao.js',
   'js/controle-estoque.js',
   'js/controle-extintores.js',

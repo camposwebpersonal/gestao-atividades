@@ -766,3 +766,11 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 - `css/site-facil.css` (antes do contrast-guard): Desfazer/Refazer só aparecem quando há o que desfazer; rodapé dos formulários (Salvar/Cancelar/Excluir) fica fixo embaixo e o Salvar repetido do topo some; estado vazio dos módulos explica o próximo passo; "Excluir selecionados" só aparece com grupos e fica apagado até marcar algum.
 - Textos dos formulários em linguagem do dia a dia ("Cor do card", "Ícone do card"). Não volte a usar rótulos técnicos.
 - Celular e tablet (o site é muito usado no celular): conferir sempre em 360, 390, 768 e 1024px. No tablet deitado (961–1280px) o cabeçalho encolhe a busca e esconde o nome do usuário para o Sair caber; no tablet (621–1099px) a linha do lançamento mostra o nome em cima e situação + botões juntos embaixo. Nada pode passar da largura da tela.
+
+## Robozinho "PRECISA DE AJUDA?" (pedido do Ricardo, 12/12/2026)
+- `js/ajuda-robo.js` + `css/ajuda-robo.css`: robô flutuante (canto de baixo, acima do rodapé) em todas as telas com alguém logado. O clique abre a tela própria do assistente (tela cheia no celular, abas "Conversa" e "Ir direto para" até 860px).
+- Grátis e local: nada de serviço pago de IA, nada gravado no banco. Respostas em `ENTRIES` (passos curtos + "Mostrar onde fica", que destaca o botão real na tela). Busca sem acento e com sinônimos (`SIN`). Voz pelo próprio navegador, quando existir.
+- Só mostra o que o usuário pode abrir: cada resposta tem `pode()`, e "Ir direto para" usa `userCanSeeSecretaria`, `userCan`, `userCanGroup`, `S.isAdmin`, `S.canViewTrash`.
+- Ao criar um botão ou tela nova importante, acrescente a resposta em `ENTRIES` e, se fizer sentido, a dica em `TIPS`.
+- O robô some (`.ajr-off`) quando há modal, busca, menu do celular ou outra janela por cima.
+- Teste: `tests/ajuda-robo.browser.cjs` (390, 768 e 1366).
