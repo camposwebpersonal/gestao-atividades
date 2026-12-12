@@ -1,0 +1,2 @@
+views/modals auditados: 61 | problemas: 0 | padrões distintos: 0 | erros js: 4
+OK: nenhum texto com contraste insuficiente.
