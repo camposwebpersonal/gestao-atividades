@@ -7,8 +7,8 @@
 // Segredo: TELEGRAM_BOT_TOKEN (o mesmo dos avisos).
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {jsPDF} from 'npm:jspdf@2.5.2';
-import {periodo, ultimosMeses, lerDatas, lerPeriodo, lerFormato, lerFiltros, filtrosLabel, acharAlvo, palavrasChave, norm, type Formato, type Filtro} from './periodo.ts';
-import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo} from './relatorio.ts';
+import {periodo, ultimosMeses, lerDatas, filtrosLabel, norm, type Formato, type Filtro} from './periodo.ts';
+import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf} from './pdf.ts';
 
 type Rec = Record<string, any>;
@@ -61,23 +61,11 @@ async function meus(dest: Rec): Promise<Grupo[]> {
   cacheAcesso.set(k, {t: Date.now(), g});
   return g;
 }
-const ehModulo = (secId?: string) => String(secId || '').startsWith('mod:');
 const iconeArea = (secId: string, nome: string) => ehModulo(secId) ? (MODULOS[secId.slice(4)]?.icone || '📁') : icone(nome);
 const nomeArea = (nome: string) => nome.replace(/^SECRETARIA (MUNICIPAL )?(DE |DA |DO |DOS |DAS )?/i, '');
-// Palavras que ajudam a achar uma área de módulo pelo pedido escrito ("contas de luz", "extintores vencidos").
-const APELIDOS: Record<string, string> = {contas: 'contas conta agua luz energia seguro seguros faturas', extintores: 'extintor extintores', frota: 'frota veiculos veiculo carros carro multas',
-  estoque: 'estoque requisicoes requisicao', distribuicao: 'distribuicao leite', rh: 'rh pessoal servidores', eventos: 'eventos evento', projetos: 'projetos projeto', obras: 'obras obra'};
-
-/** Os espaços que a seleção atual cobre. */
-function escolhidos(todos: Grupo[], sel: Sel): Grupo[] {
-  if (sel.sec === '*') return todos.filter(g => g.tipo === 'itens' && !ehModulo(g.secId));
-  if (sel.grp && sel.grp !== '*') return todos.filter(g => g.id === sel.grp);
-  return todos.filter(g => g.secId === sel.sec);
-}
 const tipoSel = (todos: Grupo[], sel: Sel): Tipo => escolhidos(todos, sel)[0]?.tipo || 'itens';
 
 // ── passos ──
-type Sel = {sec?: string; grp?: string; per?: string; fmt?: Formato; f?: Filtro};
 const primeiroNome = (n: string) => String(n || '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0] || 'olá';
 const DICA_VINCULAR = '\n\n🔐 Para pedir também o que você vê no site (contas, frota, extintores e outros), envie /vincular.';
 
@@ -231,29 +219,20 @@ Ou escreva o pedido do seu jeito, por exemplo:
 // ── pedido escrito ("saneamento novembro só pendentes pdf") ──
 async function pedidoEscrito(chat: string, dest: Rec, st: Rec, txt: string) {
   const grupos = await meus(dest);
-  const {f, resto} = lerFiltros(txt);
-  const areas = [...new Map(grupos.map(g => [g.secId, {id: g.secId, name: ehModulo(g.secId) ? `${g.secName} ${APELIDOS[g.secId.slice(4)] || ''}` : g.secName}])).values()];
-  const alvo = acharAlvo(resto, grupos.map(g => ({id: g.id, name: g.name, secId: g.secId})), areas);
-  const per = lerPeriodo(txt), fmt = lerFormato(txt);
-  const temF = Object.keys(f).length > 0;
-  if (!alvo.grupos.length && !alvo.secretaria) {
-    // "e o mês passado?" / "só os atrasados": sem área nova no pedido, vale a última escolha. Área desconhecida não reaproveita nada.
-    if ((per || temF) && st.sel?.sec && !palavrasChave(resto).length) { if (per) st.sel.per = per.code; if (temF) st.sel.f = f; await gravarEstado(chat, dest, st); return st.sel.per ? (fmt ? gerar(chat, null, dest, st, fmt) : passoFormato(chat, null, dest, st)) : passoPeriodo(chat, null, dest, st); }
-    return send(chat, `Não encontrei essa área entre as que você pode ver. 🙂\nToque em <b>📊 Pedir relatório</b> para escolher pelos botões, ou escreva, por exemplo: <i>saneamento novembro pdf</i>.${dest.user_id ? '' : DICA_VINCULAR}`, MENU_KB);
+  const e = entender(txt, grupos, !!st.sel?.sec);
+  if (e.acao === 'nao_achei') return send(chat, `Não encontrei essa área entre as que você pode ver. 🙂\nToque em <b>📊 Pedir relatório</b> para escolher pelos botões, ou escreva, por exemplo: <i>saneamento novembro pdf</i>.${dest.user_id ? '' : DICA_VINCULAR}`, MENU_KB);
+  if (e.acao === 'continuar') {
+    if (e.per) st.sel.per = e.per; if (e.f) st.sel.f = e.f; await gravarEstado(chat, dest, st);
+    return st.sel.per ? (e.fmt ? gerar(chat, null, dest, st, e.fmt) : passoFormato(chat, null, dest, st)) : passoPeriodo(chat, null, dest, st);
   }
-  if (alvo.grupos.length > 1) {
-    st.sel = {per: per?.code, fmt: fmt || undefined, f: temF ? f : undefined}; st.pend = true; await gravarEstado(chat, dest, st);
-    const cont = await contagens(db, alvo.grupos.map(a => grupos.find(g => g.id === a.id)!).filter(Boolean));
-    return send(chat, 'Encontrei mais de um espaço com esse nome. Qual deles?', {inline_keyboard: alvo.grupos.slice(0, 10).map(g => [btn(`${cut(g.name, 40)} · ${cont.get(g.id) || 0}`, `g:${g.id}`)])});
+  if (e.acao === 'qual') {
+    st.sel = {per: e.per, fmt: e.fmt || undefined, f: e.f}; st.pend = true; await gravarEstado(chat, dest, st);
+    const cont = await contagens(db, e.grupos);
+    return send(chat, 'Encontrei mais de um espaço com esse nome. Qual deles?', {inline_keyboard: e.grupos.slice(0, 10).map(g => [btn(`${cut(g.name, 40)}${ehModulo(g.secId) ? '' : ' · ' + cut(g.secName, 16)} · ${cont.get(g.id) || 0}`, `g:${g.id}`)])});
   }
-  const g = alvo.grupos[0];
-  st.sel = g ? {sec: g.secId || undefined, grp: g.id, per: per?.code, f: temF ? f : undefined} : {sec: alvo.secretaria!.id, grp: '*', per: per?.code, f: temF ? f : undefined};
-  // Extintores: sempre a situação atual. Uma área de módulo com um só controle vira esse controle.
-  const cobre = escolhidos(grupos, st.sel);
-  if (cobre.some(x => x.id === EXTINTORES_ID)) { st.sel.grp = EXTINTORES_ID; st.sel.per = 'tudo'; }
-  st.pend = false; await gravarEstado(chat, dest, st);
+  st.sel = e.sel; st.pend = false; await gravarEstado(chat, dest, st);
   if (!st.sel.per) return passoPeriodo(chat, null, dest, st);
-  return gerar(chat, null, dest, st, fmt || 't');
+  return gerar(chat, null, dest, st, e.fmt || 't');
 }
 
 // ── ligar o Telegram ao login do site ──

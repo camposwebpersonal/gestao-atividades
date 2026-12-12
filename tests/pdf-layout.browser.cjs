@@ -50,7 +50,7 @@ async function capturePdf(page, run) {
   await page.screenshot({path: os.tmpdir() + `/pdf-layout-dialog-${W}.png`});
   const a = await capturePdf(page, () => page.evaluate(() => window.confirmarGerarPdf()));
   assert.ok(a.landscape, 'paisagem escolhida');
-  assert.match(a.text, /12 itens/); assert.match(a.text, /7 concluídos/); assert.match(a.text, /58% concluído/);
+  assert.match(a.text, /12 itens/); assert.match(a.text, /7 concluídos/); assert.match(a.text, /58%/); assert.match(a.text, /7 itens concluídos de 12/, 'frase de situação logo abaixo do cabeçalho');
   assert.doesNotMatch(a.text, /ITENS DA ATIVIDADE|Progresso Geral: |Total Itens|Documenta|Verba|created|uid-/);
   assert.match(a.text, /Conta Contrato:\s*31800000/);
   execFileSync('pdftoppm', ['-png', '-r', '60', '-f', '1', '-l', '1', a.file, os.tmpdir() + '/pdf-layout-land']);

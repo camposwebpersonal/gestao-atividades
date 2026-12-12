@@ -241,6 +241,10 @@
   `pms_bot_module_allows`, iguais a `pms_my_group_ids`); sem vínculo, só os espaços de Demandas do alcance dos avisos
   (`noAlcance`). Nunca saem cadastros, Secretaria da Mulher, contatos nem documentos. Deploy: sempre os 4 arquivos juntos
   (`index.ts`, `periodo.ts`, `relatorio.ts`, `pdf.ts`), `verify_jwt` desligado; depois `?setup=1` renova webhook e comandos.
+  Frase escrita: `entender()` (relatorio.ts, sem banco) + `acharAlvo`/`lerPeriodo` (periodo.ts) aceitam erro de digitação,
+  apelidos (`SINONIMOS`: iluminação → postes, infra, gab, rh, entulho…), "visão geral"/"todas as secretarias", e períodos
+  como "semana passada", "do dia 5 ao 10", "de 1 a 15/11", "desde 01/11", "12/2025", "2025", "ano passado"
+  (códigos `sem`, `semp`, `a:AAAA`, `r:…`). Bateria de frases reais testada em 12/12/2026 (269 pedidos).
   Teste: `tests/telegram-relatorios.test.mjs`. O visual do PDF (`pdf.ts`) segue `docs/NEURO-UX.md`.
 
 ## Navegação coerente em TODAS as telas (regra permanente)
@@ -766,6 +770,9 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 - `css/site-facil.css` (antes do contrast-guard): Desfazer/Refazer só aparecem quando há o que desfazer; rodapé dos formulários (Salvar/Cancelar/Excluir) fica fixo embaixo e o Salvar repetido do topo some; estado vazio dos módulos explica o próximo passo; "Excluir selecionados" só aparece com grupos e fica apagado até marcar algum.
 - Textos dos formulários em linguagem do dia a dia ("Cor do card", "Ícone do card"). Não volte a usar rótulos técnicos.
 - Celular e tablet (o site é muito usado no celular): conferir sempre em 360, 390, 768 e 1024px. No tablet deitado (961–1280px) o cabeçalho encolhe a busca e esconde o nome do usuário para o Sair caber; no tablet (621–1099px) a linha do lançamento mostra o nome em cima e situação + botões juntos embaixo. Nada pode passar da largura da tela.
+
+## CEDOCA = leite de cabra (correção do Ricardo, 12/12/2026)
+- O CEDOCA é um centro de produção de leite de cabra e derivados, não de crianças/juventude. Ícone de cabra 🐐 (pedido dele: "Eu quero um ícone de cabra"), ilustração "leite" (garrafa de leite e queijo) e ícone de cabra `goat` no painel. Os balões (🎈 "Ninho de Sonhos") ficam só para nomes com CRIANÇA/ADOLESC/JUVENTUDE. A Secretaria da Mulher tem ícone próprio no painel (coração lilás).
 
 ## Robozinho "PRECISA DE AJUDA?" (pedido do Ricardo, 12/12/2026)
 - `js/ajuda-robo.js` + `css/ajuda-robo.css`: robô flutuante (canto de baixo, acima do rodapé) em todas as telas com alguém logado. O clique abre a tela própria do assistente (tela cheia no celular, abas "Conversa" e "Ir direto para" até 860px).

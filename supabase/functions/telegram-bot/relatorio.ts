@@ -3,7 +3,7 @@
 //  • Telegram ligado ao login do site (/vincular): o mesmo acesso da pessoa no site (pms_bot_grupos).
 //  • Sem login ligado: os espaços de Demandas do alcance do cadastro de avisos (mesma regra de noAlcance).
 // Dados protegidos nunca saem: cadastros, Secretaria da Mulher, contatos e documentos pessoais.
-import {limitesUtc, norm, hojeRecife, br, noPeriodo, filtrosLabel, type Periodo, type Filtro, type Situacao} from './periodo.ts';
+import {limitesUtc, norm, hojeRecife, br, noPeriodo, filtrosLabel, lerFiltros, lerPeriodo, lerFormato, acharAlvo, palavrasChave, type Periodo, type Filtro, type Situacao, type Formato} from './periodo.ts';
 
 type Rec = Record<string, any>;
 export const SITE = 'https://camposwebpersonal.github.io/gestao-atividades/';
@@ -108,6 +108,51 @@ async function todas(mk: () => any, max = 6000): Promise<Rec[]> {
   return out;
 }
 const porLotes = async (ids: string[], fn: (lote: string[]) => Promise<Rec[]>) => { const out: Rec[] = []; for (let i = 0; i < ids.length; i += 150) out.push(...await fn(ids.slice(i, i + 150))); return out; };
+
+export const ehModulo = (secId?: string) => String(secId || '').startsWith('mod:');
+// Palavras que ajudam a achar uma área de módulo pelo pedido escrito ("contas de luz", "extintores vencidos").
+export const APELIDOS: Record<string, string> = {contas: 'contas conta agua luz energia seguro seguros faturas', extintores: 'extintor extintores', frota: 'frota veiculos veiculo carros carro',
+  estoque: 'estoque requisicoes requisicao', distribuicao: 'distribuicao leite', rh: 'rh pessoal servidores', eventos: 'eventos evento', projetos: 'projetos projeto', obras: 'obras obra'};
+export type Sel = {sec?: string; grp?: string; per?: string; fmt?: Formato; f?: Filtro};
+/** Os espaços que a seleção atual cobre. */
+export function escolhidos(todos: Grupo[], sel: Sel): Grupo[] {
+  if (sel.sec === '*') return todos.filter(g => g.tipo === 'itens' && !ehModulo(g.secId));
+  if (sel.grp && sel.grp !== '*') return todos.filter(g => g.id === sel.grp);
+  return todos.filter(g => g.secId === sel.sec);
+}
+export type Entendido =
+  | {acao: 'nao_achei'}
+  | {acao: 'continuar'; per?: string; f?: Filtro; fmt: Formato | null}
+  | {acao: 'qual'; grupos: Grupo[]; per?: string; f?: Filtro; fmt: Formato | null}
+  | {acao: 'pronto'; sel: Sel; fmt: Formato | null};
+/** Entende um pedido escrito ("saneamento novembro só pendentes pdf") só com o que a pessoa pode ver. Sem banco: testável. */
+export function entender(txt: string, grupos: Grupo[], temUltima = false, now = Date.now()): Entendido {
+  const {f, resto} = lerFiltros(txt);
+  const per0 = lerPeriodo(txt, now), fmt0 = lerFormato(txt);
+  // "visão geral", "todas as secretarias", "geral de tudo": todas as demandas que a pessoa vê.
+  if (/\b(visao geral|panorama|todas as (secretarias|demandas|areas)|tudo de todas|geral de tudo|relatorio geral|todas secretarias)\b/.test(norm(txt)) && grupos.some(g => g.tipo === 'itens' && !ehModulo(g.secId)))
+    return {acao: 'pronto', sel: {sec: '*', grp: '*', per: per0?.code, f: Object.keys(f).length ? f : undefined}, fmt: fmt0};
+  const areas = [...new Map(grupos.map(g => [g.secId, {id: g.secId, name: ehModulo(g.secId) ? `${g.secName} ${APELIDOS[g.secId.slice(4)] || ''}` : g.secName}])).values()];
+  const alvo = acharAlvo(resto, grupos.map(g => ({id: g.id, name: g.name, secId: g.secId})), areas);
+  const per = lerPeriodo(txt, now), fmt = lerFormato(txt);
+  const temF = Object.keys(f).length > 0; let ff: Filtro | undefined = temF ? f : undefined;
+  if (!alvo.grupos.length && !alvo.secretaria) {
+    // "e o mês passado?" / "só os atrasados": sem área nova no pedido, vale a última escolha. Área desconhecida não reaproveita nada.
+    if ((per || temF) && temUltima && !palavrasChave(resto).length) return {acao: 'continuar', per: per?.code, f: ff, fmt};
+    return {acao: 'nao_achei'};
+  }
+  if (alvo.grupos.length > 1) return {acao: 'qual', grupos: alvo.grupos.map(a => grupos.find(g => g.id === a.id)!).filter(Boolean), per: per?.code, f: ff, fmt};
+  const g = alvo.grupos[0];
+  // Filtros que só valem num tipo de espaço ("água" só filtra contas; "requisições" só estoque).
+  const tipos = new Set((g ? [g] : grupos.filter(x => x.secId === alvo.secretaria!.id)).map(x => x.tipo));
+  if (ff && ff.tipo && !tipos.has('contas')) delete ff.tipo;
+  if (ff && ff.req && !tipos.has('estoque')) delete ff.req;
+  if (ff && !Object.keys(ff).length) ff = undefined;
+  const sel: Sel = g ? {sec: g.secId || undefined, grp: g.id, per: per?.code, f: ff} : {sec: alvo.secretaria!.id, grp: '*', per: per?.code, f: ff};
+  // Extintores: sempre a situação atual.
+  if (escolhidos(grupos, sel).some(x => x.id === EXTINTORES_ID)) { sel.grp = EXTINTORES_ID; sel.per = 'tudo'; }
+  return {acao: 'pronto', sel, fmt};
+}
 
 /** Quantos registros cada espaço tem (para ordenar os botões e esconder espaços vazios). */
 export async function contagens(db: any, grupos: Grupo[] | string[]) {

@@ -2,7 +2,7 @@
 // Roda com o Node 22 (lê os .ts da função direto, sem compilar).
 import assert from 'node:assert/strict';
 import {periodo, lerPeriodo, lerDatas, lerFormato, lerFiltros, acharAlvo, noPeriodo, limitesUtc} from '../supabase/functions/telegram-bot/periodo.ts';
-import {gruposPermitidos, acesso, montar, texto, nomeArquivo, frase, semFone, EXTINTORES_ID} from '../supabase/functions/telegram-bot/relatorio.ts';
+import {gruposPermitidos, acesso, montar, texto, nomeArquivo, frase, semFone, EXTINTORES_ID, entender} from '../supabase/functions/telegram-bot/relatorio.ts';
 import {gerarPdf} from '../supabase/functions/telegram-bot/pdf.ts';
 
 const NOW = Date.parse('2026-12-12T10:00:00Z'); // 07:00 em Recife
@@ -19,6 +19,25 @@ assert.equal(lerFormato('relatório em pdf'), 'p');
 assert.equal(lerFormato('texto e pdf'), 'a');
 assert.equal(lerFormato('saneamento'), null);
 assert.equal(noPeriodo(periodo('hoje', NOW)), 'hoje');
+// períodos escritos do jeito real
+const per = t => { const p = lerPeriodo(t, NOW); return p && [p.from, p.to]; };
+assert.deepEqual(per('saneamento semana passada'), ['2026-11-30', '2026-12-06']);
+assert.deepEqual(per('esta semana'), ['2026-12-07', '2026-12-12']);
+assert.deepEqual(per('postes do dia 5 ao 10'), ['2026-12-05', '2026-12-10']);
+assert.deepEqual(per('de 5 a 10 de outubro'), ['2026-10-05', '2026-10-10']);
+assert.deepEqual(per('de 1 a 15/11'), ['2026-11-01', '2026-11-15']);
+assert.deepEqual(per('desde 01/11'), ['2026-11-01', '2026-12-12']);
+assert.deepEqual(per('dezembro de 2025'), ['2025-12-01', '2025-12-31']);
+assert.deepEqual(per('contas 12/2025'), ['2025-12-01', '2025-12-31']);
+assert.deepEqual(per('Novembro/2026'), ['2026-11-01', '2026-11-30']);
+assert.deepEqual(per('cisternas 2025'), ['2025-01-01', '2025-12-31']);
+assert.deepEqual(per('ano passado'), ['2025-01-01', '2025-12-31']);
+assert.deepEqual(per('ultimos 15 dias'), ['2026-11-28', '2026-12-12']);
+assert.deepEqual(per('anteontem'), ['2026-12-10', '2026-12-10']);
+assert.deepEqual(per('do mes 11'), ['2026-11-01', '2026-11-30']);
+assert.equal(periodo('a:2025', NOW).label, 'Ano de 2025');
+assert.equal(noPeriodo(periodo('semp', NOW)), 'na semana passada');
+assert.equal(lerFormato('por escrito'), 't');
 const lim = limitesUtc(periodo('hoje', NOW));
 assert.equal(lim.desde, '2026-12-12T03:00:00.000Z'); // meia-noite em Recife
 
@@ -32,6 +51,28 @@ let a = acharAlvo('saneamento novembro pdf', grupos, secs);
 assert.deepEqual(a.grupos.map(g => g.id), ['g1']);
 a = acharAlvo('infraestrutura mes passado', grupos, secs);
 assert.equal(a.secretaria?.id, 's1');
+assert.deepEqual(acharAlvo('sanemento novembro', grupos, secs).grupos.map(g => g.id), ['g1']); // erro de digitação
+assert.deepEqual(acharAlvo('iluminacao publica', grupos, secs).grupos.map(g => g.id), ['g2']); // apelido
+assert.deepEqual(acharAlvo('pipa defesa civil', grupos, secs).grupos.map(g => g.id), ['g4']); // espaço + secretaria
+assert.equal(acharAlvo('infra', grupos, secs).secretaria?.id, 's1');
+{
+  const G = [
+    {id: 'g1', name: 'SANEAMENTO BÁSICO', secId: 's1', secName: 'INFRAESTRUTURA', modulo: 'atendimentos', tipo: 'itens'},
+    {id: 'g2', name: 'POSTES', secId: 's1', secName: 'INFRAESTRUTURA', modulo: 'atendimentos', tipo: 'itens'},
+    {id: 'c1', name: 'CONTAS', secId: 'mod:contas', secName: 'Controle de Contas', modulo: 'contas', tipo: 'contas'},
+    {id: 'm1', name: 'CONTROLE DE MULTAS', secId: 'mod:frota', secName: 'Frota e Veículos', modulo: 'frota', tipo: 'itens'},
+  ];
+  let e = entender('visão geral de novembro em pdf', G, false, NOW);
+  assert.deepEqual([e.acao, e.sel.sec, e.sel.per, e.fmt], ['pronto', '*', 'm:2026-11', 'p']);
+  e = entender('saneamento so pendentes semana passada', G, false, NOW);
+  assert.deepEqual([e.sel.grp, e.sel.per, e.sel.f.sit], ['g1', 'semp', 'pend']);
+  e = entender('multas', G, false, NOW);
+  assert.equal(e.sel.grp, 'm1');
+  e = entender('contas de agua vencidas', G, false, NOW);
+  assert.deepEqual([e.sel.sec, e.sel.f.tipo, e.sel.f.sit], ['mod:contas', 'Água', 'late']);
+  assert.equal(entender('e o mes passado?', G, true, NOW).acao, 'continuar');
+  assert.equal(entender('cemiterios', G, false, NOW).acao, 'nao_achei');
+}
 
 // ---- banco de mentira
 const tables = {

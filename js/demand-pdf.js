@@ -1,7 +1,7 @@
 // PDF "Relatório de demandas": folha deitada, cabeçalho compacto e uma linha por pedido (mesmo desenho do PDF do bot).
 import {buildDemandRecords, fmtDay} from './demand-report.js?v=cc16a0b3';
-import {drawCompactHeader, drawCommonBox, pdfSafe, safePdf} from './pdf-records.js?v=c747dfb4';
-import {tabelaCompacta} from './pdf-tabela.js?v=5fa641da';
+import {drawCompactHeader, drawCommonBox, drawSituacao, pdfSafe, safePdf} from './pdf-records.js?v=71d7bd18';
+import {tabelaCompacta} from './pdf-tabela.js?v=c3251ad8';
 import {commonValues} from './record-fields.js?v=5c92756d';
 import {askDemandReportOptions} from './report-options.js?v=c2a5b4a8';
 import {recordExtra} from './atendimento-meta.js';
@@ -39,12 +39,14 @@ export async function generateDemandPdf(secId, opts) {
   const title = pdfSafe(String(sec.name || 'Demandas').toUpperCase());
 
   // Faixa fina igual em todas as folhas: sobra espaço para a lista.
+  // Faixa clara e leve (neuroarquitetura: nada pesado no topo), com o brasão e uma linha verde-água.
   const pageHeader = () => {
-    doc.setFillColor(8, 51, 68); doc.rect(0, 0, W, band, 'F'); doc.setFillColor(21, 132, 91); doc.rect(0, band, W, 0.7, 'F');
+    doc.setFillColor(247, 251, 249); doc.rect(0, 0, W, band, 'F');
+    doc.setFillColor(34, 150, 90); doc.rect(0, band - 0.6, W * 0.5, 0.6, 'F'); doc.setFillColor(16, 140, 150); doc.rect(W * 0.5, band - 0.6, W * 0.5, 0.6, 'F');
     let lx = mx;
-    if (logo) { const h = 6.4, w = h * logo.w / logo.h; doc.addImage(logo.d, 'PNG', mx, 1.3, w, h, 'demand-logo', 'FAST'); lx += w + 2.5; }
-    font(7.4, true, [255, 255, 255]); doc.text('PREFEITURA MUNICIPAL DE SERTÂNIA  ·  RELATÓRIO DE DEMANDAS', lx, 5.9);
-    font(6.8, false, [218, 235, 240]); doc.text('Emitido em ' + generated, W - mx, 5.9, {align: 'right'});
+    if (logo) { const h = 6.4, w = h * logo.w / logo.h; doc.addImage(logo.d, 'PNG', mx, 1.1, w, h, 'demand-logo', 'FAST'); lx += w + 2.5; }
+    font(7.4, true, [11, 37, 64]); doc.text('PREFEITURA MUNICIPAL DE SERTÂNIA  ·  RELATÓRIO DE DEMANDAS', lx, 5.6);
+    font(6.8, false, [84, 100, 116]); doc.text('Emitido em ' + generated, W - mx, 5.6, {align: 'right'});
   };
   pageHeader();
   let y = band + 3.5;
@@ -86,8 +88,10 @@ export async function generateDemandPdf(secId, opts) {
       : nFeitos === nTotal ? `Todos os ${nTotal} pedidos já foram atendidos. Tudo em dia.`
       : nFeitos === 0 ? `Dos ${plural(nTotal, 'pedido', 'pedidos')}, nenhum foi atendido ainda: ${nFaltam === 1 ? 'ele aguarda' : 'todos aguardam'} atendimento${urgentes ? ` (${plural(urgentes, 'urgente', 'urgentes')})` : ''}.`
       : `Dos ${plural(nTotal, 'pedido', 'pedidos')}, ${plural(nFeitos, 'já foi atendido', 'já foram atendidos')} e ${plural(nFaltam, 'ainda aguarda', 'ainda aguardam')} atendimento${urgentes ? ` (${plural(urgentes, 'urgente', 'urgentes')})` : ''}.`;
-    const alerta = urgentes || atrasados;
-    quadro(frase, alerta ? [255, 247, 230] : [237, 248, 242], alerta ? [245, 215, 160] : [190, 228, 206], alerta ? [122, 72, 0] : [21, 100, 70], true);
+    // humor do quadro: tudo em dia (verde, com ✓) · aguardando (âmbar, relógio) · urgência ou atraso (rosado, !)
+    const humor = mostrarFeitos && nFeitos === nTotal ? 'done' : urgentes || atrasados ? 'alert' : 'focus';
+    const dica = humor === 'done' ? 'Bom trabalho: nada esperando atendimento.' : humor === 'alert' ? 'Comece pelos urgentes e pelos mais antigos: eles estão no topo da lista de quem aguarda.' : 'A lista de quem aguarda começa pelos pedidos mais antigos.';
+    y = drawSituacao(doc, mx, y, cw, frase, humor, {sub: dica});
   }
   // Filtro escolhido na janela (período, campo, situação): fica claro no topo o recorte do relatório.
   if (opts.filterLabel) quadro('Filtro: ' + opts.filterLabel, [232, 247, 238], [167, 220, 188], [15, 50, 40]);
@@ -144,7 +148,7 @@ export async function generateDemandPdf(secId, opts) {
         ...(notas ? [obs] : []),
       ]};
     }));
-    y = tabelaCompacta(doc, {x: mx, y, w: cw, top: topo, bottom: fundo, titulo, cols, rows, novaFolha}) + 3;
+    y = tabelaCompacta(doc, {x: mx, y, w: cw, top: topo, bottom: fundo, titulo, tom: feito ? 'done' : 'pend', cols, rows, novaFolha}) + 3;
   };
   const vazio = texto => { font(8, false, [90, 104, 118]); doc.setFillColor(248, 250, 252); doc.roundedRect(mx, y, cw, 7, 1.4, 1.4, 'F'); doc.text(pdfSafe(texto), mx + 4, y + 4.7); y += 9.5; };
 
