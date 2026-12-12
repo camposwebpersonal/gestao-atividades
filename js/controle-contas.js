@@ -189,7 +189,7 @@ window.renderControleContas = function(secId,opcoes={}){
   const passo=(n,t)=>`<div class="cc-drill-label"><i aria-hidden="true">${n}</i>${t}</div>`;
   const mesBtn=mes=>{const rows=contasAno.filter(c=>numeroMes(c)===mes.id),total=rows.reduce((v,c)=>v+(parseFloat(c.valor)||0),0),pend=rows.filter(c=>!c.pago).length;
     return `<button type="button" data-cc-level="mes" data-cc-value="${mes.id}" aria-pressed="${mes.id===nav.mes}" class="cc-month ${rows.length?'has-data':''} ${rows.length?(pend?'has-pend':'all-paid'):''} ${mes.id===nav.mes?'active':''}" title="${rows.length?esc(mes.label+': '+_ccMoney(total)+' · '+rows.length+' lançamento(s)'):esc(mes.label+': sem lançamento')}"><strong>${mes.label}</strong>${rows.length?`<small class="ccn-fit"><span class="cc-full">${_ccMoney(total)}</span><span class="cc-short">${_ccShort(total)}</span></small><small class="cc-month-st">${pend?`⏳ ${pend}<span class="cc-long"> pendente${pend>1?'s':''}</span>`:'✓<span class="cc-long"> tudo pago</span>'}</small>`:'<small class="cc-month-vazio">Sem lançamento</small>'}</button>`;};
-  const navegacaoHtml=`<div class="ccn-intro"><span class="ccn-intro-ico" aria-hidden="true">🧾</span><div><b>Lançar e conferir</b><small>Siga os passos: setor → local → tipo → ano → mês. A conta do mês aparece logo abaixo, pronta para editar.</small></div></div>
+  const navegacaoHtml=`<div class="ccn-intro"><span class="ccn-intro-ico" aria-hidden="true">🧾</span><div><b>Lançar e conferir</b><small>Siga os passos: setor → local → tipo → ano → mês. A conta do mês aparece logo abaixo, pronta para editar. Para achar uma conta mais rápido, use “🔎 Procurar contas”.</small></div></div>
   <div class="cc-drilldown">${passo(1,'Setor')}${navTabs('setor',setoresNavegaveis.map(i=>({id:i.id,label:i.description||'Setor'})),nav.setor)}
   ${locaisNavegaveis.length?`${passo(2,`Item / local <em class="cc-step-count">${locaisNavegaveis.length}</em>`)}${_ccLocaisCompactos(secId,locaisNavegaveis,nav.local,contasPorLocal,matchesFiltros)}`:''}
   ${tiposNavegaveis.length?`<div class="cc-drill-row"><div>${passo(3,'Tipo de conta')}${navTabs('tipo',tiposNavegaveis.map(t=>({id:t,label:t})),nav.tipo)}</div><div>${passo(4,'Ano')}${navTabs('ano',anosNavegaveis.map(a=>({id:a,label:a})),nav.ano)}</div></div>
@@ -434,7 +434,7 @@ window.renderControleContas = function(secId,opcoes={}){
     requestAnimationFrame(()=>window.refreshStickyTableScroll?.());
     return;
   }
-  const _ccTemFiltro=!!(tipoFiltro||anoFiltro||pagoFiltro||String(buscaFiltro||'').trim());
+  const _ccTemFiltro=!!(tipoFiltro||anoFiltro||pagoFiltro||String(buscaFiltro||'').trim()||window.ccProcurarTemFiltro?.(secId));
   setC(`<div class="ccn-top">
     <div class="ccn-title">
       ${sec.cover_url?`<img src="${esc(sec.cover_url)}" alt="" class="ccn-cover">`:''}
@@ -447,17 +447,19 @@ window.renderControleContas = function(secId,opcoes={}){
       <button type="button" class="gcb-item" onclick="ccOpenColunasModal('${secId}')">🧱 Colunas da tabela<small>o que aparece em cada conta</small></button></div></div></details>`:''}
   </div>
   <div class="cc-filtros-fixas ccn-filterbar">
-    <input id="cc-busca" type="search" value="${esc(buscaFiltro)}" placeholder="🔍 Buscar local, endereço, conta contrato, categoria…" oninput="ccBuscaInput('${secId}')" class="cc-busca-input" aria-label="Buscar no controle de contas">
+    <input id="cc-busca" type="search" value="${esc(buscaFiltro)}" placeholder="🔍 Procurar: local, conta contrato, nº da fatura, valor, mês (dez 2026)…" oninput="ccBuscaInput('${secId}')" onkeydown="if(event.key==='Enter'&&window.ccProcurarHtml&&_ccModoPorSecao.get('${secId}')!=='procurar'){event.preventDefault();ccSetModo('${secId}','procurar');}" class="cc-busca-input" aria-label="Procurar no controle de contas">
+    ${window.ccLancar?`<button type="button" class="btn-action primary ccf-new-top" onclick="ccLancar({secId:'${secId}'})" title="Registrar uma conta nova (ou várias de uma vez)">＋ Lançar conta</button>`:''}
     <div class="cc-filtros">
       <select id="cc-filtro-tipo" aria-label="Tipo de conta" onchange="ccResetPaginaERender('${secId}')"><option value="">⚡ Todos os tipos</option>${tipoOptions}</select>
       <select id="cc-filtro-ano" aria-label="Ano" onchange="ccResetPaginaERender('${secId}')"><option value="">📅 Todos os anos</option>${anoOptions}</select>
       <select id="cc-filtro-pago" aria-label="Situação" onchange="ccResetPaginaERender('${secId}')"><option value="">● Pagas e pendentes</option><option value="pago" ${pagoFiltro==='pago'?'selected':''}>✅ Só pagas</option><option value="pendente" ${pagoFiltro==='pendente'?'selected':''}>⏳ Só pendentes</option></select>
-      ${_ccTemFiltro?`<button class="btn-action ccn-clear" onclick="document.getElementById('cc-busca').value='';document.getElementById('cc-filtro-tipo').value='';document.getElementById('cc-filtro-ano').value='';document.getElementById('cc-filtro-pago').value='';ccResetPaginaERender('${secId}')">✕ Limpar filtros</button>`:''}
-      <button class="btn-action ccn-pdf" onclick="ccPdfDaAba('${secId}','${modo}')" title="Gera o PDF da aba aberta agora">${CC_PDF_ABA[modo]||'📄 PDF'}${_ccTemFiltro&&(modo==='resumo'||modo==='lancamentos')?' (filtrado)':''}</button>
+      ${_ccTemFiltro?`<button class="btn-action ccn-clear" onclick="if(window.ccLimparFiltros){ccLimparFiltros('${secId}');return;}document.getElementById('cc-busca').value='';document.getElementById('cc-filtro-tipo').value='';document.getElementById('cc-filtro-ano').value='';document.getElementById('cc-filtro-pago').value='';ccResetPaginaERender('${secId}')">✕ Limpar filtros</button>`:''}
+      <button class="btn-action ccn-pdf" onclick="ccPdfDaAba('${secId}','${modo}')" title="Gera o PDF da aba aberta agora">${CC_PDF_ABA[modo]||'📄 PDF'}${_ccTemFiltro&&(modo==='resumo'||modo==='lancamentos'||modo==='procurar')?' (filtrado)':''}</button>
     </div>
   </div>
   <nav class="cc-workspace-tabs" aria-label="Áreas do controle de contas">
     <button class="cc-workspace-tab ${modo==='resumo'?'active':''}" onclick="ccSetModo('${secId}','resumo')">📊 Visão geral</button>
+    ${window.ccProcurarHtml?`<button class="cc-workspace-tab ${modo==='procurar'?'active':''}" onclick="ccSetModo('${secId}','procurar')">🔎 Procurar contas</button>`:''}
     <button class="cc-workspace-tab ${modo==='lancamentos'?'active':''}" onclick="ccSetModo('${secId}','lancamentos')">🧾 Lançamentos <span>${qtdTotal}</span></button>
     <button class="cc-workspace-tab ${modo==='vencimentos'?'active':''}" onclick="ccSetModo('${secId}','vencimentos')">⏰ Vencimentos <span>${linhas.length+vigItens.length}</span></button>
     <button class="cc-workspace-tab ${modo==='relatorio'?'active':''}" onclick="ccSetModo('${secId}','relatorio')">📑 Relatório por secretaria</button>
@@ -466,6 +468,7 @@ window.renderControleContas = function(secId,opcoes={}){
   <section class="cc-workspace-panel" ${modo==='resumo'?'':'hidden'}>
   ${_ccOverviewHtml(secId,{totalGeral,totalPago,totalPendente,qtdTotal,qtdPago,qtdPendente,resumoCats,tipoMap,locaisResumo,vencidas,proximas,totVencido,totProximo,vigItens,tipoFiltro,anoFiltro,pagoFiltro,buscaFiltro:String(buscaFiltro||'').trim()})}
   </section>
+  ${window.ccProcurarHtml?`<section class="cc-workspace-panel cc-procurar-panel" ${modo==='procurar'?'':'hidden'}>${modo==='procurar'?window.ccProcurarHtml(secId):''}</section>`:''}
   <section class="cc-workspace-panel cc-cadastro-panel" ${modo==='cadastro'?'':'hidden'}>${modo==='cadastro'?(window.ccCadastroHtml?.(secId)||''):''}</section>
   <section class="cc-workspace-panel cc-relatorio-panel" ${modo==='relatorio'?'':'hidden'}>${modo==='relatorio'?(window.ccRelatorioHtml?.(secId)||''):''}</section>
   <section class="cc-workspace-panel cc-venc-panel" ${modo==='vencimentos'?'':'hidden'}>${vencPanel}</section>
@@ -517,11 +520,12 @@ window.ccMaisLocais = function(btn){
   btn.textContent = open ? '− Mostrar menos' : `＋ ${box.querySelectorAll('.cc-lpill.is-extra').length} locais`;
 };
 // ── PDF do botão do topo: sempre o relatório da ABA que está aberta ──
-const CC_PDF_ABA = {resumo:'📄 PDF geral', lancamentos:'📄 PDF dos lançamentos', vencimentos:'📄 PDF dos vencimentos', relatorio:'📄 PDF do relatório', cadastro:'📄 PDF do cadastro'};
+const CC_PDF_ABA = {resumo:'📄 PDF geral', procurar:'📄 PDF do que achei', lancamentos:'📄 PDF dos lançamentos', vencimentos:'📄 PDF dos vencimentos', relatorio:'📄 PDF do relatório', cadastro:'📄 PDF do cadastro'};
 window.ccPdfDaAba = function(secId, modo){
   if (modo === 'relatorio') return window.ccRelatorioPdf?.(secId);
   if (modo === 'cadastro') return window.ccCadastroPdf?.(secId);
   if (modo === 'vencimentos') return window.ccVencimentosPdf?.(secId);
+  if (modo === 'procurar' && window.ccProcurarPdf) return window.ccProcurarPdf(secId);
   return ccOpenPdfOpts(secId);
 };
 
@@ -647,13 +651,14 @@ function _ccOverviewHtml(secId, d){
   const escopo=filtros.length?`Mostrando: ${filtros.map(esc).join(' · ')}`:'Todas as contas lançadas';
   const nVenc=d.vencidas.length, nProx=d.proximas.length, nVig=d.vigItens.length;
   let mood='calm', titulo, frase;
-  if(!d.qtdTotal){ titulo='Vamos começar?'; frase='Ainda não há contas lançadas aqui. Abra “Lançamentos” para registrar a primeira.'; mood='calm'; }
+  if(!d.qtdTotal){ titulo='Vamos começar?'; frase='Ainda não há contas lançadas aqui. Toque em “＋ Lançar conta” para registrar a primeira.'; mood='calm'; }
   else if(nVenc){ mood='alert'; titulo=`${nVenc} conta${nVenc>1?'s':''} vencida${nVenc>1?'s':''} pede${nVenc>1?'m':''} sua atenção`; frase=`${_ccMoney(d.totVencido)} em atraso. Resolva primeiro estas e o restante segue tranquilo.`; }
   else if(d.qtdPendente){ mood='focus'; titulo=`Faltam ${d.qtdPendente} conta${d.qtdPendente>1?'s':''} para fechar 100%`; frase=`${_ccMoney(d.totalPendente)} ainda a pagar${nProx?` · ${nProx} vence${nProx>1?'m':''} nos próximos 30 dias`:''}. Você já concluiu ${pctTxt} do valor.`; }
   else { mood='done'; titulo='Tudo em dia ✨'; frase=`Todas as ${d.qtdTotal.toLocaleString('pt-BR')} contas estão pagas — ${_ccMoney(d.totalPago)}. Excelente trabalho!`; }
   const ring=(()=>{const r=44,c=2*Math.PI*r,off=c*(1-Math.min(100,pct)/100);return `<svg class="ccn-ring" viewBox="0 0 100 100" role="img" aria-label="${pctTxt} do valor já pago"><circle class="ccn-ring-bg" cx="50" cy="50" r="${r}"/><circle class="ccn-ring-fg" cx="50" cy="50" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" style="--ccn-c:${c.toFixed(1)}"/><text x="50" y="49" text-anchor="middle" class="ccn-ring-pct">${esc(pctTxt)}</text><text x="50" y="64" text-anchor="middle" class="ccn-ring-sub">pago</text></svg>`;})();
   const go=(modo,icon,label,sub,tone='')=>`<button type="button" class="ccn-door ${tone}" onclick="ccSetModo('${secId}','${modo}')"><span class="ccn-door-ico" aria-hidden="true">${icon}</span><span class="ccn-door-txt"><b>${label}</b><small>${sub}</small></span><span class="ccn-door-go" aria-hidden="true">→</span></button>`;
   const doors=`<div class="ccn-doors" role="navigation" aria-label="O que você quer fazer?">
+    ${window.ccProcurarHtml?go('procurar','🔎','Procurar uma conta','Pelo local, conta contrato, fatura, valor ou mês','is-find'):''}
     ${go('lancamentos','🧾','Lançar e conferir contas',`${d.qtdTotal.toLocaleString('pt-BR')} lançamento(s) por local e mês`)}
     ${go('vencimentos','⏰','Vencimentos',nVenc||nProx||nVig?`${nVenc?nVenc+' vencida(s) · ':''}${nProx} nos próximos 30 dias${nVig?` · ${nVig} apólice(s)`:''}`:'Nada vencendo — tudo tranquilo',nVenc?'is-alert':nProx?'is-focus':'')}
     ${go('relatorio','📑','Relatório por secretaria','Mês a mês, com totais e PDF')}
@@ -884,6 +889,8 @@ window.ccDeleteLocal = async function(id, itemId){
 };
 
 window.ccOpenLancamentoModal = function(id, subitemId){
+  // formulário simples de js/contas-facil.js (sugere local, tipo, mês, valor e vencimento pelo histórico)
+  if(window.ccLancar) return window.ccLancar({id:id||null, localId:subitemId||'', secId:curSecId});
   const c = id ? S.contas.find(x=>x.id===id) : null;
   const local = S.subitems.find(s=>s.id===subitemId);
   const tipoOpts = `<option value="">-- Selecionar --</option>`+CC_TIPOS.map(t=>`<option value="${esc(t)}" ${c?.tipo===t?'selected':''}>${esc(t)}</option>`).join('');
