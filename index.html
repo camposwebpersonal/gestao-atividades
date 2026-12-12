@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://esm.sh" crossorigin>
 <link rel="preconnect" href="https://xwlmpxypjheuhbxyfplo.supabase.co" crossorigin>
 <link rel="modulepreload" href="supabase_compat.js?v=7a75381f">
-<link rel="modulepreload" href="js/modulos.js?v=59eb7d82">
+<link rel="modulepreload" href="js/modulos.js?v=4cce28b0">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script defer src="js/pdf-rodape.js?v=2ee0496e"></script>
@@ -477,6 +477,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/image-viewer.css?v=b3b2bf04">
 <link rel="stylesheet" href="css/universo.css?v=81e51842">
 <link rel="stylesheet" href="css/pdf-opts.css?v=6c37d0c2">
+<link rel="stylesheet" href="css/site-facil.css?v=41e1ed72">
 <link rel="stylesheet" href="css/contrast-guard.css?v=fdab26af">
 <link rel="preconnect" href="https://images.weserv.nl">
 <link rel="preconnect" href="https://i.ibb.co">
@@ -486,9 +487,9 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
   <nav id="navbar">
     <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Abrir menu" aria-controls="navmenu" aria-expanded="false" onclick="toggleSidebar()">☰</button>
     <div class="brand"><img src="img/logo_sertania-header.webp" width="160" height="112" fetchpriority="high" decoding="sync" alt="Brasão da Prefeitura de Sertânia"><span class="brand-copy"><strong>Prefeitura de Sertânia</strong><small>Gestão de Atividades</small></span></div>
-    <div id="undo-redo-bar">
-      <button id="undo-btn" class="undo-btn" style="opacity:.3" onclick="undoLast()" title="Desfazer (Ctrl+Z)">↩️ Desfazer</button>
-      <button id="redo-btn" class="redo-btn" style="opacity:.3" onclick="redoLast()" title="Refazer (Ctrl+Y)">↪️ Refazer</button>
+    <div id="undo-redo-bar" class="is-empty">
+      <button id="undo-btn" class="undo-btn" hidden onclick="undoLast()" title="Desfazer (Ctrl+Z)">↩️ Desfazer</button>
+      <button id="redo-btn" class="redo-btn" hidden onclick="redoLast()" title="Refazer (Ctrl+Y)">↪️ Refazer</button>
     </div>
     <div class="spacer"></div>
     <button class="global-search-mobile" type="button" onclick="abrirBuscaGlobalMobile()" aria-label="Abrir busca no sistema">⌕ <span>Buscar</span></button>
@@ -572,7 +573,7 @@ import {isRefillGroup,refillEditorHtml,readRefillEditor,applyRefillToExtra} from
 import {groupHasNeeds,needsEditorHtml,readNeedsEditor,applyNeedsToExtra} from './js/pipa-necessidades.js?v=25871ab5';
 import './js/multi-nest.js?v=c1b0b758';
 import './js/defesa-civil-questionarios.js?v=1ee185ca';
-import './js/modulos.js?v=59eb7d82';
+import './js/modulos.js?v=4cce28b0';
 import './js/water-points.js?v=1880cf02';
 import {normalizeUsername,userEmail,usernameFromEmail} from './js/usuario-login.js';
 import {attendanceFields,readAttendance,recordExtra} from './js/atendimento-meta.js';
@@ -778,7 +779,8 @@ window.undoLast=undoLast;window.redoLast=redoLast;
 window.wUpdateDoc=async function(ref,newData,oldData,name='Editar'){await updateDoc(ref,newData);pushUndo(name,async()=>await updateDoc(ref,oldData),async()=>await updateDoc(ref,newData));};
 window.wDeleteDoc=async function(ref,fullData,name='Excluir'){let trashId;const remove=async()=>{const result=await deleteDoc(ref);trashId=result?.trashId;};await remove();pushUndo(name,async()=>{if(trashId)await restoreTrashItem(trashId);else await setDoc(ref,fullData);},remove);};
 window.wAddDoc=async function(colRef,data,name='Criar'){const newRef=doc(colRef);await setDoc(newRef,data);pushUndo(name,async()=>await permanentDeleteDoc(newRef),async()=>await setDoc(newRef,data));return newRef;};
-function updateUndoUI(){const ub=document.getElementById('undo-btn'),rb=document.getElementById('redo-btn');if(ub)ub.style.opacity=_undoStack.length?1:.3;if(rb)rb.style.opacity=_redoStack.length?1:.3;}
+// Desfazer/Refazer só aparecem quando há algo para desfazer/refazer, e dizem o quê (nada de botão apagado no topo).
+function updateUndoUI(){const ub=document.getElementById('undo-btn'),rb=document.getElementById('redo-btn'),u=_undoStack.at(-1),r=_redoStack.at(-1);if(ub){ub.style.opacity=1;ub.hidden=!u;ub.title=u?`Desfazer: ${u.name} (Ctrl+Z)`:'Desfazer (Ctrl+Z)';}if(rb){rb.style.opacity=1;rb.hidden=!r;rb.title=r?`Refazer: ${r.name} (Ctrl+Y)`:'Refazer (Ctrl+Y)';}document.getElementById('undo-redo-bar')?.classList.toggle('is-empty',!u&&!r);}
 // atalhos de teclado undo/redo
 document.addEventListener('keydown',e=>{if(e.ctrlKey&&(e.key==='z'||e.key==='Z')){e.preventDefault();undoLast();}if((e.ctrlKey&&(e.key==='y'||e.key==='Y'))||(e.ctrlKey&&e.shiftKey&&(e.key==='z'||e.key==='Z'))){e.preventDefault();redoLast();}});
 
@@ -973,7 +975,7 @@ window.workspaceFromHash=workspaceFromHash;
 // ── PWA SERVICE WORKER ──
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=045c6da1';
+    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=4ce69216';
     navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{registration.update();if(registration.waiting)registration.waiting.postMessage({type:'SKIP_WAITING'});registration.addEventListener('updatefound',()=>{const worker=registration.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller)worker.postMessage({type:'SKIP_WAITING'});});});console.log('SW registrado e atualizado');}).catch(e=>{console.error('SW erro:',e);toast('Modo offline indisponível: '+(e.message||e),'error');});
   });
 }
@@ -2506,8 +2508,8 @@ window.openItemModal=function(id,secId,isSub,parentId,focusField){
     ${secretaryField}
     <div class="form-group"><label>Data Início</label><input type="date" id="it-start" value="${esc(it?.start_date||'')}"></div>
     <div class="form-group"><label>Prazo</label><input type="date" id="it-deadline" value="${esc(it?.deadline_date||'')}"></div>
-    ${!isSub?`<div class="form-group"><label>Ícone (emoji)</label><input id="it-icon" value="${esc(it?.item_icon||'📋')}" style="max-width:80px;font-size:18px;text-align:center"></div><div class="form-group"><label>Cor do Item</label><input type="color" id="it-color" value="${esc(it?.item_color||'#3B82F6')}" style="width:60px;height:38px;padding:2px;border:1px solid var(--border);border-radius:8px;background:#ffffff;cursor:pointer"></div>`:''}
-    <div class="form-group full"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="it-show-conc" ${it?.show_conclusion_date?'checked':''} style="width:14px;height:14px;accent-color:#10b981"> Exibir data de conclusão ${isSub?'neste sub-item':'neste item'}</label></div>
+    ${!isSub?`<div class="form-group"><label>Ícone do card</label><input id="it-icon" value="${esc(it?.item_icon||'📋')}" style="max-width:80px;font-size:18px;text-align:center"></div><div class="form-group"><label>Cor do card</label><input type="color" id="it-color" value="${esc(it?.item_color||'#3B82F6')}" style="width:60px;height:38px;padding:2px;border:1px solid var(--border);border-radius:8px;background:#ffffff;cursor:pointer"></div>`:''}
+    <div class="form-group full"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="it-show-conc" ${it?.show_conclusion_date?'checked':''} style="width:14px;height:14px;accent-color:#10b981"> Mostrar a data de conclusão no card ${isSub?'deste subitem':'deste item'}</label></div>
   </div>
   ${locationEditorHtml(it,'it-geo')}
   ${isRefillGroup(sec)?refillEditorHtml(it,'it-pipa'):''}
@@ -5693,5 +5695,6 @@ window.importarContatosExpocose52=async function(){
 };
 </script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>
+<script src="js/site-facil.js?v=ef9d614e"></script>
 </body>
 </html>
