@@ -10,16 +10,19 @@ const msg = '🆕 *NOVO LANÇAMENTO*\n━━━━━━━━━━━━━━
 const seed = {
   whatsapp_recipients: [{id: 'w1', nome: 'Ricardo (teste)', telefone: '5587974005690', escopo: 'todos', escopo_id: null, eventos: 'todos', ativo: true, apikey_ok: false, created_at: new Date().toISOString()}],
   whatsapp_log: [{id: 1, created_at: new Date().toISOString(), nome: 'Ricardo (teste)', telefone: '5587974005690', titulo: 'UBS NOVA SERTÂNIA — TROCA DO TELHADO', mensagem: msg, status: 'aguardando-chave', detalhe: 'Destinatário ainda sem a chave da CallMeBot.'}],
+  aviso_resumos_config: [{id: 1, diario_ativo: true, diario_hora: '18:00:00', semanal_ativo: true, semanal_dia: 5, semanal_hora: '17:00:00', mensal_ativo: true, mensal_hora: '17:00:00', enviar_sem_movimento: true}],
+  aviso_resumos_execucoes: [],
 };
+const resumo = '🗞️ *RESUMO DO DIA*\n📅 sábado, 12/12/2026\n\n📊 *EM NÚMEROS*\n🆕 Novos: *3*\n⏰ *PRAZO VENCIDO AGORA: 2*';
 
 (async () => {
   const browser = await chromium.launch();
   const {page, errors} = await boot(browser, {seed});
   // A função do servidor é simulada: devolve a prévia.
-  await page.evaluate(m => {
+  await page.evaluate(({m, r}) => {
     window.__invoked = [];
-    window.__fakeInvoke = async (name, opts) => { window.__invoked.push([name, opts?.body]); return {data: opts?.body?.action === 'preview' ? {text: m} : {ok: true}, error: null}; };
-  }, msg);
+    window.__fakeInvoke = async (name, opts) => { window.__invoked.push([name, opts?.body]); return {data: opts?.body?.action === 'preview' ? {ok: true, text: name === 'avisos-resumos' ? r : m} : {ok: true}, error: null}; };
+  }, {m: msg, r: resumo});
 
   // Menu lateral mostra o painel para administradores.
   assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('nav-whatsapp')).display !== 'none'), true);
@@ -39,18 +42,43 @@ const seed = {
   await page.click('.wa-add');
   await page.fill('#wa-form [name=nome]', 'Secretário de Saúde');
   await page.fill('#wa-form [name=telefone]', '87 9 1234');
-  await page.selectOption('#wa-form [name=escopo]', 'secretaria');
-  assert.equal(await page.isVisible('#wa-form [data-for=secretaria]'), true);
-  assert.equal(await page.isVisible('#wa-form [data-for=grupo]'), false);
+  // Por padrão: a cada lançamento (sem a escolha de resumos).
+  assert.equal(await page.isVisible('#wa-form .wa-only-resumo'), false);
+  await page.check('#wa-form [name=modo][value=resumo]');
+  assert.equal(await page.isVisible('#wa-form .wa-only-resumo'), true);
+  assert.equal(await page.isVisible('#wa-form .wa-only-cada'), false);
+  await page.uncheck('#wa-form [name=resumos][value=mensal]');
+  await page.selectOption('#wa-form [name=escopo]', 'secretarias');
+  assert.equal(await page.isVisible('#wa-form [data-for=secretarias]'), true);
+  assert.equal(await page.isVisible('#wa-form [data-for=grupos]'), false);
   await page.click('#wa-form [type=submit]');
   assert.match(await page.textContent('.wa-form-msg'), /WhatsApp inválido/);
   await page.fill('#wa-form [name=telefone]', '(87) 98888-1111');
-  await page.selectOption('#wa-form [name=secretaria]', 'sec1');
+  await page.click('#wa-form [type=submit]');
+  assert.match(await page.textContent('.wa-form-msg'), /pelo menos uma secretaria/);
+  await page.fill('#wa-form [data-for=secretarias] .wa-filter', 'saude');
+  assert.equal(await page.isVisible('#wa-form [name=secretaria][value=sec2]'), false);
+  await page.check('#wa-form [name=secretaria][value=sec1]');
   await page.click('#wa-form [type=submit]');
   await page.waitForFunction(() => document.querySelectorAll('.wa-rec').length === 2);
   assert.match(await page.textContent('.wa-list'), /SECRETARIA DE SAÚDE/);
   const saved = await page.evaluate(() => window.__fakeDb.whatsapp_recipients.find(r => r.nome === 'Secretário de Saúde'));
-  assert.deepEqual([saved.telefone, saved.escopo, saved.escopo_id], ['5587988881111', 'secretaria', 'sec1']);
+  assert.deepEqual([saved.telefone, saved.escopo, saved.escopo_id, saved.modo, saved.secretaria_ids, saved.resumo_diario, saved.resumo_mensal], ['5587988881111', 'secretaria', 'sec1', 'resumo', ['sec1'], true, false]);
+  assert.match(await page.textContent('.wa-list'), /Só resumo diário e semanal/);
+
+  // Resumos automáticos: horários salvos no banco e prévia do resumo.
+  assert.match(await page.textContent('.wa-sum'), /Secretário de Saúde/);
+  await page.fill('#wa-sum-form [name=diario_hora]', '19:30');
+  await page.selectOption('#wa-sum-form [name=semanal_dia]', '4');
+  await page.click('#wa-sum-form [type=submit]');
+  await page.waitForFunction(() => window.__fakeDb.aviso_resumos_config[0].diario_hora === '19:30');
+  assert.equal(await page.evaluate(() => window.__fakeDb.aviso_resumos_config[0].semanal_dia), 4);
+  assert.match(await page.textContent('.wa-sum'), /às 19:30/);
+  await page.click('.wa-tab >> nth=0');
+  await page.waitForFunction(() => /RESUMO DO DIA/.test(document.getElementById('wa-resumo-text')?.textContent || ''));
+  assert.deepEqual(await page.evaluate(() => window.__invoked.filter(x => x[0] === 'avisos-resumos').at(-1)[1]), {action: 'preview', tipo: 'diario'});
+  const prox = await page.evaluate(async () => { const m = await import('/js/whatsapp-avisos.js?v=3'); const c = {diario_hora: '18:00', semanal_dia: 5, semanal_hora: '17:00', mensal_hora: '17:00'}; const t = new Date('2026-12-12T15:00:00Z'); return [m.proximoEnvio(c, 'diario', t), m.proximoEnvio(c, 'semanal', t), m.proximoEnvio(c, 'mensal', t)]; });
+  assert.deepEqual(prox, ['hoje às 18:00', 'sexta-feira, 18/12 às 17:00', 'quinta-feira, 31/12 às 17:00']);
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.wa-page'))), [], 'painel legível');
   await page.screenshot({path: os.tmpdir() + `/wa-panel-${W}.png`, fullPage: true});
 

@@ -222,6 +222,16 @@
   `TELEGRAM_BOT_TOKEN`) ou `meta` (API oficial paga). Detalhes em `docs/WHATSAPP-META.md`. Manutenções em massa direto no banco devem rodar com
   `set local pms.whatsapp_off = 'on'` para não disparar avisos. Chaves de envio ficam só no
   banco (coluna sem leitura pelo navegador); nunca versionar ou imprimir.
+- Resumos diário/semanal/mensal (12/12/2026, migrações `20261212110000_avisos_resumos` e `…120000_avisos_resumos_alcance`):
+  cada destinatário tem `modo` (`cada` | `resumo` | `ambos`), `resumo_diario/semanal/mensal` e alcance em
+  `secretaria_ids`/`grupo_ids` (quando preenchidos, decidem; senão vale `escopo`/`escopo_id`). Regra única em
+  `public.pms_aviso_no_alcance` e repetida em `noAlcance` de `whatsapp-notify` e `avisos-resumos/resumo.ts` (mudar as três
+  juntas). `whatsapp-notify` não manda lançamento a quem está em `resumo`. Horários em `aviso_resumos_config` (linha id 1,
+  hora de Recife; mensal = último dia do mês); `pg_cron` `avisos-resumos` a cada 5 min chama `pms_resumos_tick()`, que só
+  chama a função `avisos-resumos` quando `pms_resumos_pendentes()` tem algo; `pms_resumo_janela` reserva o período em
+  `aviso_resumos_execucoes` (único por tipo+período, sem envio duplo). Dados: `pms_resumo_registros`, `pms_resumo_atrasados`,
+  `pms_resumo_novos` (só service_role). Painel 🔔 Avisos: cartão "🗞️ Resumos automáticos" (horários + prévia) e, em
+  ✏️ Editar, "Como recebe" + várias secretarias/grupos. Teste: `tests/avisos-resumos.test.mjs` (`SHOW=1` imprime exemplos).
 
 ## Navegação coerente em TODAS as telas (regra permanente)
 

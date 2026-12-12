@@ -224,8 +224,16 @@ async function sendTo(r: Rec, titulo: string, text: string, link: string): Promi
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 async function recipientsFor(c: Ctx, op: string) {
-  const {data} = await db.from('whatsapp_recipients').select('id,nome,telefone,escopo,escopo_id,eventos,ativo,apikey,telegram_chat_id').eq('ativo', true);
-  return (data || []).filter((r: Rec) => (r.eventos === 'todos' || op === 'insert') && (r.escopo === 'todos' || (r.escopo === 'secretaria' && r.escopo_id === c.secretaria?.id) || (r.escopo === 'grupo' && r.escopo_id === c.group?.id)));
+  const {data} = await db.from('whatsapp_recipients').select('id,nome,telefone,escopo,escopo_id,eventos,ativo,apikey,telegram_chat_id,modo,secretaria_ids,grupo_ids').eq('ativo', true);
+  // Quem escolheu "Só os resumos" não recebe cada lançamento (os resumos saem pela função avisos-resumos).
+  return (data || []).filter((r: Rec) => r.modo !== 'resumo' && (r.eventos === 'todos' || op === 'insert') && noAlcance(r, c.secretaria?.id, c.group?.id));
+}
+
+// Mesma regra de public.pms_aviso_no_alcance: secretarias/grupos escolhidos decidem quando há; senão vale o alcance antigo.
+export function noAlcance(r: {escopo?: string | null; escopo_id?: string | null; secretaria_ids?: string[] | null; grupo_ids?: string[] | null}, sec?: string | null, grupo?: string | null) {
+  const ss = (r.secretaria_ids || []).filter(Boolean), gs = (r.grupo_ids || []).filter(Boolean);
+  if (ss.length || gs.length) return (!!sec && ss.includes(sec)) || (!!grupo && gs.includes(grupo));
+  return r.escopo === 'todos' || (!!r.escopo_id && (r.escopo_id === sec || r.escopo_id === grupo));
 }
 
 async function deliver(recipients: Rec[], titulo: string, text: string, link: string, outboxIds: number[]) {
