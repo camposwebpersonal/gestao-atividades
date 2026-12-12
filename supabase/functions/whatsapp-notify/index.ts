@@ -172,7 +172,7 @@ async function sendMeta(phone: string, titulo: string, link: string): Promise<Se
 // chama esta função (webhook com cabeçalho secreto) e o chat_id fica guardado em telegram_chat_id.
 // O código troca depois de usado, para um link repassado não servir de novo.
 const TG_API = (method: string) => `https://api.telegram.org/bot${TG_TOKEN}/${method}`;
-const FN_URL = `${Deno.env.get('SUPABASE_URL')}/functions/v1/whatsapp-notify`;
+const BOT_URL = `${Deno.env.get('SUPABASE_URL')}/functions/v1/telegram-bot`;
 async function tg(method: string, payload: Rec = {}) {
   const res = await fetch(TG_API(method), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
   const data = await res.json().catch(() => ({}));
@@ -198,9 +198,11 @@ async function telegramSetup() {
   if (!TG_TOKEN) return (botInfo = {error: 'Falta o segredo TELEGRAM_BOT_TOKEN.'});
   const me = await tg('getMe');
   if (!me.data?.ok) return (botInfo = {error: 'Token do Telegram recusado: ' + String(me.data?.description || me.status)});
-  const info = await tg('getWebhookInfo');
-  let webhook = info.data?.result?.url === FN_URL;
-  if (!webhook) { const set = await tg('setWebhook', {url: FN_URL, secret_token: await tgSecret(), allowed_updates: ['message']}); webhook = !!set.data?.ok; }
+  // O webhook fica na função telegram-bot (ativação + pedidos de relatório com botões).
+  // Esta função só confere; o /start daqui continua como reserva se o webhook voltar para cá.
+  const info = await tg('getWebhookInfo'), cur = info.data?.result || {};
+  let webhook = cur.url === BOT_URL && (cur.allowed_updates || []).includes('callback_query');
+  if (!webhook) { const set = await tg('setWebhook', {url: BOT_URL, secret_token: await tgSecret(), allowed_updates: ['message', 'callback_query']}); webhook = !!set.data?.ok; }
   return (botInfo = {username: me.data.result.username, webhook});
 }
 async function telegramUpdate(update: Rec) {
