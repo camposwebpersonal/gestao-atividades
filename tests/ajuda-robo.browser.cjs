@@ -10,6 +10,9 @@ const W = Number(process.env.W || 390);
 const SHOTS = process.env.SHOTS || os.tmpdir() + '/ajuda-robo';
 fs.mkdirSync(SHOTS, {recursive: true});
 
+// Espera as animações de entrada (a janela abre com um leve zoom) antes de medir.
+const settle = page => page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {})))).then(() => page.waitForTimeout(50));
+
 async function noOverflow(page, where) {
   const r = await page.evaluate(() => {
     const win = document.querySelector('.ajr-win');
@@ -42,6 +45,7 @@ async function noOverflow(page, where) {
   await fab.click();
   const win = page.locator('.ajr-win');
   await win.waitFor({state: 'visible'});
+  await settle(page);
   assert.match(await page.locator('#ajr-title').innerText(), /Como posso ajudar/);
   const wb = await win.boundingBox();
   assert.ok(wb.width <= vp.width + 1 && wb.height <= vp.height + 1, 'assistente maior que a tela');
@@ -61,6 +65,7 @@ async function noOverflow(page, where) {
   await page.fill('.ajr-ask input', 'agricultura');
   await page.press('.ajr-ask input', 'Enter');
   await page.waitForFunction(() => /AGRICULTURA/.test(document.querySelector('.ajr-chat .ajr-msg:not(.me):last-child')?.textContent || ''));
+  await settle(page);
   await noOverflow(page, 'conversa');
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-win'))), []);
   await page.screenshot({path: `${SHOTS}/3-conversa-${W}.png`});
@@ -82,6 +87,7 @@ async function noOverflow(page, where) {
   await dica.click();
   const ring = page.locator('.ajr-spot');
   await ring.waitFor({state: 'visible'});
+  await settle(page);
   const tip = await page.locator('.ajr-spot-tip').boundingBox();
   assert.ok(tip.x >= 0 && tip.x + tip.width <= vp.width + 1 && tip.y >= 0 && tip.y + tip.height <= vp.height + 1, 'explicação fora da tela');
   const target = await page.locator('.activity-create-primary').first().boundingBox();

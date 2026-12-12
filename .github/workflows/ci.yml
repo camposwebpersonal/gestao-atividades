@@ -84,10 +84,3 @@ jobs:
             run W=390 node tests/$t.browser.cjs
           done
           if [ -n "$fails" ]; then echo "::error::Falharam:$fails"; exit 1; fi
-      - name: Fotos do robozinho (temporário)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ajuda-robo-fotos
-          path: /tmp/ajuda-robo
-          if-no-files-found: ignore
