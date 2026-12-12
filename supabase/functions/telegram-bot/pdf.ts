@@ -4,7 +4,20 @@
 import {frase, percentual, qtd, ROT_ITENS, type Relatorio, type Linha} from './relatorio.ts';
 
 type RGB = [number, number, number];
-const INK: RGB = [10, 37, 58], MUTED: RGB = [90, 105, 120], LINE: RGB = [221, 230, 236];
+const INK: RGB = [11, 37, 64], MUTED: RGB = [84, 100, 116], LINE: RGB = [222, 232, 228], TXT: RGB = [45, 60, 75];
+const MINT: RGB = [244, 250, 247], MINT_LINE: RGB = [214, 233, 223];
+type Humor = 'done' | 'focus' | 'alert' | 'calm';
+const HUMOR: Record<Humor, {bg: RGB; line: RGB; cor: RGB; icone: RGB}> = {
+  done: {bg: [236, 248, 241], line: [190, 228, 206], cor: [21, 100, 70], icone: [34, 150, 90]},
+  focus: {bg: [255, 247, 230], line: [245, 215, 160], cor: [122, 72, 0], icone: [217, 140, 20]},
+  alert: {bg: [255, 241, 240], line: [246, 200, 196], cor: [150, 30, 30], icone: [205, 60, 50]},
+  calm: {bg: [238, 246, 250], line: [200, 225, 236], cor: [13, 79, 120], icone: [30, 120, 170]},
+};
+type Secao = 'done' | 'pend' | 'late' | 'calm';
+const SECAO: Record<Secao, {bg: RGB; cor: RGB}> = {
+  done: {bg: [238, 249, 243], cor: [34, 150, 90]}, pend: {bg: [255, 248, 234], cor: [217, 140, 20]},
+  late: {bg: [255, 243, 242], cor: [205, 60, 50]}, calm: {bg: [238, 246, 250], cor: [16, 140, 150]},
+};
 const TOM: Record<Linha['tom'], {fill: RGB; text: RGB}> = {
   done: {fill: [214, 240, 224], text: [15, 95, 50]},
   late: {fill: [253, 228, 225], text: [160, 28, 20]},
@@ -21,61 +34,110 @@ export function pdfSafe(text: unknown) {
     .replace(/[ \t]+/g, ' ').trim();
 }
 
+// Arco em pequenos segmentos (o jsPDF não tem arco pronto). Graus, 0 = topo, sentido horário.
+function arco(doc: any, cx: number, cy: number, r: number, de: number, ate: number, cor: RGB, lw: number) {
+  doc.setDrawColor(...cor); doc.setLineWidth(lw);
+  try { doc.setLineCap('round'); } catch (_) { /* sem lineCap */ }
+  const passos = Math.max(2, Math.ceil(Math.abs(ate - de) / 6));
+  let px = 0, py = 0;
+  for (let k = 0; k <= passos; k++) {
+    const a = ((de + (ate - de) * k / passos) - 90) * Math.PI / 180, x = cx + r * Math.cos(a), yy = cy + r * Math.sin(a);
+    if (k) doc.line(px, py, x, yy);
+    px = x; py = yy;
+  }
+  try { doc.setLineCap('butt'); } catch (_) { /* idem */ }
+}
+
+// Anel de progresso (a marca da tela do site) com o percentual dentro: verde cheio só em 100%.
+function anelProgresso(doc: any, cx: number, cy: number, r: number, pct: number, legenda: string) {
+  const v = Math.max(0, Math.min(100, Number(pct) || 0)), cheio = v >= 100;
+  arco(doc, cx, cy, r, 0, 360, [222, 236, 229], r * 0.3);
+  if (v > 0) arco(doc, cx, cy, r, 0, 360 * v / 100, cheio ? [22, 150, 80] : [16, 140, 120], r * 0.3);
+  const t = String(cheio ? 100 : v).replace('.', ',') + '%';
+  doc.setFont('helvetica', 'bold'); doc.setTextColor(...(cheio ? [21, 128, 61] : INK) as RGB);
+  let fs = r * 1.15; doc.setFontSize(fs);
+  while (fs > 4 && doc.getTextWidth(t) > r * 1.45) { fs -= 0.2; doc.setFontSize(fs); }
+  doc.text(t, cx, cy + 0.2, {align: 'center'});
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(Math.max(4, r * 0.55)); doc.setTextColor(...MUTED);
+  doc.text(doc.splitTextToSize(pdfSafe(legenda), r * 1.6)[0] || '', cx, cy + r * 0.52, {align: 'center'});
+}
+
+// Ícones desenhados (a fonte padrão do PDF não tem emojis): ✓ feito, relógio em andamento, ! atenção, i informação.
+function iconeHumor(doc: any, cx: number, cy: number, r: number, h: Humor) {
+  doc.setFillColor(...HUMOR[h].icone); doc.circle(cx, cy, r, 'F');
+  doc.setDrawColor(255, 255, 255); doc.setLineWidth(r * 0.28);
+  try { doc.setLineCap('round'); } catch (_) { /* sem lineCap */ }
+  if (h === 'done') { doc.line(cx - r * 0.45, cy + r * 0.02, cx - r * 0.1, cy + r * 0.38); doc.line(cx - r * 0.1, cy + r * 0.38, cx + r * 0.5, cy - r * 0.35); }
+  else if (h === 'focus') { doc.line(cx, cy, cx, cy - r * 0.52); doc.line(cx, cy, cx + r * 0.4, cy + r * 0.22); }
+  else if (h === 'alert') { doc.line(cx, cy - r * 0.5, cx, cy + r * 0.12); doc.setFillColor(255, 255, 255); doc.circle(cx, cy + r * 0.48, r * 0.12, 'F'); }
+  else { doc.setFillColor(255, 255, 255); doc.circle(cx, cy - r * 0.48, r * 0.12, 'F'); doc.line(cx, cy - r * 0.12, cx, cy + r * 0.5); }
+  try { doc.setLineCap('butt'); } catch (_) { /* idem */ }
+}
+
 export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string): Uint8Array {
   const doc = new JsPDF({orientation: 'landscape', unit: 'mm', format: 'a4', compress: true});
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 10, CW = W - M * 2;
   doc.setProperties({title: pdfSafe(`Relatório · ${r.titulo} · ${r.periodo.label}`), author: 'Gestão de Atividades · Prefeitura de Sertânia', creator: 'Bot do Telegram'});
 
-  // ── cabeçalho compacto ──
+  // ── abertura acolhedora (neuroarquitetura): painel claro com anel de progresso, título, números em pílulas ──
   let y = M;
   const rot = r.rot || ROT_ITENS, itens = !r.tipo || r.tipo === 'itens';
   const pend = itens ? r.aguardando : r.aguardando - r.atrasados;
   const stats = [{v: r.total, l: rot.itens, c: [8, 81, 71] as RGB}, {v: r.concluidos, l: rot.done, c: [15, 95, 50] as RGB}];
   if (pend || itens) stats.push({v: pend, l: rot.pend, c: [122, 72, 0]});
   if (r.atrasados) stats.push({v: r.atrasados, l: rot.late, c: [160, 28, 20]});
-  doc.setFontSize(7.4); doc.setFont('helvetica', 'bold');
-  const parts = stats.map(s => ({...s, t: itens ? `${s.v} ${s.l}` : qtd(s.v, s.l)}));
-  const statsW = parts.reduce((a, p) => a + doc.getTextWidth(p.t) + 4.4, 0);
-  doc.setFontSize(11); doc.setTextColor(...INK);
-  const titulo = pdfSafe(`Relatório · ${r.titulo}`);
-  const lado = doc.getTextWidth(titulo) <= CW - statsW - 4;
-  const tl = doc.splitTextToSize(titulo, lado ? CW - statsW - 4 : CW).slice(0, 2);
-  doc.text(tl, M, y + 4.2);
-  if (!lado) y += tl.length * 4.6; else if (tl.length > 1) y += (tl.length - 1) * 4.6;
-  let sx = M + CW; doc.setFontSize(7.4);
-  for (const st of parts.slice().reverse()) {
-    doc.setFont('helvetica', 'bold'); const w = doc.getTextWidth(st.t) + 3.4; sx -= w;
-    doc.setFillColor(241, 246, 249); doc.roundedRect(sx, y + 0.9, w - 1, 4.6, 1, 1, 'F');
-    doc.setTextColor(...st.c); doc.text(st.t, sx + 1.2, y + 4.2); sx -= 1;
-  }
-  y += 6.6;
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(7.6); doc.setTextColor(...MUTED);
+  const parts = stats.map(s => ({...s, t: pdfSafe(qtd(s.v, s.l))}));
+  const p = percentual(r), anel = r.total > 0, D = 15, PADH = 3.4;
+  const tx = M + PADH + (anel ? D + 4.2 : 1.2), tw = M + CW - PADH - tx;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(11.6);
+  const tl = doc.splitTextToSize(pdfSafe(`Relatório · ${r.titulo}`), tw).slice(0, 2);
+  doc.setFontSize(7.2);
+  const filas: {t: string; c: RGB; w: number}[][] = [[]]; let fw = 0;
+  parts.forEach(pt => { const w = doc.getTextWidth(pt.t) + 6.2; if (fw + w > tw && filas[filas.length - 1].length) { filas.push([]); fw = 0; } filas[filas.length - 1].push({t: pt.t, c: pt.c, w}); fw += w + 1.6; });
   const quando = new Date().toLocaleString('pt-BR', {timeZone: 'America/Recife', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'});
-  doc.text(pdfSafe(`${r.umGrupo || !itens ? r.secretaria + '  ·  ' : ''}${r.semPeriodo ? r.periodo.label : 'Período: ' + r.periodo.label}  ·  Pedido por ${pedidoPor} pelo Telegram em ${quando}`), M, y + 2.6);
-  y += 4.4;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2);
+  const sub = doc.splitTextToSize(pdfSafe(`${r.umGrupo || !itens ? r.secretaria + '  ·  ' : ''}${r.semPeriodo ? r.periodo.label : 'Período: ' + r.periodo.label}  ·  Pedido por ${pedidoPor} pelo Telegram em ${quando}`), tw).slice(0, 2);
   const linhaExtra = [r.filtros ? 'Filtros: ' + r.filtros : '', ...(r.extras || [])].filter(Boolean).join('  ·  ');
-  if (linhaExtra) { doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK); doc.text(doc.splitTextToSize(pdfSafe(linhaExtra), CW)[0], M, y + 2.4); doc.setFont('helvetica', 'normal'); y += 4.2; }
-  const p = percentual(r);
-  if (r.total) {
-    doc.setFillColor(226, 232, 240); doc.roundedRect(M, y, CW, 1.2, 0.6, 0.6, 'F');
-    if (p > 0) { doc.setFillColor(...(p === 100 ? [34, 160, 94] : [59, 130, 246]) as RGB); doc.roundedRect(M, y, CW * p / 100, 1.2, 0.6, 0.6, 'F'); }
-    doc.setFontSize(6); doc.setTextColor(...MUTED); doc.text(String(p).replace('.', ',') + (itens ? '% concluído' : `% ${rot.done}`), M + CW, y + 3.6, {align: 'right'});
-    y += 4.8;
-  }
+  doc.setFont('helvetica', 'bold');
+  const ext = linhaExtra ? doc.splitTextToSize(pdfSafe(linhaExtra), tw).slice(0, 2) : [];
+  const hTxt = 3 + tl.length * 4.9 + filas.length * 5.9 + sub.length * 3.3 + ext.length * 3.3 + 1.8;
+  const hp = Math.max(anel ? D + 5.6 : 0, hTxt);
+  doc.setFillColor(...MINT); doc.setDrawColor(...MINT_LINE); doc.setLineWidth(0.2); doc.roundedRect(M, y, CW, hp, 2.2, 2.2, 'FD');
+  if (anel) anelProgresso(doc, M + PADH + 1 + D / 2, y + hp / 2, D / 2 - 0.6, p, itens ? 'concluído' : rot.done);
+  let ty = y + (hp - hTxt) / 2 + 3;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(11.6); doc.setTextColor(...INK); doc.text(tl, tx, ty + 3.9); ty += tl.length * 4.9 + 0.6;
+  doc.setFontSize(7.2); doc.setLineWidth(0.2);
+  filas.forEach(f => {
+    let px = tx;
+    f.forEach(pl => {
+      doc.setFillColor(255, 255, 255); doc.setDrawColor(...MINT_LINE); doc.roundedRect(px, ty, pl.w, 4.6, 2.2, 2.2, 'FD');
+      doc.setFillColor(...pl.c); doc.circle(px + 2.3, ty + 2.3, 0.8, 'F');
+      doc.setTextColor(...pl.c); doc.text(pl.t, px + 3.9, ty + 3.25); px += pl.w + 1.6;
+    });
+    ty += 5.9;
+  });
+  if (sub.length) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2); doc.setTextColor(...MUTED); doc.text(sub, tx, ty + 2.2); ty += sub.length * 3.3; }
+  if (ext.length) { doc.setFont('helvetica', 'bold'); doc.setFontSize(7.2); doc.setTextColor(...INK); doc.text(ext, tx, ty + 2.2); }
+  y += hp + 2.6;
 
-  // ── situação em frase (quadro calmo; âmbar só se houver atraso) ──
-  const fr = doc.splitTextToSize(pdfSafe(frase(r)), CW - 8);
-  const fh = fr.length * 3.9 + 3.4, alerta = r.atrasados > 0;
-  doc.setFillColor(...(alerta ? [255, 247, 230] : [237, 248, 242]) as RGB); doc.setDrawColor(...(alerta ? [245, 215, 160] : [190, 228, 206]) as RGB); doc.setLineWidth(0.2);
-  doc.roundedRect(M, y, CW, fh, 1.6, 1.6, 'FD');
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(8.6); doc.setTextColor(...(alerta ? [122, 72, 0] : [21, 100, 70]) as RGB);
-  doc.text(fr, M + 4, y + 4.4);
+  // ── situação em uma frase, com ícone de humor (verde: tudo feito · âmbar: em andamento · rosado: há atraso) ──
+  const humor: Humor = !r.total ? 'calm' : r.concluidos >= r.total ? 'done' : r.atrasados > 0 ? 'alert' : 'focus';
+  const HM = HUMOR[humor];
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(8.8);
+  const fr = doc.splitTextToSize(pdfSafe(frase(r)), CW - 14);
+  const dica = humor === 'alert' ? 'Os atrasados aparecem primeiro na lista de quem aguarda.' : humor === 'done' ? 'Bom trabalho: tudo em dia.' : '';
+  const fh = Math.max(9, fr.length * 4 + (dica ? 3.3 : 0) + 4);
+  doc.setFillColor(...HM.bg); doc.setDrawColor(...HM.line); doc.setLineWidth(0.2); doc.roundedRect(M, y, CW, fh, 2, 2, 'FD');
+  iconeHumor(doc, M + 4.8, y + fh / 2, 2.5, humor);
+  let fy = y + (fh - (fr.length * 4 + (dica ? 3.3 : 0))) / 2 + 3;
+  doc.setTextColor(...HM.cor); doc.text(fr, M + 9.8, fy);
+  if (dica) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2); doc.setTextColor(...TXT); doc.text(dica, M + 9.8, fy + fr.length * 4 - 0.5); }
   y += fh + 3;
 
   // ── por espaço (relatório de secretaria inteira) ──
   if ((!r.umGrupo || !itens) && r.grupos.length > 1) {
     const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-    y = tabela(doc, {x: M, y, w: CW, H, M, titulo: rot.porGrupo, cols: [{h: rot.grupo, bold: true, keep: true}, {h: cap(rot.itens), right: true, fixed: true, keep: true}, {h: cap(rot.done), right: true, fixed: true, keep: true}, {h: itens ? 'Aguardando' : 'Em aberto', right: true, fixed: true, keep: true}, {h: cap(itens ? rot.late : rot.late.split(' ')[0]), right: true, fixed: true}],
+    y = tabela(doc, {x: M, y, w: CW, H, M, titulo: `${rot.porGrupo} (${r.grupos.length})`, cols: [{h: rot.grupo, bold: true, keep: true}, {h: cap(rot.itens), right: true, fixed: true, keep: true}, {h: cap(rot.done), right: true, fixed: true, keep: true}, {h: itens ? 'Aguardando' : 'Em aberto', right: true, fixed: true, keep: true}, {h: cap(itens ? rot.late : rot.late.split(' ')[0]), right: true, fixed: true}],
       rows: r.grupos.map(g => { const pg = itens ? g.aguardando : g.aguardando - g.atrasados; return {cells: [g.name, String(g.total), String(g.concluidos), pg ? String(pg) : '—', g.atrasados ? String(g.atrasados) : '—']}; })});
     y += 3;
   }
@@ -89,14 +151,14 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string): Uint8Arra
   const linha = (sit: (l: Linha) => string) => (l: Linha, i: number): Row => ({tom: l.tom, det: l.detalhes, cells: [String(i + 1), l.nome, ...(comGrupo ? [l.grupo] : []), l.criado, sit(l), ...(comResp ? [l.responsavel || '—'] : []), ...l.campos.map(v => v || '—')]});
   const abertos = r.linhas.filter(l => !l.concluido).sort((a, b) => (a.tom === 'late' ? 0 : 1) - (b.tom === 'late' ? 0 : 1));
   const feitos = r.linhas.filter(l => l.concluido);
-  if (abertos.length) { y = tabela(doc, {x: M, y, w: CW, H, M, titulo: `${rot.secPend} (${abertos.length})`, cols: base({h: 'Situação', pill: true, fixed: abertos.every(l => l.situacao.length <= 30)}), rows: abertos.map(linha(l => l.situacao))}); y += 3; }
+  if (abertos.length) { y = tabela(doc, {x: M, y, w: CW, H, M, titulo: `${rot.secPend} (${abertos.length})`, tom: abertos.some(l => l.tom === 'late') ? 'late' : 'pend', cols: base({h: 'Situação', pill: true, fixed: abertos.every(l => l.situacao.length <= 30)}), rows: abertos.map(linha(l => l.situacao))}); y += 3; }
   if (feitos.length) {
     // "Concluído em 03/12/2026" / "Paga em 05/12/2026" viram uma coluna só de data; outras situações (estoque, extintores) ficam em pílula.
     const m = feitos.map(l => l.situacao.match(/^(.+?) em (\d{2}\/\d{2}\/\d{4})$/));
     const palavra = m.find(Boolean)?.[1];
     const soData = !!palavra && feitos.every((l, i) => (m[i] && m[i]![1] === palavra) || l.situacao.trim() === palavra);
     const sit: Col = soData ? {h: `${palavra} em`, fixed: true, keep: true, tone: [15, 95, 50]} : {h: 'Situação', pill: true, fixed: feitos.every(l => l.situacao.length <= 30)};
-    y = tabela(doc, {x: M, y, w: CW, H, M, titulo: `${rot.secDone} (${feitos.length})`, cols: base(sit), rows: feitos.map(linha(l => (soData ? (l.situacao.match(/\d{2}\/\d{2}\/\d{4}/) || ['—'])[0] : l.situacao)))});
+    y = tabela(doc, {x: M, y, w: CW, H, M, titulo: `${rot.secDone} (${feitos.length})`, tom: 'done', cols: base(sit), rows: feitos.map(linha(l => (soData ? (l.situacao.match(/\d{2}\/\d{2}\/\d{4}/) || ['—'])[0] : l.situacao)))});
     y += 3;
   }
   if (!r.total) {
@@ -173,7 +235,7 @@ function larguras(doc: any, cols: Col[], rows: Row[], total: number, FS: number,
 
 /** Tabela compacta: some com colunas vazias, larguras pelo conteúdo, cabeçalho repetido a cada página,
  *  situação em pílula colorida e subitens/observações em letra menor logo abaixo da linha, com uma barrinha verde. */
-function tabela(doc: any, o: {x: number; y: number; w: number; H: number; M: number; titulo: string; cols: Col[]; rows: Row[]}) {
+function tabela(doc: any, o: {x: number; y: number; w: number; H: number; M: number; titulo: string; cols: Col[]; rows: Row[]; tom?: Secao}) {
   const usar = o.cols.map((c, i) => c.keep || o.rows.some(r => !vazio(r.cells[i])));
   const cols = o.cols.filter((_, i) => usar[i]);
   const rows = o.rows.map(r => ({...r, cells: r.cells.filter((_, i) => usar[i])}));
@@ -182,10 +244,16 @@ function tabela(doc: any, o: {x: number; y: number; w: number; H: number; M: num
   const detX = o.x + ws[0] + PAD, detW = o.w - ws[0] - PAD * 2 - 1.6;
   let y = o.y;
   const head = (cont = false) => {
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.2); doc.setTextColor(...INK);
-    doc.text(pdfSafe(o.titulo + (cont ? ' (continuação)' : '')), o.x, y + 3.2); y += 4.4;
-    doc.setFillColor(234, 243, 247); doc.roundedRect(o.x, y, o.w, 4.6, 0.8, 0.8, 'F');
-    doc.setFontSize(6.2); doc.setTextColor(13, 79, 120);
+    // faixa de seção suave: bolinha de cor, título e a contagem numa pílula à direita
+    const sc = SECAO[o.tom || 'calm'], mm = o.titulo.match(/^(.*?)\s*\((\d[\d.]*)\)\s*$/);
+    const nome = pdfSafe((mm ? mm[1] : o.titulo) + (cont ? ' (continuação)' : '')), n = mm ? mm[2] : '';
+    doc.setFillColor(...sc.bg); doc.roundedRect(o.x, y, o.w, 6.2, 1.6, 1.6, 'F');
+    doc.setFillColor(...sc.cor); doc.circle(o.x + 3, y + 3.1, 1.1, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.4); doc.setTextColor(...INK); doc.text(doc.splitTextToSize(nome, o.w - 24)[0] || '', o.x + 5.6, y + 4.25);
+    if (n) { doc.setFontSize(7.4); const nw = doc.getTextWidth(n) + 4.4; doc.setFillColor(...sc.cor); doc.roundedRect(o.x + o.w - nw - 1.4, y + 1.05, nw, 4.1, 2, 2, 'F'); doc.setTextColor(255, 255, 255); doc.text(n, o.x + o.w - 1.4 - nw / 2, y + 3.95, {align: 'center'}); }
+    y += 7.2;
+    doc.setFillColor(242, 248, 245); doc.roundedRect(o.x, y, o.w, 4.6, 0.8, 0.8, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(6.2); doc.setTextColor(16, 94, 74);
     let cx = o.x;
     cols.forEach((c, i) => { const t = doc.splitTextToSize(pdfSafe(c.h).toUpperCase(), ws[i] - PAD * 2)[0] || ''; doc.text(t, c.right ? cx + ws[i] - PAD : cx + PAD, y + 3.15, c.right ? {align: 'right'} : undefined); cx += ws[i]; });
     y += 4.9;
@@ -208,7 +276,7 @@ function tabela(doc: any, o: {x: number; y: number; w: number; H: number; M: num
     }).slice(0, 14);
     const hl = Math.max(...lines.map(l => l.length)) * LH + 1.9, h = hl + (det.length ? det.length * DLH + 0.9 : 0);
     if (y + h > bottom) { doc.addPage(); y = o.M; head(true); }
-    if (ri % 2 === 1) { doc.setFillColor(247, 249, 251); doc.rect(o.x, y, o.w, h, 'F'); }
+    if (ri % 2 === 1) { doc.setFillColor(248, 251, 250); doc.rect(o.x, y, o.w, h, 'F'); }
     let cx = o.x;
     lines.forEach((l, i) => {
       const c = cols[i], ty = y + 0.95 + 2.15, vz = vazio(row.cells[i]);
