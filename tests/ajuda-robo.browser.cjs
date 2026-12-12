@@ -10,8 +10,8 @@ const W = Number(process.env.W || 390);
 const SHOTS = process.env.SHOTS || os.tmpdir() + '/ajuda-robo';
 fs.mkdirSync(SHOTS, {recursive: true});
 
-// Espera as animações de entrada (a janela abre com um leve zoom) antes de medir.
-const settle = page => page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {})))).then(() => page.waitForTimeout(50));
+// Espera as animações de entrada (a janela abre com um leve zoom) antes de medir; as que repetem sempre (o robô respirando) ficam de fora.
+const settle = page => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))).then(() => page.waitForTimeout(50));
 
 async function noOverflow(page, where) {
   const r = await page.evaluate(() => {
