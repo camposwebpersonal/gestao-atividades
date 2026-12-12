@@ -1,13 +1,18 @@
 // Painel "Avisos por WhatsApp" (somente administradores).
-// Destinatários por Secretaria/Grupo, ativação da CallMeBot, teste, prévia da mensagem e histórico.
+// Destinatários por Secretaria/Grupo, ativação da CallMeBot/Telegram, teste, prévia da mensagem e histórico.
+// Cada pessoa escolhe como recebe: a cada lançamento, só os resumos (diário, semanal e mensal) ou os dois,
+// e de quais secretarias/grupos. Os horários dos resumos ficam no cartão 🗞️ Resumos automáticos.
 import {supabase} from '../supabase_compat.js?v=7a75381f';
 
 const BOT_PHONE = '34684728023'; // número do bot na página oficial da CallMeBot (pode mudar)
 const BOT_PAGE = 'https://www.callmebot.com/blog/free-api-whatsapp-messages/';
-const COLS = 'id,nome,telefone,escopo,escopo_id,eventos,ativo,apikey_ok,telegram_code,telegram_ok,created_at,updated_at';
+const COLS = 'id,nome,telefone,escopo,escopo_id,eventos,ativo,apikey_ok,telegram_code,telegram_ok,modo,resumo_diario,resumo_semanal,resumo_mensal,secretaria_ids,grupo_ids,created_at,updated_at';
+const CFG_PADRAO = {diario_ativo: true, diario_hora: '18:00', semanal_ativo: true, semanal_dia: 5, semanal_hora: '17:00', mensal_ativo: true, mensal_hora: '17:00', enviar_sem_movimento: true};
+const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+const TIPOS = [['diario', '☀️ Diário'], ['semanal', '📅 Semanal'], ['mensal', '🗓️ Mensal']];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const toast = (m, t = 'info', ms) => window.toast?.(m, t, ms);
-const state = {recipients: [], log: [], preview: '', provider: 'callmebot', telegram: null, loading: true, error: ''};
+const state = {recipients: [], log: [], preview: '', provider: 'callmebot', telegram: null, loading: true, error: '', cfg: {...CFG_PADRAO}, execs: [], resumoTipo: 'diario', resumoPrevia: ''};
 const isMeta = () => state.provider === 'meta';
 const isTg = () => state.provider === 'telegram';
 const canSend = r => isMeta() || (isTg() ? r.telegram_ok : r.apikey_ok);
@@ -32,10 +37,43 @@ export function whatsappHtml(text) {
     .replace(/\n/g, '<br>');
 }
 
+const lista = v => Array.isArray(v) ? v.filter(Boolean) : [];
+const hhmm = v => String(v || '').slice(0, 5);
+const recebeResumo = r => r.modo === 'resumo' || r.modo === 'ambos';
+// Nomes das secretarias/grupos escolhidos (quando há), senão o alcance antigo (todos, uma secretaria ou um grupo).
 function scopeLabel(r) {
+  const ss = lista(r.secretaria_ids), gs = lista(r.grupo_ids);
+  if (ss.length || gs.length) {
+    const nomes = [...ss.map(i => window.S?.secretarias?.find(s => s.id === i)?.name), ...gs.map(i => window.S?.secs?.find(g => g.id === i)?.name)].filter(Boolean);
+    const txt = nomes.length <= 2 ? nomes.join(', ') : `${nomes.slice(0, 2).join(', ')} e mais ${nomes.length - 2}`;
+    return (ss.length ? '🏛️ ' : '📁 ') + (txt || 'Secretarias escolhidas');
+  }
   if (r.escopo === 'secretaria') return '🏛️ ' + (window.S?.secretarias?.find(s => s.id === r.escopo_id)?.name || 'Secretaria');
   if (r.escopo === 'grupo') return '📁 ' + (window.S?.secs?.find(g => g.id === r.escopo_id)?.name || 'Grupo');
   return '🌐 Todos os lançamentos';
+}
+export function modoLabel(r) {
+  const res = TIPOS.filter(([k]) => r['resumo_' + k] !== false).map(([, l]) => l.split(' ')[1].toLowerCase());
+  const resumos = res.length ? 'resumo ' + (res.length > 1 ? res.slice(0, -1).join(', ') + ' e ' + res.at(-1) : res[0]) : 'nenhum resumo marcado';
+  const cada = r.eventos === 'novos' ? 'cada lançamento novo' : 'cada lançamento e atualização';
+  if (r.modo === 'resumo') return '🗞️ Só ' + resumos;
+  if (r.modo === 'ambos') return `📨 ${cada} + 🗞️ ${resumos}`;
+  return '📨 ' + cada.charAt(0).toUpperCase() + cada.slice(1);
+}
+// Quando sai o próximo resumo de cada tipo (horário de Recife), para mostrar no painel.
+export function proximoEnvio(cfg, tipo, agora = new Date()) {
+  const h = hhmm(cfg[tipo + '_hora']) || '18:00';
+  const [hh, mm] = h.split(':').map(Number);
+  const loc = new Date(agora.toLocaleString('en-US', {timeZone: 'America/Recife'}));
+  for (let i = 0; i < 40; i++) {
+    const d = new Date(loc); d.setDate(loc.getDate() + i); d.setHours(hh, mm, 0, 0);
+    if (d <= loc) continue;
+    if (tipo === 'semanal' && d.getDay() !== Number(cfg.semanal_dia ?? 5)) continue;
+    if (tipo === 'mensal') { const amanha = new Date(d); amanha.setDate(d.getDate() + 1); if (amanha.getDate() !== 1) continue; }
+    const quando = i === 0 ? 'hoje' : i === 1 ? 'amanhã' : `${DIAS[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+    return `${quando} às ${h}`;
+  }
+  return '';
 }
 function statusChip(r) {
   if (!r.ativo) return '<span class="wa-chip is-paused">⏸ Pausado</span>';
@@ -53,6 +91,11 @@ async function load() {
   ]);
   if (r.error || l.error) state.error = (r.error || l.error).message;
   state.recipients = r.data || []; state.log = l.data || []; state.loading = false;
+  const [c, e] = await Promise.all([
+    supabase.from('aviso_resumos_config').select('*').eq('id', 1).maybeSingle(),
+    supabase.from('aviso_resumos_execucoes').select('tipo,periodo,criado_em,enviados,falhas').order('id', {ascending: false}).limit(6),
+  ]);
+  state.cfg = {...CFG_PADRAO, ...(c?.data || {})}; state.execs = e?.data || [];
 }
 
 async function loadPreview() {
@@ -68,8 +111,8 @@ function render() {
   const ready = state.recipients.filter(r => r.ativo && canSend(r)).length;
   const last = state.log.find(x => x.status === 'enviado');
   host.innerHTML = `<section class="wa-page">
-    <header class="wa-hero"><div><span class="workspace-kicker">COMUNICAÇÃO AUTOMÁTICA</span><h1>🔔 Avisos por WhatsApp</h1>
-      <p>Cada lançamento novo ou atualizado gera uma mensagem com os dados, quem lançou, data e hora, a localização (Google Maps e mapa do sistema) e o link que abre o lançamento já em destaque.</p>
+    <header class="wa-hero"><div><span class="workspace-kicker">COMUNICAÇÃO AUTOMÁTICA</span><h1>🔔 Avisos e resumos ${isTg() ? 'pelo Telegram' : isMeta() ? 'pelo WhatsApp' : 'por WhatsApp'}</h1>
+      <p>Cada lançamento novo ou atualizado gera uma mensagem com os dados, quem lançou, data e hora, a localização (Google Maps e mapa do sistema) e o link que abre o lançamento já em destaque. Gestores podem receber só um <b>resumo organizado</b> no fim do dia, toda semana e no último dia do mês.</p>
       <div class="wa-stats"><span><b>${state.recipients.length}</b> destinatário(s)</span><span><b>${ready}</b> recebendo</span><span>${last ? 'Último envio: <b>' + fmtWhen(last.created_at) + '</b>' : 'Nenhum envio ainda'}</span></div></div>
       <button type="button" class="wa-btn ghost" onclick="openActivityOrHome()">← Voltar</button></header>
     ${state.error ? `<p class="wa-alert">Não foi possível carregar: ${esc(state.error)}</p>` : ''}
@@ -77,10 +120,11 @@ function render() {
       <section class="wa-card"><h2>Destinatários</h2>
         <div class="wa-list">${state.recipients.length ? state.recipients.map(r => `<article class="wa-rec ${r.ativo ? '' : 'is-off'}">
           <div class="wa-rec-main"><strong>${esc(r.nome)}</strong><span class="wa-phone">${esc(formatPhone(r.telefone))}</span>
-            <span class="wa-scope">${esc(scopeLabel(r))} · ${r.eventos === 'novos' ? 'só lançamentos novos' : 'novos e atualizações'}</span>${statusChip(r)}</div>
+            <span class="wa-scope">${esc(scopeLabel(r))}</span><span class="wa-mode ${recebeResumo(r) ? 'is-resumo' : ''}">${esc(modoLabel(r))}</span>${statusChip(r)}</div>
           <div class="wa-rec-actions">
             ${isTg() ? `<button type="button" class="wa-btn ${r.telegram_ok ? 'ghost' : 'primary'}" onclick="waTelegram('${r.id}')">📲 ${r.telegram_ok ? 'Reativar Telegram' : 'Link do Telegram'}</button>` : isMeta() ? '' : `<button type="button" class="wa-btn ${r.apikey_ok ? 'ghost' : 'primary'}" onclick="waKey('${r.id}')">🔑 ${r.apikey_ok ? 'Trocar chave' : 'Informar chave'}</button>`}
             <button type="button" class="wa-btn ghost" onclick="waTest('${r.id}')" ${canSend(r) ? '' : 'disabled title="Informe a chave antes"'}>🧪 Enviar teste</button>
+            ${recebeResumo(r) && isTg() ? `<button type="button" class="wa-btn ghost" onclick="waTestResumo('${r.id}')" ${r.telegram_ok ? '' : 'disabled title="A pessoa ainda não abriu o bot"'}>🗞️ Testar resumo</button>` : ''}
             <button type="button" class="wa-btn ghost" onclick="waToggle('${r.id}')">${r.ativo ? '⏸ Pausar' : '▶ Ativar'}</button>
             <button type="button" class="wa-btn ghost" onclick="waEdit('${r.id}')">✏️ Editar</button>
             <button type="button" class="wa-btn danger" onclick="waRemove('${r.id}')">🗑 Remover</button>
@@ -102,12 +146,46 @@ function render() {
         <p class="wa-note">Serviço gratuito CallMeBot, para uso pessoal. Se o robô não responder, confira o número atual na <a href="${BOT_PAGE}" target="_blank" rel="noopener">página oficial</a>. A chave fica guardada no servidor e nunca aparece de novo na tela.</p>
       </section>`}
     </div>
+    ${resumosCard()}
     <section class="wa-card"><h2>Prévia da mensagem <small>(com o último lançamento)</small></h2>
       <div class="wa-phone-frame"><div class="wa-bubble"><div id="wa-preview-text">${state.preview ? whatsappHtml(state.preview) : 'Montando a prévia…'}</div><span class="wa-time">agora ✓✓</span></div></div>
       <p class="wa-note">Vários lançamentos seguidos no mesmo grupo (ex.: planilha em lote) viram <b>uma única mensagem-resumo</b>, e edições que não mudam nada visível (ordem, fotos) não geram aviso.</p></section>
     <section class="wa-card"><h2>Histórico de envios <button type="button" class="wa-btn ghost small" onclick="waReload()">↻ Atualizar</button></h2>
       ${state.log.length ? `<ul class="wa-log">${state.log.map(x => { const [cls, label] = LOG_STATUS[x.status] || ['', x.status]; return `<li><details><summary><span class="wa-chip ${cls}">${label}</span><span class="wa-log-title">${esc(x.titulo || '')}</span><small>${esc(x.nome || '')} · ${fmtWhen(x.created_at)}</small></summary>${x.detalhe ? `<p class="wa-note">${esc(x.detalhe)}</p>` : ''}<div class="wa-bubble small">${whatsappHtml(x.mensagem || '')}</div></details></li>`; }).join('')}</ul>` : '<p class="wa-empty">Ainda não houve avisos.</p>'}
     </section></section>`;
+  bindResumos();
+}
+
+function resumosCard() {
+  const c = state.cfg, quem = state.recipients.filter(r => r.ativo && recebeResumo(r));
+  const ultimo = t => state.execs.find(x => x.tipo === t);
+  const linha = ([k, label]) => `<div class="wa-sum-row ${c[k + '_ativo'] ? '' : 'is-off'}">
+      <label class="wa-check"><input type="checkbox" name="${k}_ativo" ${c[k + '_ativo'] ? 'checked' : ''}><span>${label}</span></label>
+      <div class="wa-sum-when">${k === 'semanal' ? `<select name="semanal_dia" aria-label="Dia da semana">${DIAS.map((d, i) => `<option value="${i}" ${Number(c.semanal_dia) === i ? 'selected' : ''}>${d}</option>`).join('')}</select>` : k === 'mensal' ? '<span class="wa-sum-fixed">último dia do mês</span>' : '<span class="wa-sum-fixed">todo dia</span>'}
+        <span class="wa-sum-at">às</span><input type="time" name="${k}_hora" value="${esc(hhmm(c[k + '_hora']))}" aria-label="Horário do resumo ${label.split(' ')[1].toLowerCase()}"></div>
+      <small class="wa-sum-next">${c[k + '_ativo'] ? 'Próximo: <b>' + esc(proximoEnvio(c, k)) + '</b>' : 'Desligado'}${ultimo(k) ? ` · último: ${fmtWhen(ultimo(k).criado_em)} (${ultimo(k).enviados} enviado${ultimo(k).enviados === 1 ? '' : 's'})` : ''}</small></div>`;
+  return `<section class="wa-card wa-sum"><h2>🗞️ Resumos automáticos <small>(horário de Recife)</small></h2>
+    <p class="wa-note">Quem está marcado para receber resumos ganha uma mensagem com os <b>números do período</b> (novos, atualizados e concluídos), o movimento por secretaria, os grupos mais movimentados, os lançamentos com <b>prazo vencido</b> e links para abrir cada um. Cada pessoa vê só as secretarias dela.</p>
+    <form id="wa-sum-form" class="wa-sum-form">${TIPOS.map(linha).join('')}
+      <label class="wa-check"><input type="checkbox" name="enviar_sem_movimento" ${c.enviar_sem_movimento ? 'checked' : ''}><span>Mandar mesmo quando não houver movimento (“dia tranquilo”)</span></label>
+      <div class="wa-form-actions"><button type="submit" class="wa-btn primary">💾 Salvar horários</button></div></form>
+    <p class="wa-note"><b>${quem.length}</b> pessoa(s) recebem resumos${quem.length ? ': ' + quem.map(r => esc(r.nome)).join(', ') : '. Em ✏️ Editar, escolha “Só os resumos” ou “Cada lançamento e os resumos”.'}</p>
+    <div class="wa-sum-preview"><div class="wa-tabs" role="tablist">${TIPOS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${state.resumoTipo === k}" class="wa-tab ${state.resumoTipo === k ? 'is-on' : ''}" onclick="waResumoPrevia('${k}')">${l}</button>`).join('')}</div>
+      <div class="wa-phone-frame tg"><div class="wa-bubble"><div id="wa-resumo-text">${state.resumoPrevia ? whatsappHtml(state.resumoPrevia) : 'Toque em um resumo acima para ver a prévia com os lançamentos de agora.'}</div><span class="wa-time">prévia</span></div></div></div>
+  </section>`;
+}
+function bindResumos() {
+  const f = document.getElementById('wa-sum-form'); if (!f) return;
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const row = {updated_at: new Date().toISOString(), updated_by: window.S?.user?.displayName || window.S?.user?.email || null};
+    for (const [k] of TIPOS) { row[k + '_ativo'] = f[k + '_ativo'].checked; row[k + '_hora'] = f[k + '_hora'].value || CFG_PADRAO[k + '_hora']; }
+    row.semanal_dia = Number(f.semanal_dia.value); row.enviar_sem_movimento = f.enviar_sem_movimento.checked;
+    const {error} = await supabase.from('aviso_resumos_config').update(row).eq('id', 1);
+    if (error) return toast('Não foi possível salvar: ' + error.message, 'error', 8000);
+    state.cfg = {...state.cfg, ...row}; render(); loadPreview();
+    toast('Horários dos resumos salvos.', 'success');
+  };
 }
 
 async function open() {
@@ -130,28 +208,59 @@ function modal(title, html, onSave) {
 }
 
 window.waEdit = id => {
-  const r = state.recipients.find(x => x.id === id) || {nome: '', telefone: '', escopo: 'todos', escopo_id: '', eventos: 'todos', ativo: true};
+  const r = state.recipients.find(x => x.id === id) || {nome: '', telefone: '', escopo: 'todos', escopo_id: '', eventos: 'todos', ativo: true, modo: 'cada', resumo_diario: true, resumo_semanal: true, resumo_mensal: true, secretaria_ids: [], grupo_ids: []};
   const S = window.S || {};
   const secs = [...(S.secretarias || [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const groups = [...(S.secs || [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  // Alcance antigo (uma secretaria ou um grupo) aparece já marcado na lista.
+  const selS = new Set(lista(r.secretaria_ids).length || lista(r.grupo_ids).length ? lista(r.secretaria_ids) : (r.escopo === 'secretaria' && r.escopo_id ? [r.escopo_id] : []));
+  const selG = new Set(lista(r.secretaria_ids).length || lista(r.grupo_ids).length ? lista(r.grupo_ids) : (r.escopo === 'grupo' && r.escopo_id ? [r.escopo_id] : []));
+  const alcance = selS.size || selG.size ? (selS.size ? 'secretarias' : 'grupos') : 'todos';
+  const modo = r.modo || 'cada';
+  const chk = (name, id, label, on) => `<label class="wa-pick"><input type="checkbox" name="${name}" value="${esc(id)}" ${on ? 'checked' : ''}><span>${esc(label)}</span></label>`;
   modal(id ? '✏️ Editar destinatário' : '＋ Novo destinatário', `
     <label>Nome<input name="nome" value="${esc(r.nome)}" required maxlength="80" placeholder="Ex.: Secretário de Infraestrutura"></label>
     <label>WhatsApp (com DDD)<input name="telefone" inputmode="tel" value="${r.telefone ? esc(formatPhone(r.telefone)) : ''}" required placeholder="(87) 97400-5690"></label>
-    <label>Recebe avisos de<select name="escopo"><option value="todos" ${r.escopo === 'todos' ? 'selected' : ''}>Todos os lançamentos</option><option value="secretaria" ${r.escopo === 'secretaria' ? 'selected' : ''}>Uma secretaria</option><option value="grupo" ${r.escopo === 'grupo' ? 'selected' : ''}>Um grupo de lançamento</option></select></label>
-    <label class="wa-only" data-for="secretaria">Secretaria<select name="secretaria">${secs.map(s => `<option value="${esc(s.id)}" ${r.escopo_id === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
-    <label class="wa-only" data-for="grupo">Grupo<select name="grupo">${groups.map(g => `<option value="${esc(g.id)}" ${r.escopo_id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
-    <label>Quando avisar<select name="eventos"><option value="todos" ${r.eventos === 'todos' ? 'selected' : ''}>Lançamentos novos e atualizações</option><option value="novos" ${r.eventos === 'novos' ? 'selected' : ''}>Somente lançamentos novos</option></select></label>`, async form => {
-    const nome = form.nome.value.trim(), telefone = normalizePhone(form.telefone.value), escopo = form.escopo.value;
+    <fieldset class="wa-fs"><legend>Como recebe</legend>
+      <label class="wa-radio"><input type="radio" name="modo" value="cada" ${modo === 'cada' ? 'checked' : ''}><span><b>📨 A cada lançamento</b><small>Uma mensagem para cada lançamento novo ou atualizado.</small></span></label>
+      <label class="wa-radio"><input type="radio" name="modo" value="resumo" ${modo === 'resumo' ? 'checked' : ''}><span><b>🗞️ Só os resumos</b><small>Ideal para secretários, coordenadores, prefeita e vice: tudo organizado, sem uma mensagem por lançamento.</small></span></label>
+      <label class="wa-radio"><input type="radio" name="modo" value="ambos" ${modo === 'ambos' ? 'checked' : ''}><span><b>📨 + 🗞️ Os dois</b><small>Cada lançamento e também os resumos.</small></span></label>
+    </fieldset>
+    <fieldset class="wa-fs wa-only-resumo"><legend>Quais resumos</legend><div class="wa-pick-row">
+      ${TIPOS.map(([k, l]) => chk('resumos', k, l, r['resumo_' + k] !== false)).join('')}</div>
+      <small class="wa-note">Os horários ficam no cartão 🗞️ Resumos automáticos.</small></fieldset>
+    <label class="wa-only-cada">Quando avisar<select name="eventos"><option value="todos" ${r.eventos === 'todos' ? 'selected' : ''}>Lançamentos novos e atualizações</option><option value="novos" ${r.eventos === 'novos' ? 'selected' : ''}>Somente lançamentos novos</option></select></label>
+    <label>De quais lançamentos<select name="escopo"><option value="todos" ${alcance === 'todos' ? 'selected' : ''}>Todos (todas as secretarias)</option><option value="secretarias" ${alcance === 'secretarias' ? 'selected' : ''}>Só das secretarias que eu escolher</option><option value="grupos" ${alcance === 'grupos' ? 'selected' : ''}>Só dos grupos que eu escolher</option></select></label>
+    <div class="wa-only" data-for="secretarias"><input type="search" class="wa-filter" placeholder="🔎 Procurar secretaria" aria-label="Procurar secretaria"><div class="wa-pick-list">${secs.map(x => chk('secretaria', x.id, x.name, selS.has(x.id))).join('')}</div></div>
+    <div class="wa-only" data-for="grupos"><input type="search" class="wa-filter" placeholder="🔎 Procurar grupo" aria-label="Procurar grupo"><div class="wa-pick-list">${groups.map(x => chk('grupo', x.id, x.name, selG.has(x.id))).join('')}</div></div>`, async form => {
+    const nome = form.nome.value.trim(), telefone = normalizePhone(form.telefone.value), alc = form.escopo.value;
+    const modoSel = form.querySelector('[name=modo]:checked')?.value || 'cada';
     if (!nome) throw new Error('Informe o nome.');
     if (!telefone) throw new Error('WhatsApp inválido. Use DDD + número, ex.: (87) 97400-5690.');
-    const row = {nome, telefone, escopo, escopo_id: escopo === 'todos' ? null : form[escopo].value, eventos: form.eventos.value};
+    const marcados = n => [...form.querySelectorAll(`[name=${n}]:checked`)].map(x => x.value);
+    const sIds = alc === 'secretarias' ? marcados('secretaria') : [], gIds = alc === 'grupos' ? marcados('grupo') : [];
+    if (alc === 'secretarias' && !sIds.length) throw new Error('Marque pelo menos uma secretaria.');
+    if (alc === 'grupos' && !gIds.length) throw new Error('Marque pelo menos um grupo.');
+    const res = marcados('resumos');
+    if (modoSel !== 'cada' && !res.length) throw new Error('Marque pelo menos um resumo (diário, semanal ou mensal).');
+    // Uma secretaria ou um grupo também vai no alcance antigo, para quem ainda lê só escopo/escopo_id.
+    const um = sIds.length + gIds.length === 1;
+    const row = {nome, telefone, eventos: form.eventos.value, modo: modoSel, secretaria_ids: sIds, grupo_ids: gIds,
+      escopo: um ? (sIds.length ? 'secretaria' : 'grupo') : 'todos', escopo_id: um ? (sIds[0] || gIds[0]) : null,
+      resumo_diario: res.includes('diario'), resumo_semanal: res.includes('semanal'), resumo_mensal: res.includes('mensal')};
     const {error} = id ? await supabase.from('whatsapp_recipients').update({...row, updated_at: new Date().toISOString()}).eq('id', id) : await supabase.from('whatsapp_recipients').insert({...row, ativo: true});
     if (error) throw new Error(error.message);
-    toast(id ? 'Destinatário atualizado.' : 'Destinatário adicionado. Agora informe a chave de ativação.', 'success');
+    toast(id ? 'Destinatário atualizado.' : (isTg() ? 'Destinatário adicionado. Agora mande o link do Telegram para a pessoa.' : 'Destinatário adicionado. Agora informe a chave de ativação.'), 'success');
   });
   const form = document.getElementById('wa-form');
-  const sync = () => form.querySelectorAll('.wa-only').forEach(el => { el.hidden = el.dataset.for !== form.escopo.value; });
-  form.escopo.onchange = sync; sync();
+  const sync = () => {
+    form.querySelectorAll('.wa-only').forEach(el => { el.hidden = el.dataset.for !== form.escopo.value; });
+    const m = form.querySelector('[name=modo]:checked')?.value || 'cada';
+    form.querySelectorAll('.wa-only-resumo').forEach(el => { el.hidden = m === 'cada'; });
+    form.querySelectorAll('.wa-only-cada').forEach(el => { el.hidden = m === 'resumo'; });
+  };
+  form.escopo.onchange = sync; form.querySelectorAll('[name=modo]').forEach(x => { x.onchange = sync; }); sync();
+  form.querySelectorAll('.wa-filter').forEach(inp => { inp.oninput = () => { const q = inp.value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); inp.nextElementSibling.querySelectorAll('.wa-pick').forEach(l => { l.hidden = !!q && !l.textContent.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().includes(q); }); }; });
 };
 
 window.waKey = id => {
@@ -185,6 +294,25 @@ window.waTest = async id => {
     try { detail ||= (await error?.context?.json?.())?.detail; } catch { /* resposta sem corpo */ }
     toast('O teste não foi entregue: ' + (detail || error?.message || 'erro desconhecido'), 'error', 9000);
   } else toast('Teste enviado! Confira o WhatsApp.', 'success', 6000);
+  await load(); render(); loadPreview();
+};
+
+window.waResumoPrevia = async tipo => {
+  state.resumoTipo = tipo; state.resumoPrevia = 'Montando a prévia…'; render();
+  const {data, error} = await supabase.functions.invoke('avisos-resumos', {body: {action: 'preview', tipo}});
+  state.resumoPrevia = error || !data?.ok ? 'Não foi possível montar a prévia agora.' : (data.text || '');
+  const box = document.getElementById('wa-resumo-text'); if (box) box.innerHTML = whatsappHtml(state.resumoPrevia);
+};
+
+window.waTestResumo = async id => {
+  const tipo = state.resumoTipo || 'diario';
+  toast('Enviando um resumo de teste…', 'info', 4000);
+  const {data, error} = await supabase.functions.invoke('avisos-resumos', {body: {action: 'test', recipient_id: id, tipo}});
+  if (error || !data?.ok) {
+    let detail = data?.detail;
+    try { detail ||= (await error?.context?.json?.())?.detail; } catch { /* resposta sem corpo */ }
+    toast('O resumo de teste não foi entregue: ' + (detail || error?.message || 'erro desconhecido'), 'error', 9000);
+  } else toast('Resumo de teste enviado! Confira o Telegram.', 'success', 6000);
   await load(); render(); loadPreview();
 };
 

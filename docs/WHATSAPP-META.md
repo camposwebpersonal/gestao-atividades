@@ -38,3 +38,16 @@ Modelo de utilidade: cerca de R$ 0,035 por mensagem entregue. Mensagem não entr
 ## Depois de configurar
 
 `supabase functions deploy whatsapp-notify --no-verify-jwt` e, no painel 🔔 Avisos WhatsApp, 🧪 Enviar teste.
+
+## Resumos diário, semanal e mensal (Telegram)
+
+Gestores (secretários, coordenadores, prefeita, vice) podem receber só um resumo organizado em vez de uma mensagem
+por lançamento. No painel 🔔 Avisos › ✏️ Editar: **Como recebe** (a cada lançamento, só os resumos ou os dois),
+quais resumos e de quais secretarias ou grupos. Os horários ficam no cartão **🗞️ Resumos automáticos**
+(padrão: diário 18:00, semanal sexta 17:00, mensal no último dia do mês 17:00, horário de Recife).
+
+Cada resumo traz: números do período (novos, atualizados, concluídos) e comparação com o período anterior, movimento
+por secretaria, grupos com mais movimento, os lançamentos do dia com link para abrir, concluídos, quem mais lançou
+(importações do sistema ficam de fora) e quantos estão com prazo vencido agora. Sai pela função `avisos-resumos`,
+que o `pg_cron` chama só quando um horário venceu. O botão **🗞️ Testar resumo** manda um exemplo só para a pessoa.
+

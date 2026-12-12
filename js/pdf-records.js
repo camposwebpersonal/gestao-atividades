@@ -288,7 +288,7 @@ export function drawCompactHeader(doc, x, y, width, title, stats = [], pct = nul
     const p = Math.max(0, Math.min(100, Number(pct)));
     doc.setFillColor(226, 232, 240); doc.roundedRect(x, yy, width, 1.2, 0.6, 0.6, 'F');
     if (p > 0) { doc.setFillColor(...(p === 100 ? [34, 160, 94] : [59, 130, 246])); doc.roundedRect(x, yy, width * p / 100, 1.2, 0.6, 0.6, 'F'); }
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.setTextColor(90, 105, 120); doc.text(p + '% concluído', x + width, yy + 3.6, {align: 'right'});
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.setTextColor(90, 105, 120); doc.text(String(p).replace('.', ',') + '% concluído', x + width, yy + 3.6, {align: 'right'});
     yy += 4.6;
   }
   return yy + 1.2;
