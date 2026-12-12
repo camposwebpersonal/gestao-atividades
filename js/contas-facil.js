@@ -217,9 +217,9 @@
     const meses = [...new Set(contas.filter(c => !anoF || String(c.mes_ano || '').endsWith('/' + anoF)).map(c => c.mes_ano).filter(m => mesNum(m) >= 0))].sort((a, b) => mesNum(b) - mesNum(a));
     const sel = (id, label, opts, val, fn) => `<label class="ccf-sel"><span>${label}</span><select id="${id}" onchange="${fn}('${secId}',this.value)">${opts.map(([v, t]) => `<option value="${e(v)}" ${v === val ? 'selected' : ''}>${e(t)}</option>`).join('')}</select></label>`;
     const tools = `<div class="ccf-tools">
-      ${secretarias.length > 1 ? sel('ccf-sec', '🏛️ Secretaria', [['', 'Todas'], ...secretarias.map(x => [x, x])], s.secretaria, 'ccProcurarSecretaria') : ''}
-      ${sel('ccf-mes', '🗓️ Mês da conta', [['', 'Todos'], ...meses.map(m => [m, mesExtenso(m)])], s.mes, 'ccProcurarMes')}
-      ${sel('ccf-ordem', '↕️ Ordem', [['recentes', 'Mais recentes primeiro'], ['vencimento', 'Vencimento mais próximo'], ['valor', 'Maior valor primeiro'], ['local', 'Local de A a Z']], s.ordem, 'ccProcurarOrdem')}
+      ${secretarias.length > 1 ? sel('ccf-f-sec', '🏛️ Secretaria', [['', 'Todas'], ...secretarias.map(x => [x, x])], s.secretaria, 'ccProcurarSecretaria') : ''}
+      ${sel('ccf-f-mes', '🗓️ Mês da conta', [['', 'Todos'], ...meses.map(m => [m, mesExtenso(m)])], s.mes, 'ccProcurarMes')}
+      ${sel('ccf-f-ordem', '↕️ Ordem', [['recentes', 'Mais recentes primeiro'], ['vencimento', 'Vencimento mais próximo'], ['valor', 'Maior valor primeiro'], ['local', 'Local de A a Z']], s.ordem, 'ccProcurarOrdem')}
     </div>`;
     const hl = txt => (typeof W._ccHighlight === 'function' ? W._ccHighlight(txt, toks) : (typeof _ccHighlight === 'function' ? _ccHighlight(txt, toks) : e(txt)));
     const tag = (label, val) => val ? `<span class="ccf-tag"><i>${label}</i> ${hl(val)}</span>` : '';
