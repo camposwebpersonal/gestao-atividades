@@ -60,7 +60,7 @@ const setDates = (page, de, ate) => page.evaluate(([de, ate]) => {
   assert.match(await page.textContent('#popt-pick .pdf-pick-total'), /Vão entrar 3 lançamentos e 1 subitem/);
   assert.match(await page.textContent('#popt-pick .pdf-pick-scope'), /Todos\s*3.*Só em andamento\s*3.*Só concluídos\s*0/s, 'situação conta só o que está no período');
   let pdf = await capturePdf(page, () => page.evaluate(() => window.confirmarGerarPdf()));
-  assert.match(pdf.text, /Filtro:\s*Período: 01\/11\/2026 a 30\/11\/2026/);
+  assert.match(pdf.text, /Filtro:\s*Período: novembro de 2026 \(pela data/, "mês inteiro vira o nome do mês");
   assert.match(pdf.text, /CISTERNA DA ESCOLA/); assert.match(pdf.text, /CRECHE MUNICIPAL/);
   assert.doesNotMatch(pdf.text, /POSTO DE SAÚDE/);
   assert.match(pdf.name, /NOV-2026/, 'período no nome do arquivo');
