@@ -773,3 +773,11 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 
 ## CEDOCA = leite de cabra (correção do Ricardo, 12/12/2026)
 - O CEDOCA é um centro de produção de leite de cabra e derivados, não de crianças/juventude. Ícone de cabra 🐐 (pedido dele: "Eu quero um ícone de cabra"), ilustração "leite" (garrafa de leite e queijo) e ícone de cabra `goat` no painel. Os balões (🎈 "Ninho de Sonhos") ficam só para nomes com CRIANÇA/ADOLESC/JUVENTUDE. A Secretaria da Mulher tem ícone próprio no painel (coração lilás).
+
+## Robozinho "PRECISA DE AJUDA?" (pedido do Ricardo, 12/12/2026)
+- `js/ajuda-robo.js` + `css/ajuda-robo.css`: robô flutuante (canto de baixo, acima do rodapé) em todas as telas com alguém logado. O clique abre a tela própria do assistente (tela cheia no celular, abas "Conversa" e "Ir direto para" até 860px).
+- Grátis e local: nada de serviço pago de IA, nada gravado no banco. Respostas em `ENTRIES` (passos curtos + "Mostrar onde fica", que destaca o botão real na tela). Busca sem acento e com sinônimos (`SIN`). Voz pelo próprio navegador, quando existir.
+- Só mostra o que o usuário pode abrir: cada resposta tem `pode()`, e "Ir direto para" usa `userCanSeeSecretaria`, `userCan`, `userCanGroup`, `S.isAdmin`, `S.canViewTrash`.
+- Ao criar um botão ou tela nova importante, acrescente a resposta em `ENTRIES` e, se fizer sentido, a dica em `TIPS`.
+- O robô some (`.ajr-off`) quando há modal, busca, menu do celular ou outra janela por cima.
+- Teste: `tests/ajuda-robo.browser.cjs` (390, 768 e 1366).
