@@ -604,12 +604,13 @@ const _dashboardIcons={
   tools:'<path d="m14 7 3-3 3 3-3 3M4 20l10-10M6 4l4 4-2 2-4-4V4h2Zm9 10 5 5-1 1-5-5"/>',
   bus:'<path d="M5 4h14a2 2 0 0 1 2 2v10H3V6a2 2 0 0 1 2-2Z"/><path d="M3 11h18M7 16v3m10-3v3M6 20h2m8 0h2"/>',
   tree:'<path d="M12 22v-7m0 2-4-3m4 1 4-4"/><path d="M7 13a5 5 0 1 1 10 0 4 4 0 0 1-5 2 4 4 0 0 1-5-2Z"/>',
+  milk:'<path d="M9 2h6v3l2 3v13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8l2-3V2Z"/><path d="M7 12h10M9 5h6"/>',
   scales:'<path d="M12 3v18M5 7h14M7 7l-4 7h8L7 7Zm10 0-4 7h8l-4-7ZM8 21h8"/>'
 };
 function _dashboardSvg(name){return `<svg viewBox="0 0 24 24" aria-hidden="true">${_dashboardIcons[name]||_dashboardIcons.building}</svg>`;}
 function _dashboardVisual(name,index){
   const value=String(name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
-  const rules=[[/IGUALDADE|RACIAL|QUILOMB/,'people','#a64a09','#fff3e6'],[/ACAO SOCIAL|ASSISTENCIA/,'people','#2563eb','#e8f2ff'],[/ADMINISTRACAO|FINANCAS/,'building','#2563eb','#e8f2ff'],[/AGRICULTURA|MEIO AMBIENTE/,'leaf','#16835f','#e5f6ee'],[/CEDOCA|CONSELHO/,'people','#d84d5b','#fff0f2'],[/COMUNICACAO/,'megaphone','#6657c8','#f0edff'],[/CULTURA|TURISMO|ESPORTE/,'book','#b87818','#fff4d9'],[/DEFESA CIVIL/,'shield','#d84d5b','#fff0f2'],[/EDUCACAO/,'book','#2878b9','#e8f5ff'],[/GABINETE/,'user','#2868ad','#e9f3ff'],[/INFRAESTRUTURA|OBRAS/,'road','#a86b16','#fff2d7'],[/SAUDE/,'heart','#d94e65','#ffedf1'],[/DESENVOLVIMENTO/,'gear','#3970ba','#edf3ff'],[/SEGURANCA/,'shield','#4b57b8','#efefff'],[/SERVICOS PUBLICOS/,'tools','#a96b16','#fff2da'],[/TRANSPORTES|FROTA/,'bus','#2878b9','#e6f5ff'],[/NEMIP|PLANEJAMENTO/,'file','#7655c6','#f2edff'],[/JURIDICO/,'scales','#5266a8','#edf1ff']];
+  const rules=[[/IGUALDADE|RACIAL|QUILOMB/,'people','#a64a09','#fff3e6'],[/ACAO SOCIAL|ASSISTENCIA/,'people','#2563eb','#e8f2ff'],[/ADMINISTRACAO|FINANCAS/,'building','#2563eb','#e8f2ff'],[/AGRICULTURA|MEIO AMBIENTE/,'leaf','#16835f','#e5f6ee'],[/CEDOCA|LEITE|CAPRIN|LATICIN/,'milk','#0f766e','#e6f7f1'],[/MULHER/,'heart','#7e22ce','#f5edff'],[/CONSELHO/,'people','#d84d5b','#fff0f2'],[/COMUNICACAO/,'megaphone','#6657c8','#f0edff'],[/CULTURA|TURISMO|ESPORTE/,'book','#b87818','#fff4d9'],[/DEFESA CIVIL/,'shield','#d84d5b','#fff0f2'],[/EDUCACAO/,'book','#2878b9','#e8f5ff'],[/GABINETE/,'user','#2868ad','#e9f3ff'],[/INFRAESTRUTURA|OBRAS/,'road','#a86b16','#fff2d7'],[/SAUDE/,'heart','#d94e65','#ffedf1'],[/DESENVOLVIMENTO/,'gear','#3970ba','#edf3ff'],[/SEGURANCA/,'shield','#4b57b8','#efefff'],[/SERVICOS PUBLICOS/,'tools','#a96b16','#fff2da'],[/TRANSPORTES|FROTA/,'bus','#2878b9','#e6f5ff'],[/NEMIP|PLANEJAMENTO/,'file','#7655c6','#f2edff'],[/JURIDICO/,'scales','#5266a8','#edf1ff']];
   const matched=rules.find(([pattern])=>pattern.test(value));
   if(matched)return{icon:matched[1],color:matched[2],soft:matched[3]};
   const fallback=[['building','#2878b9','#e8f5ff'],['tree','#16835f','#e7f7ef'],['shield','#6657c8','#f1efff'],['people','#d84d5b','#fff0f2']][index%4];
