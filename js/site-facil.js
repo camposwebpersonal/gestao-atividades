@@ -43,14 +43,67 @@
     }
   }
 
+  // ── Neuroarquitetura (pedido do Ricardo, 12/12/2026: "me surpreenda") ──
+  // A tela diz a situação numa frase humana antes dos números; zero é calmo, atraso é âmbar,
+  // tudo pronto vira celebração. Só acrescenta: nenhum número, ação ou opção some.
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  function pulsoGrupo(root) {
+    const st = root.querySelector?.('.activity-stats.gcb-stats:not([data-nc])');
+    if (!st) return;
+    st.dataset.nc = '1';
+    const num = sel => Number((st.querySelector(sel + ' b')?.textContent || '').replace(/\D/g, '')) || 0;
+    const conc = num('.activity-stat.is-ok'), total = num('.activity-stat.is-total');
+    const atras = num('.activity-stat.is-late'), falta = Math.max(0, total - conc);
+    const mostraPct = !!st.querySelector('.activity-stat.is-pct');
+    const pct = total ? Math.round(conc / total * 100) : 0;
+    let mood = 'calmo', frase, sub;
+    if (!total) { frase = 'Grupo pronto para começar 🌱'; sub = 'Toque em “Criar item” para o primeiro lançamento.'; }
+    else if (!falta) { mood = 'feito'; frase = 'Tudo concluído ✨'; sub = `Os ${plural(total, 'lançamento está pronto', 'lançamentos estão prontos')}. Bom trabalho!`; }
+    else if (atras) { mood = 'atencao'; frase = `${plural(atras, 'passou do prazo', 'passaram do prazo')}`; sub = `Comece ${atras === 1 ? 'por ele' : 'por eles'}. Faltam ${falta} de ${total} para fechar o grupo.`; }
+    else { frase = `Faltam ${plural(falta, 'lançamento', 'lançamentos')} para fechar 🌿`; sub = `Nada atrasado · ${conc} de ${total} concluídos.`; }
+    const el = document.createElement('div');
+    el.className = 'nc-pulso is-' + mood; el.setAttribute('role', 'status');
+    el.innerHTML = `<span class="nc-anel" style="--p:${pct}" aria-hidden="true"><b>${mostraPct ? pct + '%' : conc + '/' + total}</b></span><span class="nc-frase"><b></b><small></small></span>`;
+    el.querySelector('.nc-frase b').textContent = (mood === 'atencao' ? '⏰ ' : '') + frase;
+    el.querySelector('.nc-frase small').textContent = sub;
+    const linha = st.closest('.activity-command-summary-row');
+    if (linha) linha.before(el); else st.before(el);
+    const zero = st.querySelector('.activity-stat.is-zero span');
+    if (zero && !atras) zero.textContent = 'atrasados · tudo no prazo';
+  }
+  function heroModulo(root) {
+    const shell = root.querySelector?.('.module-groups-shell:not([data-nc])');
+    if (!shell) return;
+    shell.dataset.nc = '1';
+    const title = shell.querySelector(':scope > .page-title'), sub = shell.querySelector(':scope > .page-sub'), bar = shell.querySelector(':scope > .module-groups-toolbar');
+    if (!title) return;
+    const rows = [...shell.querySelectorAll('.module-group-row')];
+    const totais = rows.map(r => Number(r.querySelector('.module-group-total b')?.textContent) || 0);
+    const pcts = rows.map(r => Number((r.querySelector('.module-group-progress b')?.textContent || '').replace(/\D/g, '')) || 0);
+    const soma = totais.reduce((a, b) => a + b, 0);
+    const media = soma ? Math.round(pcts.reduce((a, p, i) => a + p * totais[i], 0) / soma) : 0;
+    let frase;
+    if (!rows.length) frase = '';
+    else if (!soma) frase = `${plural(rows.length, 'grupo criado', 'grupos criados')} · nenhum lançamento ainda 🌱`;
+    else frase = `${plural(rows.length, 'grupo', 'grupos')} · ${plural(soma, 'lançamento', 'lançamentos')} · ${media === 100 ? 'tudo concluído ✨' : media + '% no conjunto'}`;
+    const hero = document.createElement('header');
+    hero.className = 'nc-mod-hero';
+    const txt = document.createElement('div'); txt.className = 'nc-mod-txt';
+    txt.append(title); if (sub) txt.append(sub);
+    if (frase) { const pulso = document.createElement('p'); pulso.className = 'nc-mod-pulso'; pulso.textContent = frase; txt.append(pulso); }
+    hero.append(txt); if (bar) hero.append(bar);
+    shell.prepend(hero);
+  }
+  function neuro(root) { try { pulsoGrupo(root); heroModulo(root); } catch (e) { /* nunca quebra a tela */ } }
+
   function start() {
     const targets = ['content', 'modal-body'].map(id => document.getElementById(id)).filter(Boolean);
     targets.forEach(el => {
-      decorate(el);
+      decorate(el); neuro(el);
       let queued = false;
       new MutationObserver(() => {
         if (queued) return; queued = true;
-        requestAnimationFrame(() => { queued = false; decorate(el); });
+        requestAnimationFrame(() => { queued = false; decorate(el); neuro(el); });
       }).observe(el, {childList: true, subtree: true});
     });
   }
