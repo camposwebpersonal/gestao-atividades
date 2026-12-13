@@ -224,7 +224,8 @@ async function noOverflow(page, where) {
   await page.screenshot({path: `${SHOTS}/3d-contas-${W}.png`});
   // 3e) Poços: "PDF de poços perfurados e não pagos" traz SÓ as executadas com pagamento pendente, e o filtro
   //     aparece no topo do chat e do PDF com os nomes dos filtros da tela de poços.
-  await page.evaluate(() => { const API = window.jspdf.jsPDF.API, orig = API.text; window.__pdfTextos = []; API.text = function (t, ...r) { window.__pdfTextos.push([].concat(t).join(' ')); return orig.call(this, t, ...r); }; window.__pdfTextoOrig = orig; });
+  // Grava os textos escritos no PDF: embrulha cada documento novo (o jsPDF copia API.* por cima dos métodos internos, então não dá para trocar API.text).
+  await page.evaluate(() => { const J = window.jspdf, O = J.jsPDF; window.__pdfTextos = []; window.__pdfTextoOrig = O; function T(...a) { const d = new O(...a), t = d.text.bind(d); d.text = (x, ...r) => { window.__pdfTextos.push([].concat(x).join(' ')); return t(x, ...r); }; return d; } T.prototype = O.prototype; Object.keys(O).forEach(k => { try { T[k] = O[k]; } catch (_) {} }); T.API = O.API; J.jsPDF = T; });
   {
     // O PDF dos poços é o da tela de poços (brasão, cartões, tabela): pode levar mais que as respostas de texto.
     const erros = [];
@@ -242,7 +243,7 @@ async function noOverflow(page, where) {
   assert.match(relP, /Filtro:\s*Situação da perfuração: Executadas · Situação do pagamento: Pagamento pendente/, 'poços: filtro no topo do chat');
   assert.match(relP, /3 perfurações/, 'poços: quantidade errada');
   assert.doesNotMatch(relP, /SÍTIO S|SÍTIO P/, 'poços: entrou solicitada ou paga');
-  const textosPdf = await page.evaluate(() => { const t = window.__pdfTextos; window.jspdf.jsPDF.API.text = window.__pdfTextoOrig; return t.join('\n'); });
+  const textosPdf = await page.evaluate(() => { const t = window.__pdfTextos; window.jspdf.jsPDF = window.__pdfTextoOrig; return t.join('\n'); });
   assert.match(textosPdf, /RELATÓRIO DE PERFURAÇÃO DE POÇOS/, 'poços: não usou o PDF da tela de poços');
   assert.match(textosPdf, /Situação da perfuração: Executadas · Situação do pagamento: Pagamento pendente/, 'poços: filtro no topo do PDF');
   assert.match(textosPdf, /SÍTIO E0/); assert.match(textosPdf, /SÍTIO E2/);
