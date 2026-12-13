@@ -755,13 +755,15 @@
   };
 
   window.gerarPdfPocos=async function(secId,options={}){
+    // Pedido pelo Pepe (quieto): o chat mostra o andamento, então nada de avisos flutuando por cima da conversa.
+    const aviso=(...a)=>{if(!options.quieto)window.toast(...a);};
     if(secId)state.secId=secId;
-    if(!window.jspdf?.jsPDF){window.toast('jsPDF não carregado','error');return;}
-    const selectedIds=Array.isArray(options.wellIds)?options.wellIds.map(String):null,byId=selectedIds?new Map(orderedWells(state.secId).map(p=>[String(p.id),p])):null,wells=selectedIds?selectedIds.map(id=>byId.get(id)).filter(Boolean):filteredWells();if(!wells.length){window.toast(selectedIds?'Nenhuma perfuração selecionada foi encontrada.':'Não há perfurações nos filtros atuais','error');return;}
-    if(pdfBusy){window.toast('O relatório já está sendo gerado. Aguarde a conclusão.','info',5000);return;}
+    if(!window.jspdf?.jsPDF){aviso('jsPDF não carregado','error');return;}
+    const selectedIds=Array.isArray(options.wellIds)?options.wellIds.map(String):null,byId=selectedIds?new Map(orderedWells(state.secId).map(p=>[String(p.id),p])):null,wells=selectedIds?selectedIds.map(id=>byId.get(id)).filter(Boolean):filteredWells();if(!wells.length){aviso(selectedIds?'Nenhuma perfuração selecionada foi encontrada.':'Não há perfurações nos filtros atuais','error');return;}
+    if(pdfBusy){aviso('O relatório já está sendo gerado. Aguarde a conclusão.','info',5000);return;}
     pdfBusy=true;
     const pdfButton=document.getElementById('pw-pdf-btn');if(pdfButton){pdfButton.disabled=true;pdfButton.textContent='⏳ Gerando PDF...';}
-    window.toast('Gerando relatório institucional…','info',12000);
+    aviso('Gerando relatório institucional…','info',12000);
     try{
     const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true}),W=297,H=210,mx=12,HDR=30,FTR=15,top=36,bottom=H-FTR-4;(window.safePdf||(d=>d))(doc);
     const incluirFotos=options.incluirFotos!==false;
@@ -814,7 +816,7 @@
     }
     const photoWells=incluirFotos?wells.filter(p=>imageList(p).length):[];
     if(photoWells.length){
-      window.toast(`Preparando ${photoWells.length} seção(ões) fotográfica(s)…`,'info',18000);
+      aviso(`Preparando ${photoWells.length} seção(ões) fotográfica(s)…`,'info',18000);
       const preparedPhotos=await preparePdfPhotos(photoWells,(done,total)=>{if(pdfButton)pdfButton.textContent=`⏳ Fotos ${done}/${total}`;});
       for(const entry of preparedPhotos){
         const p=entry.p,photos=entry.photos;
@@ -839,8 +841,8 @@
         }
       }
     }
-    footer();window.pdfRodape?.todas(doc,{y:H-FTR,cor:[20,82,20]});doc.save(`RELATORIO-POCOS-${isoToday()}.pdf`);window.toast(`PDF gerado: ${wells.length} perfuração(ões)${incluirFotos?' · com relatório fotográfico':' · somente resumo'}`,'success',5000);
-    }catch(e){console.error('Erro ao gerar PDF de poços',e);window.toast('Não foi possível gerar o PDF: '+(e.message||e),'error',9000);}
+    footer();window.pdfRodape?.todas(doc,{y:H-FTR,cor:[20,82,20]});doc.save(`RELATORIO-POCOS-${isoToday()}.pdf`);aviso(`PDF gerado: ${wells.length} perfuração(ões)${incluirFotos?' · com relatório fotográfico':' · somente resumo'}`,'success',5000);
+    }catch(e){console.error('Erro ao gerar PDF de poços',e);aviso('Não foi possível gerar o PDF: '+(e.message||e),'error',9000);}
     finally{pdfBusy=false;if(pdfButton){pdfButton.disabled=false;pdfButton.textContent='📄 Gerar PDF';}}
   };
 

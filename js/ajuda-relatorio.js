@@ -305,7 +305,7 @@ export function pocosDoPedido(p, gid) {
 }
 export function opcoesPocos(p, gid) {
   const {lista, conds, f} = pocosDoPedido(p, gid);
-  return {wellIds: lista.map(w => w.id), incluirFotos: !/ sem fotos? /.test(' ' + norm(p.texto) + ' '),
+  return {quieto: true, wellIds: lista.map(w => w.id), incluirFotos: !/ sem fotos? /.test(' ' + norm(p.texto) + ' '),
     filtroLabel: [p.per && p.per.code !== 'tudo' ? 'Período: ' + p.per.label : '', condicoesLabel(conds), filtrosLabel({...f, sit: undefined})].filter(Boolean).join(' · ')};
 }
 function pocosRel(p, gid) {
