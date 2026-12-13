@@ -5,7 +5,7 @@
 // A leitura da frase é a mesma do bot do Telegram: js/bot-periodo.js é gerado de
 // supabase/functions/telegram-bot/periodo.ts por tools/robo-periodo.mjs.
 // Acesso: só os grupos que o login da pessoa abre (lista vem de ajudaRobo._acesso()).
-import {lerPeriodo, lerFiltros, lerFormato, acharAlvo, palavrasChave, norm, br, filtrosLabel} from './bot-periodo.js?v=67b296e4';
+import {lerPeriodo, lerFiltros, lerFormato, acharAlvo, palavrasChave, norm, br, filtrosLabel, lerCondicoes, condicoesLabel} from './bot-periodo.js?v=bdbd1084';
 
 const W = globalThis;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -55,10 +55,57 @@ export function entender(texto, now = Date.now()) {
   const contas = CONTAS.test(n) && !!ac.contas && (forte || CONTA_SIT.test(n)) && !(alvo && alvo.tipo !== 'geral' && !forte);
   const estoque = !contas && ESTOQUE.test(n) && forte && gruposEstoque().length > 0;
   if (estoque) return {texto, per, f, fmt, alvo: null, contas: false, estoque: true, palavras: palavrasChave(texto)};
-  if (!forte && !contas && !(alvo && (per || SITUACAO.test(n)))) return null;
+  // "poços não pagos", "cemitérios com luz desligada": filtro do próprio grupo também é pedido de relatório.
+  const temCond = !!(alvo && alvo.grupos?.length === 1 && condsDo(texto, alvo.grupos[0]).length);
+  if (!forte && !contas && !temCond && !(alvo && (per || SITUACAO.test(n)))) return null;
   if (COMO.test(n) && !alvo && !contas) return null; // "como gerar o PDF": a ajuda do site explica
   return {texto, per, f, fmt, alvo, contas, palavras: palavrasChave(texto)};
 }
+
+
+// ── condições pelos campos do grupo ("perfurados e não pagos", "luz desligada", "sem seguro") ──
+// O pedido vira condições sobre os campos de situação do próprio grupo, com os nomes do sistema,
+// e todas valem juntas (E). Assim "não pagos" nunca mais vira "os que aguardam" (Ricardo, 13/12/2026).
+const ehPocos = g => !!g && (g.controle_pocos == 1 || extra(g).controle_pocos == 1);
+const grupoDe = gid => (S().secs || []).find(x => x.id === gid);
+function opcoesTpl(t) {
+  let o = t?.options;
+  for (let k = 0; k < 3 && typeof o === 'string'; k++) { try { o = JSON.parse(o); } catch (_) { break; } }
+  return Array.isArray(o) ? [...new Set(o.map(v => String(v ?? '').trim()).filter(Boolean))] : [];
+}
+/** Campos de escolha do grupo (combobox/caixinhas) e, nos poços, os filtros da tela de poços. */
+export function camposDo(gid) {
+  const out = [], vistos = new Set();
+  if (ehPocos(grupoDe(gid)) && W.pocosFiltroInfo) W.pocosFiltroInfo(gid).campos.forEach(c => { out.push(c); vistos.add(norm(c.rotulo)); });
+  for (const t of (S().fieldTemplates || []).filter(t => t.atividade_id === gid && /combobox|checkbox|select|radio/.test(String(t.field_type || '')))) {
+    const k = norm(t.field_name), valores = opcoesTpl(t);
+    if (!k || vistos.has(k) || valores.length < 2 || valores.length > 30) continue;
+    vistos.add(k); out.push({key: 'ef:' + t.field_name, rotulo: t.field_name, valores});
+  }
+  return out;
+}
+const valoresDe = (gid, rec, key) => {
+  if (ehPocos(grupoDe(gid)) && W.pocosFiltroInfo && !key.startsWith('ef:')) { if (!rec.item_id) return []; const v = W.pocosFiltroInfo(gid).valor(rec, key); return v ? [String(v)] : []; } // só o poço (subitem) tem essas situações
+  return W.reportFilters?.fieldValues ? W.reportFilters.fieldValues(rec, key) : [];
+};
+export const condsDo = (texto, gid) => texto ? lerCondicoes(texto, camposDo(gid)) : [];
+/** Só os itens/subitens que batem com TODAS as condições. Subitem sem o campo herda do item. */
+export function filtrarCond(gid, items, subs, conds) {
+  if (!conds.length) return {items, subs};
+  const bate = (rec, c) => { const vs = valoresDe(gid, rec, c.key); return vs.length ? vs.some(v => c.valores.some(x => norm(x) === norm(v))) : null; };
+  const doItem = new Map(items.map(i => [i.id, conds.map(c => bate(i, c))]));
+  const subOk = s => conds.every((c, k) => { const r = bate(s, c); return r === null ? doItem.get(s.item_id)?.[k] === true : r; });
+  const keptSubs = subs.filter(subOk), comSub = new Set(keptSubs.map(s => s.item_id));
+  const keptItems = items.filter(i => doItem.get(i.id).every(r => r === true) || comSub.has(i.id));
+  const ids = new Set(keptItems.map(i => i.id));
+  return {items: keptItems, subs: keptSubs.filter(s => ids.has(s.item_id))};
+}
+/** Linha do filtro com os nomes do sistema: período, condições e o resto (responsável, palavra…). */
+function rotuloFiltro(p, conds, f) {
+  return [p.per && p.per.code !== 'tudo' ? 'Período: ' + p.per.label : '', condicoesLabel(conds), filtrosLabel(f)].filter(Boolean).join(' · ');
+}
+// Com condições do grupo, a situação genérica ("os que aguardam") sai — só "atrasados" continua valendo.
+const semSitSe = (f, conds) => conds.length && f?.sit && f.sit !== 'late' ? (({sit, ...r}) => r)(f) : (f || {});
 
 // ── números ───────────────────────────────────────────────────
 function situacao(item, subs, hj) {
@@ -67,13 +114,26 @@ function situacao(item, subs, hj) {
   const late = !done && (venc(item) || subs.some(venc));
   return {done, late};
 }
-export function contar(gids, per, f) {
+export function contar(gids, per, f, texto = '') {
   const set = new Set(gids), hj = hoje();
   let items = (S().items || []).filter(i => set.has(i.atividade_id));
   const ids = new Set(items.map(i => i.id));
   let subs = (S().subitems || []).filter(s => ids.has(s.item_id));
   const filters = per && per.from && per.to ? {periodo: 'datas', de: per.from, ate: per.to, base: 'lancamento'} : null;
   if (filters && W.reportFilters?.applyFilters) ({items, subitems: subs} = W.reportFilters.applyFilters(items, subs, filters));
+  // Condições por grupo (cada grupo tem seus campos).
+  const condsPor = new Map();
+  if (texto) {
+    const its = [], sbs = [];
+    for (const gid of gids) {
+      const conds = condsDo(texto, gid); condsPor.set(gid, conds);
+      const mi = items.filter(i => i.atividade_id === gid), mids = new Set(mi.map(i => i.id));
+      const r = filtrarCond(gid, mi, subs.filter(s => mids.has(s.item_id)), conds);
+      its.push(...r.items); sbs.push(...r.subs);
+    }
+    items = its; subs = sbs;
+  }
+  const fDo = gid => semSitSe(f, condsPor.get(gid) || []);
   const subsDe = new Map();
   subs.forEach(s => { const l = subsDe.get(s.item_id) || []; l.push(s); subsDe.set(s.item_id, l); });
   const nomeG = new Map((S().secs || []).map(g => [g.id, g.name]));
@@ -82,13 +142,12 @@ export function contar(gids, per, f) {
     const d = dia(i.start_date) || dia(i.created_at);
     return {i, ...st, d, fim: dia(i.conclusion_date), g: i.atividade_id, gn: nomeG.get(i.atividade_id) || ''};
   });
-  if (f?.sit === 'pend' || f?.sit === 'doing') lista = lista.filter(x => !x.done);
-  else if (f?.sit === 'late') lista = lista.filter(x => x.late);
-  else if (f?.sit === 'done') lista = lista.filter(x => x.done);
+  lista = lista.filter(x => { const sit = fDo(x.g).sit; return sit === 'pend' || sit === 'doing' ? !x.done : sit === 'late' ? x.late : sit === 'done' ? x.done : true; });
   if (f?.resp) { const r = norm(f.resp); lista = lista.filter(x => norm(JSON.stringify(x.i.responsaveis ?? '')).includes(r)); }
   if (f?.busca) { const b = norm(f.busca); lista = lista.filter(x => norm([x.i.description, x.i.observacao, JSON.stringify(x.i.extra_fields ?? '')].join(' ')).includes(b)); }
   const total = lista.length, done = lista.filter(x => x.done).length, late = lista.filter(x => x.late).length;
-  return {lista, total, done, late, wait: total - done, pct: total ? Math.round(done / total * 100) : 0, filters, hj};
+  const conds = [...condsPor.values()].flat();
+  return {lista, total, done, late, wait: total - done, pct: total ? Math.round(done / total * 100) : 0, filters, hj, subs, condsPor, conds};
 }
 
 // ── pedidos guardados (os botões apontam para eles) ───────────
@@ -160,7 +219,7 @@ function titulo(p, gids) {
 }
 function frase(c, p) {
   const quando = p.per && p.per.code !== 'tudo' ? 'Nesse período, ' : 'Ao todo, ';
-  if (!c.total) return `Não encontrei pedidos ${p.per && p.per.code !== 'tudo' ? 'nesse período' : 'aqui'}${filtrosLabel(p.f) ? ' com esse filtro' : ''}.`;
+  if (!c.total) return `Não encontrei pedidos ${p.per && p.per.code !== 'tudo' ? 'nesse período' : 'aqui'}${filtroTexto(p, c, false) ? ' com esse filtro' : ''}.`;
   const partes = [];
   if (c.done) partes.push(plural(c.done, 'concluído', 'concluídos'));
   if (c.wait) partes.push(`${plural(c.wait, 'aguardando', 'aguardando')}${c.late ? `, ${c.late === 1 ? 'um deles' : `${c.late} deles`} com prazo vencido` : ''}`);
@@ -170,15 +229,26 @@ const kpi = (n, rot, tom) => `<div class="ajr-kpi ajr-kpi--${tom}"><b>${n.toLoca
 const pill = x => x.done ? '<span class="ajr-pill ok">Concluído</span>' : x.late ? '<span class="ajr-pill late">Atrasado</span>' : '<span class="ajr-pill wait">Aguardando</span>';
 const corta = (s, n = 70) => { s = String(s || '').replace(/\s+/g, ' ').trim() || '(sem descrição)'; return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
+/** O filtro aplicado em palavras, com os nomes do sistema (vai no chat e no topo do PDF). */
+function filtroTexto(p, c, comPeriodo = false) {
+  const conds = c?.conds || [];
+  const vistos = new Set(), uniq = conds.filter(x => { const t = x.rotulo + ':' + x.nomes.join('|'); if (vistos.has(t)) return false; vistos.add(t); return true; });
+  const f = semSitSe(p.f, conds);
+  return [comPeriodo && p.per && p.per.code !== 'tudo' ? 'Período: ' + p.per.label : '', condicoesLabel(uniq), filtrosLabel(f)].filter(Boolean).join(' · ');
+}
+
 function montar(p) {
   const gids = gruposDo(p);
   if (!gids.length) return perguntarLugar({...p, alvo: null}, 'Não achei grupos seus nesse lugar.');
-  const c = contar(gids, p.per, p.f);
+  if (gids.length === 1 && ehPocos(grupoDe(gids[0])) && W.pocosFiltroInfo) return pocosRel(p, gids[0]);
+  const c = contar(gids, p.per, p.f, p.texto);
   const k = guardar({...p, gids});
   const varios = gids.length > 1;
+  const filtro = filtroTexto(p, c);
   const sub = [p.alvo.tipo === 'grupo' ? (acesso().grupos.find(g => g.id === gids[0])?.secName || '') : plural(gids.length, 'grupo', 'grupos'),
-    textoPeriodo(p.per), filtrosLabel(p.f)].filter(Boolean).join(' · ');
+    textoPeriodo(p.per)].filter(Boolean).join(' · ');
   let html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">📊</span><div><small>RELATÓRIO PRONTO</small><h4>${esc(titulo(p, gids))}</h4><p>${esc(sub)}</p></div></div>
+    ${filtro ? `<p class="ajr-rel-filtro">🎯 <b>Filtro:</b> ${esc(filtro)}</p>` : ''}
     <p class="ajr-rel-frase">${frase(c, p)}</p>`;
   if (c.total) {
     html += `<div class="ajr-kpis">${kpi(c.total, 'no total', 'blue')}${kpi(c.done, 'concluídos', 'green')}${kpi(c.wait, 'aguardando', 'amber')}${kpi(c.late, 'atrasados', 'red')}</div>
@@ -216,6 +286,54 @@ function montar(p) {
   }};
 }
 
+
+// ── poços: o resumo e o PDF da própria tela de poços, com os filtros dela ──
+/** Poços que batem com o pedido (período pela data da perfuração + condições), na ordem da tela. */
+export function pocosDoPedido(p, gid) {
+  const info = W.pocosFiltroInfo(gid);
+  const conds = condsDo(p.texto, gid);
+  let wells = info.wells;
+  if (p.per && p.per.from && p.per.to) wells = wells.filter(w => { const d = dia(w.start_date) || dia(w.created_at); return d && d >= p.per.from && d <= p.per.to; });
+  const items = (S().items || []).filter(i => i.atividade_id === gid);
+  const ok = new Set(filtrarCond(gid, items, wells, conds).subs.map(w => w.id));
+  // Nos poços o lançamento é o poço: "pendentes"/"concluídos" sem condição vira pagamento, como na tela.
+  const f = semSitSe(p.f, conds);
+  let lista = wells.filter(w => ok.has(w.id));
+  if (f.busca) { const b = norm(f.busca); lista = lista.filter(w => norm([w.description, w.responsaveis, w.observacao, JSON.stringify(w.extra_fields ?? '')].join(' ')).includes(b)); }
+  if (f.resp) { const r = norm(f.resp); lista = lista.filter(w => norm(w.responsaveis).includes(r)); }
+  return {info, conds, lista, f};
+}
+export function opcoesPocos(p, gid) {
+  const {lista, conds, f} = pocosDoPedido(p, gid);
+  return {quieto: true, wellIds: lista.map(w => w.id), incluirFotos: !/ sem fotos? /.test(' ' + norm(p.texto) + ' '),
+    filtroLabel: [p.per && p.per.code !== 'tudo' ? 'Período: ' + p.per.label : '', condicoesLabel(conds), filtrosLabel({...f, sit: undefined})].filter(Boolean).join(' · ')};
+}
+function pocosRel(p, gid) {
+  const {info, lista, conds, f} = pocosDoPedido(p, gid);
+  const k = guardar({...p, gids: [gid]});
+  const val = (w, key) => info.valor(w, key);
+  const exec = lista.filter(w => val(w, 'status_perfuracao') === 'executada').length, sol = lista.length - exec;
+  const pend = lista.filter(w => val(w, 'status_pagamento') === 'pendente').length, pago = lista.filter(w => val(w, 'status_pagamento') === 'pago').length;
+  const filtro = [p.per && p.per.code !== 'tudo' ? 'Período: ' + p.per.label : '', condicoesLabel(conds), filtrosLabel({...f, sit: undefined})].filter(Boolean).join(' · ');
+  const nome = w => [info.numero ? info.numero(w) : '', w.description || 'Local não informado'].filter(Boolean).join(' · ');
+  const tag = w => val(w, 'status_pagamento') === 'pago' ? '<span class="ajr-pill ok">Pago</span>' : val(w, 'status_perfuracao') === 'executada' ? '<span class="ajr-pill wait">Pagamento pendente</span>' : '<span class="ajr-pill late">Solicitada</span>';
+  let html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">💧</span><div><small>RELATÓRIO PRONTO</small><h4>${esc(nomeGrupo(gid))}</h4><p>${esc(textoPeriodo(p.per))}</p></div></div>
+    <p class="ajr-rel-filtro">🎯 <b>Filtro:</b> ${esc(filtro || 'Todas as perfurações')}</p>
+    <p class="ajr-rel-frase">${lista.length ? `${lista.length === 1 ? 'Entrou' : 'Entraram'} <b>${plural(lista.length, 'perfuração', 'perfurações')}</b> neste relatório.` : 'Nenhuma perfuração bate com esse pedido.'}</p>`;
+  if (lista.length) {
+    html += `<div class="ajr-kpis">${kpi(lista.length, 'no relatório', 'blue')}${kpi(exec, 'executadas', 'green')}${kpi(pend, 'pagamento pendente', 'amber')}${kpi(pago, 'pagas', 'green')}</div>`;
+    if (sol) html += `<p class="ajr-small">${plural(sol, 'solicitada', 'solicitadas')} (a executar).</p>`;
+    html += `<h5>💧 Perfurações</h5><ul class="ajr-rel-list">${lista.slice(0, 8).map(w => `<li><span><b>${esc(corta(nome(w)))}</b><small>${w.start_date ? br(dia(w.start_date)) : 'sem data'}${w.responsaveis ? ' · ' + esc(corta(w.responsaveis, 40)) : ''}</small></span>${tag(w)}</li>`).join('')}</ul>
+      ${lista.length > 8 ? `<p class="ajr-small">E mais ${plural(lista.length - 8, 'perfuração', 'perfurações')} no PDF.</p>` : ''}`;
+  }
+  const acts = [];
+  if (lista.length) acts.push(`<button type="button" class="ajr-btn" data-rel="pdf" data-k="${k}" data-g="${esc(gid)}">📄 PDF com o timbre</button>`);
+  acts.push(`<button type="button" class="ajr-btn soft" data-rel="abrir" data-g="${esc(gid)}">📁 Abrir os poços</button>`);
+  html += `<div class="ajr-actions">${acts.join('')}</div><p class="ajr-small ajr-rel-dica">Dica: dá para juntar filtros. Ex.: <b>“poços executados e não pagos de novembro”</b>.</p></div>`;
+  const querPdf = (p.fmt === 'p' || p.fmt === 'a') && lista.length;
+  return {html, dados: {total: lista.length, conds, lista}, after: querPdf ? (card, api) => pdf(k, gid, api) : null};
+}
+
 // ── o PDF do site, entregue no chat ───────────────────────────
 function demanda(g) {
   if (!g) return false;
@@ -223,12 +341,15 @@ function demanda(g) {
   if (g.controle_pocos == 1 || e.controle_pocos == 1) return false;
   try { return W.modForSec?.(g) === 'atendimentos' || e.modulo === 'atendimentos'; } catch (_) { return e.modulo === 'atendimentos'; }
 }
-function opcoes(p, gid) {
-  const c = contar([gid], p.per, p.f);
-  const filtrado = !!(p.f?.sit || p.f?.resp || p.f?.busca);
-  const scope = p.f?.sit === 'done' ? 'concluidos' : p.f?.sit ? 'andamento' : 'todos';
-  const label = [p.per && p.per.code !== 'tudo' ? p.per.label : '', filtrosLabel(p.f)].filter(Boolean).join(' · ');
-  return {scope, pickIds: filtrado ? new Set(c.lista.map(x => x.i.id)) : null, filters: c.filters, filterLabel: label,
+export function opcoes(p, gid) {
+  const c = contar([gid], p.per, p.f, p.texto);
+  const f = semSitSe(p.f, c.conds);
+  const filtrado = !!(c.conds.length || f.sit || f.resp || f.busca);
+  const scope = f.sit === 'done' ? 'concluidos' : f.sit === 'pend' || f.sit === 'doing' ? 'andamento' : 'todos';
+  const label = filtroTexto(p, c, true);
+  const itens = new Set(c.lista.map(x => x.i.id));
+  return {scope, pickIds: filtrado ? itens : null, pickSubIds: c.conds.length ? new Set(c.subs.filter(s => itens.has(s.item_id)).map(s => s.id)) : null,
+    filters: c.filters, filterLabel: label,
     includeSubitems: true, includeDone: true, includeNotes: true, showCreated: false, showUpdated: false,
     actCov: true, actResp: true, itemCov: true, itemResp: true, subResp: true};
 }
@@ -256,6 +377,7 @@ export async function capturarCom(gerar) {
 export async function capturar(gid, opts) {
   const g = (S().secs || []).find(x => x.id === gid);
   if (!g) throw new Error('grupo');
+  if (opts?.pocos) return capturarCom(() => W.gerarPdfPocos(gid, opts.pocos));
   return capturarCom(() => demanda(g) ? W.gerarPdfDemanda(gid, opts) : W.gerarPdf(gid, opts));
 }
 
@@ -264,7 +386,8 @@ function pdf(k, gid, api) {
   const p = pedidos.get(k);
   if (!p) return;
   const tentar = `<button type="button" class="ajr-btn" data-rel="pdf" data-k="${k}" data-g="${esc(gid)}">🔁 Tentar de novo</button><button type="button" class="ajr-btn soft" data-rel="abrir" data-g="${esc(gid)}">📁 Abrir o grupo</button>`;
-  return entregar(api, nomeGrupo(gid), () => capturar(gid, opcoes(p, gid)), tentar, 'na tela do grupo');
+  const opts = ehPocos(grupoDe(gid)) && W.pocosFiltroInfo ? {pocos: opcoesPocos(p, gid)} : opcoes(p, gid);
+  return entregar(api, nomeGrupo(gid), () => capturar(gid, opts), tentar, 'na tela do grupo');
 }
 
 /** Mostra "Preparando…" no chat, gera o PDF e troca pelo cartão do arquivo (Abrir / Baixar / Compartilhar). */
@@ -438,4 +561,4 @@ function estoquePdf(gid, api) {
   return entregar(api, g.name, () => capturarCom(() => W.ceGerarPdf(gid)), tentar, 'na tela do estoque');
 }
 
-if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, inicio, click, capturar, capturarCom, contar};
+if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, inicio, click, capturar, capturarCom, contar, camposDo, condsDo, filtrarCond, opcoes, pocosDoPedido, opcoesPocos};
