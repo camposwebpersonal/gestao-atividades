@@ -4,6 +4,8 @@
 // ("saneamento novembro só pendentes pdf"). Só responde a quem já está cadastrado nos avisos.
 // Acesso: com /vincular, o Telegram fica ligado ao login do site e o bot mostra o mesmo que o site mostra
 // para essa pessoa (contas, frota, extintores…); sem isso, só os espaços de Demandas do alcance dos avisos.
+// Lançamentos: "cadastre em saneamento na rua …" vira uma ficha com cada campo no lugar → Confirmar → salvo no site,
+// com fotos e localização enviadas na conversa (lancar.ts + lancar-fluxo.ts). Só com o Telegram ligado ao login.
 // Segredo: TELEGRAM_BOT_TOKEN (o mesmo dos avisos).
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {jsPDF} from 'npm:jspdf@2.5.2';
@@ -11,6 +13,7 @@ import {periodo, ultimosMeses, lerDatas, filtrosLabel, norm, hojeRecife, type Fo
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
 import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite} from './site.ts';
+import {anexoRecebido, textoRecebido, botao as botaoLancar, type Ctx as CtxLancar} from './lancar-fluxo.ts';
 
 // Brasão da Prefeitura para o timbre dos PDFs: baixado do site uma vez e guardado enquanto a função estiver de pé.
 let logoCache: Logo | null | undefined;
@@ -41,7 +44,7 @@ async function tgSecret() {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('pms-webhook:' + TG_TOKEN));
   return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 48);
 }
-const MENU_KB = {keyboard: [[{text: '📊 Pedir relatório'}, {text: '❓ Ajuda'}]], resize_keyboard: true, is_persistent: true};
+const MENU_KB = {keyboard: [[{text: '📊 Pedir relatório'}, {text: '📝 Novo lançamento'}], [{text: '❓ Ajuda'}]], resize_keyboard: true, is_persistent: true};
 const send = (chat: string, text: string, kb?: Rec) => tg('sendMessage', {chat_id: chat, text, parse_mode: 'HTML', link_preview_options: {is_disabled: true}, ...(kb ? {reply_markup: kb} : {})});
 /** Troca a mensagem dos botões no lugar (conversa limpa); se não der, manda uma nova. */
 async function show(chat: string, msgId: number | null, text: string, kb: Rec) {
@@ -74,6 +77,7 @@ async function meus(dest: Rec): Promise<Grupo[]> {
   cacheAcesso.set(k, {t: Date.now(), g});
   return g;
 }
+const lanc: CtxLancar = {db, tg, send, show, gravarEstado, meus, menu: MENU_KB, site: SITE, token: TG_TOKEN};
 const iconeArea = (secId: string, nome: string) => ehModulo(secId) ? (MODULOS[secId.slice(4)]?.icone || '📁') : icone(nome);
 const nomeArea = (nome: string) => nome.replace(/^SECRETARIA (MUNICIPAL )?(DE |DA |DO |DOS |DAS )?/i, '');
 const tipoSel = (todos: Grupo[], sel: Sel): Tipo => escolhidos(todos, sel)[0]?.tipo || 'itens';
@@ -246,7 +250,9 @@ Ou escreva o pedido do seu jeito, por exemplo:
 • <i>frota este ano quem criou</i>
 
 🔐 <b>/vincular</b> liga este Telegram ao seu login do site: aí você pede tudo o que vê no site, e só isso.
-<b>/desvincular</b> desfaz a ligação.`;
+<b>/desvincular</b> desfaz a ligação.
+
+📝 <b>Lançar pelo Telegram</b>: toque em <b>📝 Novo lançamento</b> ou escreva, por exemplo, <i>cadastre em saneamento na rua das Flores 45, solicitado por Ana</i>. Eu mostro a ficha para você conferir antes de salvar.`;
 
 const EXEMPLO: Record<string, string> = {contas: 'contas de água de Henrique Dias a pagar pdf', frota: 'frota este mês pdf', extintores: 'extintores vencidos', estoque: 'estoque este mês'};
 
@@ -311,6 +317,7 @@ async function aoReceber(update: Rec) {
 
   if (cb) {
     const d = String(cb.data || '');
+    if (await botaoLancar(lanc, chat, msgId, dest, st, d)) return;
     if (d === 'm') { st.sel = {}; st.await = null; await gravarEstado(chat, dest, st); return passoSecretaria(chat, msgId, dest, st); }
     if (d === 'r' && st.last?.sel) { st.sel = {...st.last.sel}; await gravarEstado(chat, dest, st); return st.sel.grp === EXTINTORES_ID ? passoFormato(chat, msgId, dest, st) : passoPeriodo(chat, msgId, dest, st); }
     if (d.startsWith('s:')) { st.sel = {sec: d.slice(2)}; await gravarEstado(chat, dest, st); return passoGrupo(chat, msgId, dest, st); }
@@ -376,6 +383,7 @@ async function aoReceber(update: Rec) {
     return;
   }
 
+  if (msg && !txt && await anexoRecebido(lanc, chat, dest, st, msg)) return;
   if (st.await === 'campo' && txt && !txt.startsWith('/')) {
     const v = norm(txt).slice(0, 60), f: Filtro = {...(st.sel?.f || {})};
     if (!v || v === 'todos' || v === 'tudo' || !st.campoNome) { delete f.campo; delete f.valor; } else { f.campo = String(st.campoNome).slice(0, 60); f.valor = v; }
@@ -401,6 +409,7 @@ async function aoReceber(update: Rec) {
     st.await = null; st.sel = {...(st.sel || {}), per: p.code}; await gravarEstado(chat, dest, st);
     return passoFormato(chat, null, dest, st);
   }
+  if (!st.await && await textoRecebido(lanc, chat, dest, st, txt)) return;
   if (/^\/(relatorio|relatório)\b/i.test(txt) && txt.split(/\s+/).length > 1) return pedidoEscrito(chat, dest, st, txt.replace(/^\/\S+\s*/, ''));
   if (/^\/(relatorio|relatório|menu)\b|^📊|^(menu|relat[oó]rios?)$/i.test(txt) || /^\/start\b/.test(txt)) {
     st.sel = {}; st.await = null; await gravarEstado(chat, dest, st);
@@ -409,7 +418,7 @@ async function aoReceber(update: Rec) {
   }
   if (/^\/(ajuda|help)\b|^❓|^ajuda$/i.test(txt)) return send(chat, AJUDA, MENU_KB);
   if (!txt) return;
-  if (/^(oi|ol[aá]|bom dia|boa tarde|boa noite|obrigad[oa]|valeu|ok|👍)[.! ]*$/i.test(txt)) return send(chat, `Olá, ${esc(primeiroNome(dest.nome))}! 😊 Quando precisar, toque em <b>📊 Pedir relatório</b>.`, MENU_KB);
+  if (/^(oi|ol[aá]|bom dia|boa tarde|boa noite|obrigad[oa]|valeu|ok|👍)[.! ]*$/i.test(txt)) return send(chat, `Olá, ${esc(primeiroNome(dest.nome))}! 😊 Quando precisar, toque em <b>📊 Pedir relatório</b> ou em <b>📝 Novo lançamento</b>.`, MENU_KB);
   return pedidoEscrito(chat, dest, st, txt);
 }
 const chunk = <T,>(a: T[], n: number) => { const out: T[][] = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
@@ -451,7 +460,7 @@ async function configurar() {
   const info = await tg('getWebhookInfo'), cur = info?.result || {};
   const precisa = cur.url !== BOT_URL || !(cur.allowed_updates || []).includes('callback_query');
   const set = precisa ? await tg('setWebhook', {url: BOT_URL, secret_token: await tgSecret(), allowed_updates: ['message', 'callback_query']}) : {ok: true};
-  await tg('setMyCommands', {commands: [{command: 'relatorio', description: 'Pedir um relatório (texto ou PDF)'}, {command: 'ajuda', description: 'Como pedir relatórios'}, {command: 'menu', description: 'Abrir o menu'}, {command: 'vincular', description: 'Ligar ao seu login do site'}]});
+  await tg('setMyCommands', {commands: [{command: 'relatorio', description: 'Pedir um relatório (texto ou PDF)'}, {command: 'lancar', description: 'Fazer um lançamento no site'}, {command: 'ajuda', description: 'Como pedir relatórios'}, {command: 'menu', description: 'Abrir o menu'}, {command: 'vincular', description: 'Ligar ao seu login do site'}]});
   return {ok: !!set?.ok, bot: me.result.username, webhook: set?.ok ? 'telegram-bot' : 'falhou'};
 }
 

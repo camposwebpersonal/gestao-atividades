@@ -266,6 +266,18 @@
   **Mudou um desses arquivos de PDF do site?** Rode `node tools/bot-pdf-site.mjs`, publique (main) e publique a função
   telegram-bot de novo (o hash novo). `tests/bot-pdf-site.test.mjs` falha enquanto o pacote estiver velho.
   Teste: `tests/telegram-relatorios.test.mjs`. O visual do PDF (`pdf.ts`) segue `docs/NEURO-UX.md`.
+- Lançamentos pelo bot do Telegram (13/12/2026, Ricardo: "o usuário possa fazer lançamentos no sistema dali mesmo …
+  vc vai fazer o preenchimento de cada campo no seu local correto … e isso se aplica a qualquer lançamento"). Botão
+  📝 Novo lançamento, `/lancar` ou frase ("cadastre em barreiros um pedido para Maria no sítio Pinheiro, telefone …,
+  responsável …, solicitante …"). `lancar.ts` (puro, por regras, sem IA paga) acha o espaço e põe cada informação no campo
+  do formulário daquele espaço (rótulos dos campos personalizados + jeitos comuns de falar: telefone, rua/sítio, "ao lado
+  do", "solicitado por", responsável, prazo, urgente…); o que o espaço não tem campo vai para a Observação. `lancar-fluxo.ts`
+  mostra a ficha (✅ Confirmar e salvar / ✏️ Corrigir campo a campo ou escrevendo "telefone …" / 🔁 Outro espaço / ❌),
+  grava em `items` com autor "<login> · Telegram" e `extra_fields.origem='telegram'`, fotos no bucket `gestao-imagens` +
+  `entity_images` (as mesmas do site) e localização em `extra_fields.geo_location`. Fotos e localização valem antes,
+  durante e até 15 min depois de salvar. Só com o Telegram ligado ao login e só nos espaços em que o login pode cadastrar
+  (`pms_bot_grupos_lancar`, regra do site: admin, criador ou gerenciar o espaço). Contas, estoque e distribuição ainda não
+  (contas esperam o armazenamento de comprovantes). Teste: `tests/telegram-lancar.test.mjs`.
   **Melhor dos dois mundos (Ricardo, 13/12/2026):** "quero bonitinho e compacto igual vc fez … junte sempre o melhor dos 2
   mundos". Mesmo layout entre site e bot, mas o layout comum é o COMPACTO (folha deitada, anel de progresso, números em
   pílulas, frase da situação, tabela enxuta) com a identidade do site (timbre, rodapé institucional, campos e ordem do
