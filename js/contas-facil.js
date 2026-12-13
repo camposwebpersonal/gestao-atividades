@@ -272,28 +272,80 @@
       ${mais}
     </div>`;
   };
-  // PDF do que está na tela da aba Procurar (mesma lista, mesmos filtros)
+  // PDF do que está na tela da aba Procurar (mesma lista, mesmos filtros).
+  // Melhor dos dois mundos (Ricardo, 13/12/2026): o desenho compacto do Relatório de demandas e do bot do Telegram
+  // (faixa do timbre, abertura com anel e pílulas, situação em uma frase, tabela enxuta) com a identidade da Prefeitura.
+  // O bot do Telegram roda ESTE mesmo código, então o PDF de contas sai igual no site e no bot.
   W.ccProcurarPdf = async function(secId){
     const d = W.__ccProcurar?.[secId];
     if (!d) { W.toast?.('Abra a aba Procurar contas primeiro.', 'error'); return; }
     if (!d.lista.length) { W.toast?.('Nada para imprimir com esses filtros.', 'error'); return; }
     if (!W.jspdf?.jsPDF) { W.toast?.('jsPDF não carregado', 'error'); return; }
-    const sec = (st().secs || []).find(x => x.id === secId), P = W.ccnPdf;
-    const doc = new W.jspdf.jsPDF({orientation: 'landscape', unit: 'mm', format: 'a4'}); (W.safePdf || (x => x))(doc);
-    const Wd = 297, H = 210, mx = 10;
+    const sec = (st().secs || []).find(x => x.id === secId);
+    const doc = new W.jspdf.jsPDF({orientation: 'landscape', unit: 'mm', format: 'a4', compress: true}); (W.safePdf || (x => x))(doc);
+    const Wd = 297, H = 210, mx = 10, cw = Wd - mx * 2, band = 9, footer = 8;
+    const safe = t => (W.pdfSafe || (x => String(x ?? '')))(t);
     let logo = null; try { logo = await W.loadB64?.('img/logo_sertania.png', 'png', 120); } catch (err) { /* sem logo */ }
-    const header = () => P?.header ? P.header(doc, {W: Wd, title: `CONTAS ENCONTRADAS · ${(sec?.name || 'CONTROLE DE CONTAS').toUpperCase()}`, sub: `${d.filtrosTxt.length ? 'Filtros: ' + d.filtrosTxt.join(' · ') : 'Todas as contas'} · Emitido em ${P.hoje ? P.hoje() : new Date().toLocaleDateString('pt-BR')}`, logo}) : 16;
-    let y = header();
-    if (P?.situation && P?.mood) y = P.situation(doc, {x: mx, y, w: Wd - mx * 2, ...P.mood({total: d.total, pago: d.pago, qtd: d.lista.length, qtdPago: d.lista.filter(x => x.sit === 'pago').length}, money)});
-    const body = d.lista.map(({c, local, cat, sit}) => [local?.description || 'Local removido', secretariaDo(local, cat), c.tipo || '', mesCurto(c.mes_ano), isoBR(c.data_vencimento), money(c.valor), sit === 'pago' ? `Paga${c.data_pagamento ? ' ' + isoBR(c.data_pagamento) : ''}` : sit === 'vencida' ? 'Vencida' : 'A pagar', [c.numero_fatura && 'Fatura ' + c.numero_fatura, c.observacao].filter(Boolean).join(' · ')]);
-    body.push([{content: `TOTAL · ${d.lista.length} conta(s)`, colSpan: 5, styles: {fontStyle: 'bold', halign: 'right', fillColor: [224, 242, 254], textColor: [11, 37, 64]}}, {content: money(d.total), styles: {fontStyle: 'bold', halign: 'right', fillColor: [224, 242, 254], textColor: [12, 74, 110]}}, {content: d.total - d.pago > 0.004 ? `A pagar ${money(d.total - d.pago)}` : 'Tudo pago', colSpan: 2, styles: {fontStyle: 'bold', fillColor: [224, 242, 254], textColor: d.total - d.pago > 0.004 ? [146, 64, 14] : [4, 120, 87]}}]);
-    doc.autoTable({startY: y, head: [['Local', 'Secretaria', 'Tipo', 'Mês', 'Vencimento', 'Valor', 'Situação', 'Fatura / observação']], body, theme: 'grid', margin: {left: mx, right: mx, top: 22, bottom: 12},
-      styles: {fontSize: 7.8, cellPadding: 1.6, textColor: [33, 52, 63], lineColor: [218, 228, 224], lineWidth: .15, overflow: 'linebreak', valign: 'middle'},
-      headStyles: {fillColor: [16, 94, 74], textColor: [255, 255, 255], fontStyle: 'bold'}, alternateRowStyles: {fillColor: [250, 252, 251]},
-      columnStyles: {0: {cellWidth: 62, fontStyle: 'bold'}, 1: {cellWidth: 34}, 2: {cellWidth: 20}, 3: {cellWidth: 20}, 4: {cellWidth: 22}, 5: {cellWidth: 26, halign: 'right'}, 6: {cellWidth: 26}},
-      didParseCell: c => { if (c.section === 'body' && c.column.index === 6 && typeof c.cell.raw === 'string') { c.cell.styles.fontStyle = 'bold'; c.cell.styles.textColor = c.cell.raw.startsWith('Paga') ? [4, 120, 87] : c.cell.raw === 'Vencida' ? [185, 28, 28] : [146, 64, 14]; } },
-      didDrawPage: () => { if (doc.internal.getCurrentPageInfo().pageNumber > 1) header(); }});
-    if (P?.footer) P.footer(doc, {W: Wd, H}); else W.pdfRodape?.todas(doc);
+    const emitido = new Date().toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'});
+    const font = (size, bold = false, cor = [27, 45, 61]) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...cor); };
+    // faixa clara do timbre em toda folha (igual ao Relatório de demandas)
+    const faixa = () => {
+      doc.setFillColor(247, 251, 249); doc.rect(0, 0, Wd, band, 'F');
+      doc.setFillColor(34, 150, 90); doc.rect(0, band - 0.6, Wd / 2, 0.6, 'F'); doc.setFillColor(16, 140, 150); doc.rect(Wd / 2, band - 0.6, Wd / 2, 0.6, 'F');
+      let lx = mx;
+      if (logo?.d) { const h = 6.4, w = logo.w && logo.h ? h * logo.w / logo.h : 4.9; try { doc.addImage(logo.d, 'PNG', mx, 1.1, w, h, 'contas-logo', 'FAST'); lx += w + 2.5; } catch (err) { /* sem logo */ } }
+      font(7.4, true, [11, 37, 64]); doc.text('PREFEITURA MUNICIPAL DE SERTÂNIA  ·  RELATÓRIO DE CONTAS', lx, 5.6);
+      font(6.8, false, [84, 100, 116]); doc.text('Emitido em ' + emitido, Wd - mx, 5.6, {align: 'right'});
+    };
+    faixa();
+    let y = band + 3.5;
+    const lista = d.lista, n = lista.length;
+    const soma = xs => xs.reduce((a, x) => a + (Number(x.c.valor) || 0), 0);
+    const pagas = lista.filter(x => x.sit === 'pago'), vencidas = lista.filter(x => x.sit === 'vencida');
+    const abertas = lista.filter(x => x.sit !== 'pago');
+    const total = soma(lista), pago = soma(pagas), aPagar = total - pago, vencido = soma(vencidas);
+    const nPend = abertas.length - vencidas.length;
+    const plural = (k, um, varios) => `${k} ${k === 1 ? um : varios}`;
+    // abertura: anel do valor pago e os números em pílulas
+    const titulo = 'Relatório · ' + (sec?.name || 'Controle de Contas');
+    const pct = total > 0 ? Math.floor(pago * 1000 / total) / 10 : (pagas.length === n ? 100 : 0);
+    y = (W.drawCompactHeader || ((dd, x, yy) => yy))(doc, mx, y, cw, titulo, [
+      {value: n, label: n === 1 ? 'conta' : 'contas', color: [8, 81, 71]},
+      {value: pagas.length, label: pagas.length === 1 ? 'paga' : 'pagas', color: [15, 95, 50]},
+      ...(nPend ? [{value: nPend, label: 'a pagar', color: [122, 72, 0]}] : []),
+      ...(vencidas.length ? [{value: vencidas.length, label: vencidas.length === 1 ? 'vencida' : 'vencidas', color: [160, 28, 20]}] : []),
+    ], pct) - 0.6;
+    // valores e filtros numa linha logo abaixo
+    const secs = [...new Set(lista.map(x => secretariaDo(x.local, x.cat)))];
+    const linha1 = [secs.length === 1 && secs[0], d.filtrosTxt?.length ? 'Filtros: ' + d.filtrosTxt.join(' · ') : 'Todas as contas'].filter(Boolean).map(safe).join('  ·  ');
+    const linha2 = [`${money(total)} no total`, `${money(pago)} pagos`, aPagar > 0.004 && `${money(aPagar)} a pagar`, vencido > 0.004 && `${money(vencido)} vencidos`].filter(Boolean).join('  ·  ');
+    font(7.2, false, [90, 105, 120]); let l = doc.splitTextToSize(linha1, cw); doc.text(l, mx, y + 2.4); y += l.length * 3.2;
+    font(7.2, true, [11, 37, 64]); l = doc.splitTextToSize(safe(linha2), cw); doc.text(l, mx, y + 2.4); y += l.length * 3.2 + 1.8;
+    // situação em uma frase (verde: tudo pago · âmbar: falta pagar · rosado: há vencidas)
+    const humor = !aPagar || aPagar <= 0.004 ? 'done' : vencidas.length ? 'alert' : 'focus';
+    const frase = humor === 'done' ? `${plural(n, 'conta quitada', 'contas quitadas')}, somando ${money(total)}. Tudo em dia.`
+      : `${plural(n, 'conta', 'contas')}: ${plural(pagas.length, 'paga', 'pagas')}${nPend ? `, ${nPend} a pagar` : ''}${vencidas.length ? ` e ${plural(vencidas.length, 'vencida', 'vencidas')} (${money(vencido)})` : ''}. Já foram pagos ${money(pago)} de ${money(total)}; faltam ${money(aPagar)}.`;
+    const dica = humor === 'alert' ? 'As vencidas aparecem primeiro na lista do que falta pagar.' : humor === 'done' ? 'Bom trabalho: nenhuma conta em aberto.' : 'A lista do que falta pagar começa pelo vencimento mais próximo.';
+    if (W.drawSituacao) y = W.drawSituacao(doc, mx, y, cw, frase, humor, {sub: dica});
+    // tabelas enxutas: primeiro o que falta pagar (vencidas no topo), depois as pagas
+    const tabela = W.tabelaCompacta, topo = band + 4, fundo = H - footer - 2.5;
+    const umaSec = secs.length === 1, venc = x => String(x.c.data_vencimento || '').slice(0, 10) || '9999';
+    const extra = c => [c.numero_fatura && 'Fatura ' + c.numero_fatura, c.observacao].filter(Boolean).join(' · ');
+    const linhas = (xs, feito) => xs.map(({c, local, cat, sit}, i) => ({tom: sit === 'vencida' ? 'late' : 'pending', cells: [
+      String(i + 1), local?.description || 'Local removido', umaSec ? '' : secretariaDo(local, cat), c.tipo || '', mesCurto(c.mes_ano),
+      isoBR(c.data_vencimento) || '—', ...(feito ? [isoBR(c.data_pagamento) || '—'] : [sit === 'vencida' ? 'Vencida' : 'A pagar']), money(c.valor), extra(c)]}));
+    const cols = feito => [{h: 'Nº', right: true, fixed: true, keep: true}, {h: 'Local', bold: true, keep: true, min: 40}, {h: 'Secretaria'}, {h: 'Tipo', fixed: true}, {h: 'Mês', fixed: true}, {h: 'Vencimento', fixed: true},
+      feito ? {h: 'Paga em', fixed: true, keep: true, tone: [15, 95, 50]} : {h: 'Situação', pill: true, fixed: true, keep: true}, {h: 'Valor', right: true, fixed: true, keep: true}, {h: 'Fatura / observação', min: 30, maxLinhas: 4}];
+    const ordenadas = [...abertas].sort((a, b) => (a.sit === 'vencida' ? 0 : 1) - (b.sit === 'vencida' ? 0 : 1) || venc(a).localeCompare(venc(b)));
+    if (tabela) {
+      if (ordenadas.length) y = tabela(doc, {x: mx, y, w: cw, top: topo, bottom: fundo, titulo: `A pagar (${ordenadas.length}) · ${money(aPagar)}`, tom: vencidas.length ? 'late' : 'pend', cols: cols(false), rows: linhas(ordenadas, false), novaFolha: faixa}) + 3;
+      if (pagas.length) y = tabela(doc, {x: mx, y, w: cw, top: topo, bottom: fundo, titulo: `Pagas (${pagas.length}) · ${money(pago)}`, tom: 'done', cols: cols(true), rows: linhas(pagas, true), novaFolha: faixa}) + 3;
+    } else if (doc.autoTable) {
+      // reserva: tabela simples se o desenho compacto não carregou
+      doc.autoTable({startY: y, head: [['Local', 'Tipo', 'Mês', 'Vencimento', 'Situação', 'Valor']], body: lista.map(({c, local, sit}) => [local?.description || 'Local removido', c.tipo || '', mesCurto(c.mes_ano), isoBR(c.data_vencimento), sit === 'pago' ? 'Paga' : sit === 'vencida' ? 'Vencida' : 'A pagar', money(c.valor)]),
+        margin: {left: mx, right: mx, top: topo, bottom: H - fundo}, styles: {fontSize: 7.6}, didDrawPage: () => { if (doc.internal.getCurrentPageInfo().pageNumber > 1) faixa(); }});
+    }
+    W.pdfRodape?.todas(doc, {h: footer, cor: [8, 51, 68], texto: 'Controle de contas'});
     doc.save('CONTAS-ENCONTRADAS.pdf');
     W.toast?.('PDF das contas encontradas gerado!', 'success');
   };

@@ -128,3 +128,4 @@ export function tabelaCompacta(doc, o) {
   doc.setFont('helvetica', 'normal');
   return y;
 }
+if (typeof window !== 'undefined') window.tabelaCompacta = tabelaCompacta;
