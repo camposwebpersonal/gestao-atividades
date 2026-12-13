@@ -6,7 +6,7 @@
 // responsável, lugar, tipo, campo do formulário…), o valor (contas) e o alvo/período/filtros com o mesmo entender() dos relatórios.
 // Sempre só com o que o login de quem pede pode ver no site (os grupos chegam já filtrados por acesso()).
 import {norm, periodo, hojeRecife, limitesUtc, lerPeriodo, type Periodo, type Filtro} from './periodo.ts';
-import {entender, escolhidos, ehModulo, extraOf, situacao, val, isSensivel, semFone, montar, reais, qtd as qtdTxt, EXTINTORES_ID, MODULOS, type Grupo, type Sel} from './relatorio.ts';
+import {entender, escolhidos, ehModulo, extraOf, situacao, val, isSensivel, semFone, tudoDaMulher, montar, reais, qtd as qtdTxt, EXTINTORES_ID, MODULOS, type Grupo, type Sel} from './relatorio.ts';
 
 type Rec = Record<string, any>;
 export type Forma = 'barras' | 'colunas' | 'pizza' | 'tabela';
@@ -184,6 +184,7 @@ export async function montarGrafico(db: any, grupos: Grupo[], txt: string, now =
   } else if (itens) {
     // ── lançamentos (demandas e áreas com lançamentos) ──
     const ids = gs.map(g => g.id), byId = new Map(gs.map(g => [g.id, g]));
+    const libM = tudoDaMulher(gs); // Secretaria da Mulher para quem tem acesso: campos pessoais também contam
     const {desde, ate} = limitesUtc(p);
     const precisaExtra = dim === 'campo' || !!f.busca || !!(f.campo && f.valor);
     const cols = 'id,atividade_id,status,concluded,deadline_date,created_at,responsaveis' + (precisaExtra ? ',description,observacao,extra_fields' : '');
@@ -197,12 +198,12 @@ export async function montarGrafico(db: any, grupos: Grupo[], txt: string, now =
     if (dim === 'campo' && pg.campo) {
       const {data: tpl} = await db.from('field_templates').select('field_name').in('atividade_id', ids.slice(0, 150)).limit(2000);
       const alvo = norm(pg.campo);
-      const nomes = [...new Set((tpl || []).map((t: Rec) => String(t.field_name || '').trim()).filter((x: string) => x && !isSensivel(x)))] as string[];
+      const nomes = [...new Set((tpl || []).map((t: Rec) => String(t.field_name || '').trim()).filter((x: string) => x && !isSensivel(x, libM)))] as string[];
       campoNome = nomes.find(x => norm(x) === alvo) || nomes.find(x => norm(x).startsWith(alvo)) || nomes.find(x => norm(x).includes(alvo)) || '';
       if (!campoNome) {
         // sem formulário com esse nome: procura nas chaves gravadas nos lançamentos
         const chaves = new Map<string, number>();
-        for (const r of rows.slice(0, 3000)) for (const k of Object.keys(extraOf(r))) if (norm(k).includes(alvo) && !isSensivel(k)) chaves.set(k, (chaves.get(k) || 0) + 1);
+        for (const r of rows.slice(0, 3000)) for (const k of Object.keys(extraOf(r))) if (norm(k).includes(alvo) && !isSensivel(k, libM)) chaves.set(k, (chaves.get(k) || 0) + 1);
         campoNome = [...chaves.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
       }
       if (!campoNome) { notas.push(`Não achei o campo "${pg.campo}" nos formulários: mostrei por espaço.`); dim = 'espaco'; }
@@ -213,7 +214,7 @@ export async function montarGrafico(db: any, grupos: Grupo[], txt: string, now =
       : [{k: 'done', label: pg.rot.done || (fem ? 'Concluídas' : 'Concluídos'), cor: VERDE}, {k: 'pend', label: pg.rot.pend || 'Aguardando', cor: AZUL}, {k: 'late', label: fem ? 'Atrasadas' : 'Atrasados', cor: CORAL}];
     for (const r of rows) {
       const ef = precisaExtra ? extraOf(r) : {};
-      if (busca && ![r.description, r.observacao, r.responsaveis, ...Object.entries(ef).filter(([k, v]) => !isSensivel(k) && typeof v !== 'object').map(([, v]) => v)].some(t => norm(t).includes(busca))) continue;
+      if (busca && ![r.description, r.observacao, r.responsaveis, ...Object.entries(ef).filter(([k, v]) => !isSensivel(k, libM) && typeof v !== 'object').map(([, v]) => v)].some(t => norm(t).includes(busca))) continue;
       if (resp && !norm(r.responsaveis).includes(resp)) continue;
       if (f.campo && f.valor && !norm(val(ef, f.campo)).includes(norm(f.valor))) continue;
       const s0 = situacao(r, hoje), s = Number(r.concluded) === 1 ? 0 : s0.tom === 'late' ? 2 : 1;

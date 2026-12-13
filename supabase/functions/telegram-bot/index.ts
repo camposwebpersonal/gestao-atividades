@@ -628,8 +628,9 @@ async function aoReceber(update: Rec) {
       if (d === 'fk:x') { const f: Filtro = {...(st.sel.f || {})}; delete f.campo; delete f.valor; st.sel.f = f; await gravarEstado(chat, dest, st); return passoFiltro(chat, msgId, dest, st); }
       if (d === 'fk') {
         const {data: tpl} = await db.from('field_templates').select('field_name,order_num').eq('atividade_id', st.sel.grp).order('order_num').limit(200);
+        const libM = !!(await meus(dest)).find(g => g.id === st.sel.grp)?.mulher;
         const vistos = new Set<string>(), campos: string[] = [];
-        for (const t of tpl || []) { const nome = String(t.field_name || '').trim(), k = norm(nome); if (!k || vistos.has(k) || isSensivel(nome)) continue; vistos.add(k); campos.push(nome); if (campos.length >= 16) break; }
+        for (const t of tpl || []) { const nome = String(t.field_name || '').trim(), k = norm(nome); if (!k || vistos.has(k) || isSensivel(nome, libM)) continue; vistos.add(k); campos.push(nome); if (campos.length >= 16) break; }
         if (!campos.length) return show(chat, msgId, 'Este espaço não tem campos de formulário para filtrar. Use 🔎 Palavra ou bairro.', {inline_keyboard: [[btn('⬅️ Voltar aos filtros', 'fl')]]});
         st.campos = campos; await gravarEstado(chat, dest, st);
         const rows: Rec[][] = chunk(campos.map((c, i) => btn(cut(c, 30), 'fk:' + i)), 2);
