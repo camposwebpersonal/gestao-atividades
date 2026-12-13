@@ -318,11 +318,13 @@ function tabela(doc: any, o: {x: number; y: number; w: number; H: number; M: num
       return l;
     });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(6.3);
-    const det: string[] = (row.det || []).flatMap(d => {
-      const l = doc.splitTextToSize(pdfSafe(String(d).replace(/^↳\s*/, '')), detW);
+    // subitem de subitem chega com recuo (espaços fixos no começo): vira deslocamento real à direita
+    const det: {t: string; ind: number}[] = (row.det || []).flatMap(d => {
+      const bruto = String(d).replace(/^↳\s*/, ''), rec = (bruto.match(/^\u00a0+/) || [''])[0].length, ind = Math.min(4, Math.floor(rec / 4)) * 3.2;
+      const l = doc.splitTextToSize(pdfSafe(bruto.slice(rec)), detW - ind);
       if (l.length > 2) { l.length = 2; l[1] = String(l[1]).replace(/.{0,2}$/, '') + '…'; }
-      return l;
-    }).slice(0, 14);
+      return l.map((t: string, k: number) => ({t: k ? '  ' + t : t, ind}));
+    }).slice(0, 48);
     const hl = Math.max(...lines.map(l => l.length)) * LH + 1.9, h = hl + (det.length ? det.length * DLH + 0.9 : 0);
     if (y + h > bottom) { doc.addPage(); y = o.M; head(true); }
     if (ri % 2 === 1) { doc.setFillColor(248, 251, 250); doc.rect(o.x, y, o.w, h, 'F'); }
@@ -347,7 +349,7 @@ function tabela(doc: any, o: {x: number; y: number; w: number; H: number; M: num
       const dy = y + hl - 0.4;
       doc.setFillColor(110, 190, 150); doc.rect(detX - 0.2, dy, 0.6, det.length * DLH + 0.3, 'F');
       doc.setFont('helvetica', 'normal'); doc.setFontSize(6.3); doc.setTextColor(...MUTED);
-      det.forEach((d, k) => doc.text(d, detX + 1.4, dy + 1.95 + k * DLH));
+      det.forEach((d, k) => doc.text(d.t, detX + 1.4 + d.ind, dy + 1.95 + k * DLH));
     }
     y += h;
     doc.setDrawColor(...LINE); doc.setLineWidth(0.1); doc.line(o.x, y, o.x + o.w, y);

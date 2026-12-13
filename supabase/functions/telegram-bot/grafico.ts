@@ -6,7 +6,7 @@
 // responsável, lugar, tipo, campo do formulário…), o valor (contas) e o alvo/período/filtros com o mesmo entender() dos relatórios.
 // Sempre só com o que o login de quem pede pode ver no site (os grupos chegam já filtrados por acesso()).
 import {norm, periodo, hojeRecife, limitesUtc, lerPeriodo, type Periodo, type Filtro} from './periodo.ts';
-import {entender, escolhidos, ehModulo, extraOf, situacao, val, isSensivel, semFone, tudoDaMulher, montar, reais, qtd as qtdTxt, EXTINTORES_ID, MODULOS, type Grupo, type Sel} from './relatorio.ts';
+import {entender, escolhidos, ehModulo, extraOf, situacao, val, isSensivel, semFone, tudoDaMulher, campoInterno, montar, reais, qtd as qtdTxt, EXTINTORES_ID, MODULOS, type Grupo, type Sel} from './relatorio.ts';
 
 type Rec = Record<string, any>;
 export type Forma = 'barras' | 'colunas' | 'pizza' | 'tabela';
@@ -198,12 +198,12 @@ export async function montarGrafico(db: any, grupos: Grupo[], txt: string, now =
     if (dim === 'campo' && pg.campo) {
       const {data: tpl} = await db.from('field_templates').select('field_name').in('atividade_id', ids.slice(0, 150)).limit(2000);
       const alvo = norm(pg.campo);
-      const nomes = [...new Set((tpl || []).map((t: Rec) => String(t.field_name || '').trim()).filter((x: string) => x && !isSensivel(x, libM)))] as string[];
+      const nomes = [...new Set((tpl || []).map((t: Rec) => String(t.field_name || '').trim()).filter((x: string) => x && !campoInterno(x) && !isSensivel(x, libM)))] as string[];
       campoNome = nomes.find(x => norm(x) === alvo) || nomes.find(x => norm(x).startsWith(alvo)) || nomes.find(x => norm(x).includes(alvo)) || '';
       if (!campoNome) {
         // sem formulário com esse nome: procura nas chaves gravadas nos lançamentos
         const chaves = new Map<string, number>();
-        for (const r of rows.slice(0, 3000)) for (const k of Object.keys(extraOf(r))) if (norm(k).includes(alvo) && !isSensivel(k, libM)) chaves.set(k, (chaves.get(k) || 0) + 1);
+        for (const r of rows.slice(0, 3000)) for (const k of Object.keys(extraOf(r))) if (norm(k).includes(alvo) && !campoInterno(k) && !isSensivel(k, libM)) chaves.set(k, (chaves.get(k) || 0) + 1);
         campoNome = [...chaves.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
       }
       if (!campoNome) { notas.push(`Não achei o campo "${pg.campo}" nos formulários: mostrei por espaço.`); dim = 'espaco'; }

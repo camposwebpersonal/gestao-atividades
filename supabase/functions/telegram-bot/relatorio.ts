@@ -3,6 +3,7 @@
 //  • Telegram ligado ao login do site (/vincular): o mesmo acesso da pessoa no site (pms_bot_grupos).
 //  • Sem login ligado: os espaços de Demandas do alcance do cadastro de avisos (mesma regra de noAlcance).
 // Dados protegidos nunca saem: cadastros, contatos e documentos pessoais. A Secretaria da Mulher só sai para login ligado com acesso a ela.
+import {isSystemKey, isBlankValue} from '../../../js/record-fields.js';
 import {limitesUtc, norm, hojeRecife, br, noPeriodo, filtrosLabel, lerFiltros, lerPeriodo, lerFormato, acharAlvo, palavrasChave, type Periodo, type Filtro, type Situacao, type Formato} from './periodo.ts';
 
 type Rec = Record<string, any>;
@@ -46,6 +47,11 @@ const STATUS: Rec = {pendente: 'Pendente', solicitado: 'Solicitado', recebido: '
 export const semFone = (s: unknown) => String(s ?? '').replace(/\+?\(?\d[\d\s().-]{6,}\d/g, ' ').replace(/\s{2,}/g, ' ').replace(/[\s/–-]+$/, '').trim();
 export const reais = (n: number) => 'R$ ' + n.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
+/** Campo que o site mostra ao usuário: nada de marcações internas (verbas_list, show_conclusion_date, ids…),
+ *  mesma lista do site (js/record-fields.js). Vale para colunas, filtros e buscas do bot. */
+const SITE_MOSTRA_A_PARTE = new Set(['solicitante', 'urgencia', 'prioritario']); // o site mostra esses fora dos campos personalizados
+export const campoInterno = (k: string) => (isSystemKey(k) && !SITE_MOSTRA_A_PARTE.has(String(k).toLowerCase())) || /^_|(^|_)id$/i.test(String(k)) || /^(show|item_show|import|pipa|geo)_/i.test(String(k));
+const vazioOuInterno = (v: unknown) => isBlankValue(v) || /^\s*(\[\s*\]|\{\s*\}|null|undefined)\s*$/.test(String(v));
 // Dados pessoais de contato e documentos não saem nos relatórios (só o necessário para acompanhar).
 // Exceção (Ricardo, 13/12/2026, "sim para tudo"): na Secretaria da Mulher, quem tem acesso a ela no site recebe tudo
 // (CPF, contato, documentos) quando pede. Senha e dados bancários nunca saem.
@@ -278,6 +284,29 @@ export async function montar(db: any, grupos: Grupo[], p: Periodo, now = Date.no
 }
 
 // ── lançamentos (demandas, frota, projetos, RH, eventos…) ──
+/** Subitens de cada lançamento em árvore: "• Subitem — situação · Resp.: X" e, recuados, os subitens dele. */
+export function arvoreSubitens(ss: Rec[], hoje: string): Map<string, string[]> {
+  const out = new Map<string, string[]>(), filhos = new Map<string, Rec[]>(), ids = new Set(ss.map(s => s.id));
+  const ordem = (a: Rec, b: Rec) => (Number(a.order_num) || 0) - (Number(b.order_num) || 0);
+  for (const s of ss) {
+    const pai = s.parent_type === 'subitem' && s.parent_id && ids.has(s.parent_id) ? 'sub:' + s.parent_id : 'item:' + s.item_id;
+    const a = filhos.get(pai) || []; a.push(s); filhos.set(pai, a);
+  }
+  const linha = (s: Rec, nivel: number) => {
+    const resp = semFone(s.responsaveis);
+    return `${nivel ? '\u00a0'.repeat(4 * nivel) + '– ' : '• '}${cut(s.description || 'Subitem', 110)} — ${situacao(s, hoje).txt}${resp ? ' · Resp.: ' + cut(resp, 90) : ''}`;
+  };
+  const desce = (chave: string, nivel: number, acc: string[], vistos: Set<string>) => {
+    for (const s of (filhos.get(chave) || []).sort(ordem)) {
+      if (vistos.has(s.id)) continue; vistos.add(s.id);
+      acc.push(linha(s, nivel));
+      if (nivel < 4) desce('sub:' + s.id, nivel + 1, acc, vistos);
+    }
+  };
+  for (const itemId of new Set(ss.map(s => s.item_id))) { const acc: string[] = []; desce('item:' + itemId, 0, acc, new Set()); if (acc.length) out.set(itemId, acc); }
+  return out;
+}
+
 export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Date.now(), f: Filtro = {}): Promise<Relatorio> {
   const ids = grupos.map(g => g.id), umGrupo = grupos.length === 1;
   const {desde, ate} = limitesUtc(p);
@@ -319,14 +348,14 @@ export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Da
     const vistos = new Set<string>();
     for (const t of tpl || []) {
       const k = norm(t.field_name);
-      if (!k || vistos.has(k) || isSensivel(t.field_name, tudoDaMulher(grupos))) continue;
+      if (!k || vistos.has(k) || campoInterno(t.field_name) || isSensivel(t.field_name, tudoDaMulher(grupos))) continue;
       vistos.add(k);
       if (lista.some((r: Rec) => val(extraOf(r), t.field_name))) colunas.push(String(t.field_name).trim());
       if (colunas.length >= 5) break;
     }
     if (!colunas.length && lista.length) {
       const freq = new Map<string, number>();
-      for (const r of lista) for (const [k, v] of Object.entries(extraOf(r))) if (!isSensivel(k, tudoDaMulher(grupos)) && !/^_|(^|_)id$/.test(k) && v !== null && typeof v !== 'object' && String(v).trim()) freq.set(k, (freq.get(k) || 0) + 1);
+      for (const r of lista) for (const [k, v] of Object.entries(extraOf(r))) if (!campoInterno(k) && !isSensivel(k, tudoDaMulher(grupos)) && typeof v !== 'object' && !vazioOuInterno(v)) freq.set(k, (freq.get(k) || 0) + 1);
       colunas = [...freq.entries()].filter(([, n]) => n >= lista.length * 0.3).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => k);
     }
   }
@@ -341,18 +370,20 @@ export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Da
   if (colNome >= 0) colunas = colunas.filter((_, i) => i !== colNome);
   colunas = colunas.slice(0, 4);
 
-  // Subitens (quando pedidos): uma linha curta embaixo de cada lançamento.
+  // Subitens: sempre (desde 13/12/2026, pedido do Ricardo), a não ser que a pessoa desligue em 🔎 Filtrar.
+  // Cada subitem numa linha embaixo do seu lançamento; os subitens de um subitem (filhos) vêm logo abaixo, recuados.
   const subs = new Map<string, string[]>();
-  if (f.subs && lista.length) {
-    const ss = await porLotes(lista.map(r => r.id), l => todas(() => db.from('subitems').select('item_id,description,status,concluded,conclusion_date,deadline_date,order_num').in('item_id', l).order('order_num'), 6000));
-    for (const s of ss) { const a = subs.get(s.item_id) || []; a.push(`↳ ${cut(s.description || 'Subitem', 90)} — ${situacao(s, hoje).txt}`); subs.set(s.item_id, a); }
+  if (f.subs !== false && lista.length) {
+    const ss = await porLotes(lista.map(r => r.id), l => todas(() => db.from('subitems').select('id,item_id,parent_id,parent_type,description,status,concluded,conclusion_date,deadline_date,responsaveis,order_num').in('item_id', l).order('order_num'), 8000));
+    subs.clear();
+    for (const [k, v] of arvoreSubitens(ss, hoje)) subs.set(k, v);
   }
   const linhas: Linha[] = lista.map((r: Rec) => {
     const ef = extraOf(r), s = situacao(r, hoje), sb = subs.get(r.id) || [];
     let nome = String(r.description || '').trim();
     if (repetido) nome = (colNome >= 0 && val(ef, colNomeNome!)) || val(ef, 'solicitante') || nome;
-    const det = sb.slice(0, 12);
-    if (sb.length > 12) det.push(`↳ … e mais ${sb.length - 12} subitens`);
+    const det = sb.slice(0, 40);
+    if (sb.length > 40) det.push(`… e mais ${sb.length - 40} subitens no site`);
     if (f.obs && String(r.observacao || '').trim()) det.push('Obs.: ' + cut(lib(r) ? r.observacao : semFone(r.observacao), 300));
     const au = auditoria(r, f); if (au) det.push(au);
     return {id: r.id, grupo: String(nomeGrupo.get(r.atividade_id) || ''), nome: cut(nome || 'Sem nome', 160), criado: dayRecife(r.created_at), situacao: s.txt, tom: s.tom,

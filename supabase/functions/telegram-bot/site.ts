@@ -129,7 +129,7 @@ export async function pdfDemandasDoSite(db: any, mod: Rec, JsPDF: any, logo: Log
   if (!ids.length) return null;
   const ordem = new Map(ids.map((id, i) => [id, i]));
   const items = (await lotes(db, 'items', 'id', ids)).map(x => comoSite(x, true, lib)).sort((a, b) => (ordem.get(a.id) ?? 0) - (ordem.get(b.id) ?? 0));
-  const subitems = f.subs ? (await lotes(db, 'subitems', 'item_id', ids)).map(x => comoSite(x, true, lib)) : [];
+  const subitems = f.subs !== false ? (await lotes(db, 'subitems', 'item_id', ids)).map(x => comoSite(x, true, lib)) : [];
   const templates = (await lotes(db, 'field_templates', 'atividade_id', grupos.map(g => g.id))).filter(t => !isSensivel(t.field_name, lib));
   const {data: secretarias} = await db.from('secretarias').select('id,name').limit(500);
   let sec: Rec, secId: string;
@@ -146,7 +146,7 @@ export async function pdfDemandasDoSite(db: any, mod: Rec, JsPDF: any, logo: Log
   const S = {secs: [sec], items, subitems, fieldTemplates: templates, secretarias: secretarias || []};
   const filterLabel = [r.semPeriodo ? '' : 'Período: ' + r.periodo.label, r.filtros].filter(Boolean).join(' · ');
   return gerarNoSite(mod, JsPDF, logo, S, '', W => mod.generateDemandPdf(secId, {scope: 'todos', pickIds: null, filters: null, filterLabel,
-    includeSubitems: !!f.subs, includeDone: true, includeNotes: !!f.obs, showCreated: !!f.aud, showUpdated: !!f.aud}));
+    includeSubitems: f.subs !== false, includeDone: true, includeNotes: !!f.obs, showCreated: !!f.aud, showUpdated: !!f.aud}));
 }
 
 /** Plano anual → o mesmo "Relatório do plano anual" do site (dados já filtrados pelo acesso de quem pediu). */

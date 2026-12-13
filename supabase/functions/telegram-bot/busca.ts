@@ -3,7 +3,7 @@
 // Mesma regra do Pepe do site (js/ajuda-robo.js → busca do topo): todas as palavras precisam aparecer, sem diferença
 // de acento ou maiúscula, só nos espaços que o login da pessoa vê (meus(dest)). Campos sensíveis (telefone, CPF…)
 // não entram na busca nem na resposta, e números de telefone saem do texto mostrado.
-import {extraOf, isSensivel, semFone, EXTINTORES_ID, type Grupo} from './relatorio.ts';
+import {extraOf, isSensivel, semFone, campoInterno, EXTINTORES_ID, type Grupo} from './relatorio.ts';
 
 type Rec = Record<string, any>;
 export type Achado = {tipo: string; id: string; grupo: string; titulo: string; campo: string; trecho: string; concluido: boolean; pai?: string; peso: number; extra?: string};
@@ -29,7 +29,7 @@ export function campos(r: Rec, liberado = false): {label: string; valor: string}
     if (t) out.push({label, valor: t});
   };
   for (const [k, l] of TEXTO_CAMPO) push(l, r[k]);
-  for (const [k, v] of Object.entries(extraOf(r))) if (!INTERNO.test(k) && !isSensivel(k, liberado) && !/^https?:\/\//i.test(String(v))) push(rotulo(k), v);
+  for (const [k, v] of Object.entries(extraOf(r))) if (!INTERNO.test(k) && !campoInterno(k) && !isSensivel(k, liberado) && !/^https?:\/\//i.test(String(v))) push(rotulo(k), v);
   return out;
 }
 
@@ -78,7 +78,7 @@ export function camposGerais(r: Rec, liberado = false): {label: string; valor: s
     const t = semFone(v);
     if (t && !/^https?:\/\//i.test(t)) out.push({label: NOME_CAMPO[k] || rotulo(k), valor: t});
   }
-  for (const [k, v] of Object.entries(extraOf(r))) if (!INTERNO.test(k) && !isSensivel(k, liberado) && !/^https?:\/\//i.test(String(v)) && v != null && typeof v !== 'object') {
+  for (const [k, v] of Object.entries(extraOf(r))) if (!INTERNO.test(k) && !campoInterno(k) && !isSensivel(k, liberado) && !/^https?:\/\//i.test(String(v)) && v != null && typeof v !== 'object') {
     const t = semFone(v); if (t) out.push({label: rotulo(k), valor: t});
   }
   return out;

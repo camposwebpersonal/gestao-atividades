@@ -173,7 +173,7 @@ async function passoFiltro(chat: string, msgId: number | null, dest: Rec, st: Re
   rows.push([btn(f.busca ? `🔎 “${cut(f.busca, 18)}”` : t === 'itens' ? '🔎 Palavra ou bairro' : '🔎 Palavra', 'fb')]);
   if (t === 'itens' && sel.grp && sel.grp !== '*') rows.push([btn(f.campo && f.valor ? `📋 ${cut(f.campo, 14)}: “${cut(f.valor, 12)}”` : '📋 Campo do formulário', 'fk')]);
   const toggles: Rec[] = [];
-  if (t === 'itens') toggles.push(btn(marca(!!f.subs, 'Subitens'), 'fx:s'));
+  if (t === 'itens') toggles.push(btn(marca(f.subs !== false, 'Subitens'), 'fx:s'));
   toggles.push(btn(marca(!!f.obs, 'Observações'), 'fx:o'));
   if (t === 'estoque') toggles.push(btn(marca(!!f.req, 'Requisições'), 'fx:r'));
   rows.push(toggles);
@@ -637,7 +637,7 @@ async function aoReceber(update: Rec) {
       if (d === 'fc') st.sel.f = undefined;
       else if (d.startsWith('fs:')) { const v = d.slice(3); if (['pend', 'done', 'late', 'doing'].includes(v)) f.sit = v as Filtro['sit']; else delete f.sit; st.sel.f = f; }
       else if (d.startsWith('ft:')) { const v = d.slice(3); if (v) f.tipo = v.slice(0, 20); else delete f.tipo; st.sel.f = f; }
-      else if (d === 'fx:s') { f.subs = !f.subs || undefined; st.sel.f = f; }
+      else if (d === 'fx:s') { f.subs = f.subs === false ? undefined : false; st.sel.f = f; }
       else if (d === 'fx:o') { f.obs = !f.obs || undefined; st.sel.f = f; }
       else if (d === 'fx:r') { f.req = !f.req || undefined; st.sel.f = f; }
       else if (d === 'fx:a') { f.aud = !f.aud || undefined; st.sel.f = f; }
