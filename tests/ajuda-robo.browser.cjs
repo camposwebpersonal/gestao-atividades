@@ -114,6 +114,9 @@ async function noOverflow(page, where) {
   await perguntaNoBotao('estradas', /Achei/);
   assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-res-head h4').count() === 1, 'resultado sem destaque');
   assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-hit [data-rel="grupo"]').count() >= 1, 'grupo encontrado sem "📊 Relatório"');
+  await page.locator('.ajr-chat .ajr-msg:last-child .ajr-hit [data-rel="grupo"]').first().click();
+  await page.locator('.ajr-chat .ajr-msg:last-child .ajr-rel').waitFor({timeout: 5000});
+  assert.equal(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-rel .ajr-kpi').count(), 4, 'chip "📊 Relatório" não abriu o relatório do grupo');
   // Qualquer palavra mostra na hora tudo onde ela aparece (13/12/2026): "João" está só num campo do lançamento.
   await perguntaNoBotao('João', /Achei/);
   const achado = page.locator('.ajr-chat .ajr-msg:last-child .ajr-found .ajr-place', {hasText: 'ESTRADA DO SÍTIO RIACHO'});
@@ -123,9 +126,6 @@ async function noOverflow(page, where) {
   assert.equal(await page.locator('.ajr-chat .ajr-msg:last-child', {hasText: 'Não achei uma área'}).count(), 0);
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
   await page.screenshot({path: `${SHOTS}/busca-tudo-${W}.png`});
-  await page.locator('.ajr-chat .ajr-msg:last-child .ajr-hit [data-rel="grupo"]').first().click();
-  await page.locator('.ajr-chat .ajr-msg:last-child .ajr-rel').waitFor({timeout: 5000});
-  assert.equal(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-rel .ajr-kpi').count(), 4, 'chip "📊 Relatório" não abriu o relatório do grupo');
   await page.fill('.ajr-ask input', '   ');
   await press();
   await page.locator('.ajr-ask-hint').waitFor({state: 'visible'});
