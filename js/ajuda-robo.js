@@ -98,7 +98,7 @@
     sair: 'sair deslogar logout desconectar',
     exibicao: 'exibicao lista cards card tabela formato ver visualizar mostrar',
     necessidade: 'necessidade especial acamado idoso deficiencia',
-    robo: 'robo robozinho assistente ajuda voce quem'
+    robo: 'robo robozinho assistente ajuda voce quem pepe'
   };
   const CANON = {};
   Object.entries(SIN).forEach(([k, words]) => words.split(' ').forEach(w => { (CANON[w] = CANON[w] || new Set()).add(k); }));
@@ -301,9 +301,9 @@
       k: 'personalizar blocos esconder mostrar pagina tela organizar',
       pode: isAdmin,
       p: ['Na página da secretaria, toque em <b>🎛️</b> na faixa do topo.', 'No grupo, use <b>⚙️ Mais › 🎛️ Personalizar esta tela</b>.', 'Ligue ou desligue os blocos e veja a prévia na hora. Vale para todos.']},
-    {id: 'robo', cat: 'Começar', ic: '🤖', t: 'Sobre este assistente',
-      k: '#robo quem e voce inteligencia artificial',
-      p: ['Eu explico como usar o site e mostro onde fica cada botão.', 'Só mostro caminhos que o seu usuário pode abrir, e não guardo o que você pergunta.',
+    {id: 'robo', cat: 'Começar', ic: '🤖', t: 'Quem é o Pepe',
+      k: '#robo quem e voce inteligencia artificial pepe telegram',
+      p: ['Eu sou o Pepe. Estou aqui no site e também no Telegram: o mesmo assistente nos dois lugares.', 'Eu explico como usar o site, mostro onde fica cada botão, procuro qualquer palavra em tudo o que você pode ver e entrego relatórios com PDF.', 'Só mostro caminhos que o seu usuário pode abrir, e não guardo o que você pergunta.',
         'Não achei a resposta? Tente outras palavras, ou fale com quem administra o sistema.']}
   ];
   const allowed = e => { try { return !e.pode || e.pode(); } catch (_) { return false; } };
@@ -380,7 +380,7 @@
     fab.type = 'button';
     fab.className = 'ajr-fab' + (reduce() ? '' : ' ajr-anim');
     fab.hidden = true;
-    fab.setAttribute('aria-label', 'Precisa de ajuda? Abrir o assistente do site');
+    fab.setAttribute('aria-label', 'Precisa de ajuda? Falar com o Pepe, o assistente do site');
     fab.setAttribute('aria-haspopup', 'dialog');
     fab.innerHTML = `<span class="ajr-fab-bubble">PRECISA DE AJUDA?</span><span class="ajr-fab-bot">${botSvg()}</span>`;
     fab.addEventListener('click', () => open());
@@ -396,12 +396,12 @@
     ov.innerHTML = `<div class="ajr-win" role="dialog" aria-modal="true" aria-labelledby="ajr-title" data-tab="chat">
       <header class="ajr-head ajr-head--chat${reduce() ? '' : ' ajr-anim'}">
         <div class="ajr-head-bot">${botSvg()}</div>
-        <div class="ajr-head-copy"><h2 id="ajr-title">Assistente do site</h2>
+        <div class="ajr-head-copy"><h2 id="ajr-title">Pepe</h2>
           <p class="ajr-status"><i aria-hidden="true"></i> Online · responde na hora</p></div>
-        <button type="button" class="ajr-close" data-ajr="close" aria-label="Fechar o assistente">✕ <span>Fechar</span></button>
+        <button type="button" class="ajr-close" data-ajr="close" aria-label="Fechar o Pepe">✕ <span>Fechar</span></button>
       </header>
       <div class="ajr-body">
-        <section class="ajr-chat" aria-live="polite" aria-label="Conversa com o assistente"></section>
+        <section class="ajr-chat" aria-live="polite" aria-label="Conversa com o Pepe"></section>
         <aside class="ajr-side" aria-label="Assuntos e atalhos"></aside>
       </div>
       <div class="ajr-suggest" aria-label="Atalhos rápidos">
@@ -543,7 +543,7 @@
   function greet(again) {
     if (!again) chat.innerHTML = '';
     botMsg(`<h4>${esc(saudacao())}</h4>
-      <p>Sou o assistente do site. <b>O que você deseja fazer?</b></p>
+      <p>Eu sou o <b>Pepe</b>, o assistente do site. O mesmo Pepe que fala com você no Telegram. <b>O que você deseja fazer?</b></p>
       <p>Pode me pedir qualquer <b>relatório</b>: eu mostro o resumo aqui e entrego o <b>PDF com o timbre</b> na hora.</p>
       ${gestos()}
       <p class="ajr-here-line">📍 Você está em: <b>${esc(hereText())}</b></p>`);
@@ -633,6 +633,63 @@
     const rel = !!W.ajudaRelatorio;
     return `<div class="ajr-places ajr-hits">${pl.map(p => { const k = 'q' + (++actSeq); chat._places[k] = p; return `<div class="ajr-hit"><button type="button" class="ajr-place" data-place="${k}"><span class="ajr-place-ico" aria-hidden="true">${esc(p.ic)}</span><span class="ajr-place-txt"><b>${esc(p.t)}</b><small>${esc(p.sub)}</small></span><span class="ajr-place-go" aria-hidden="true">${verb}</span></button>${rel && p.kind === 'grp' && p.id ? `<button type="button" class="ajr-chip ajr-hit-rel" data-rel="grupo" data-g="${esc(p.id)}">📊 Relatório</button>` : ''}</div>`; }).join('')}</div>`;
   }
+  // ── busca em tudo (pedido do Ricardo, 13/12/2026) ─────────────
+  // Qualquer palavra ("João", "rua das flores", "pipa") mostra na hora tudo onde ela aparece: lugares, lançamentos,
+  // subitens, contatos. Usa a mesma busca do topo do site (index.html → buscaGlobalResultados), que já respeita o login.
+  const PERGUNTA = /^(como|onde|o que|oque|pra que|para que|por que|porque|posso|pode|da pra|da para|quero saber|qual|quais|me explica|explica|me ensina|ensina|tem como|e possivel)\b/;
+  const PESSOAS = new Set(['contact', 'responsible', 'user', 'water']);
+  const LANC = new Set(['item', 'subitem']);
+  function buscarTudo(q) {
+    try { return typeof W.buscaGlobalResultados === 'function' ? W.buscaGlobalResultados(q) || [] : []; }
+    catch (err) { console.error('ajuda-robo busca', err); return []; }
+  }
+  const mark = (txt, q) => { try { return typeof W.destacarBusca === 'function' ? W.destacarBusca(txt, q) : esc(txt); } catch (_) { return esc(txt); } };
+  const feito = d => d && (d.concluded == 1 || norm(d.status) === 'concluido');
+  // Converte os resultados em linhas tocáveis: lugares (áreas, secretarias, grupos), lançamentos e pessoas.
+  function separar(found, pl) {
+    const ja = new Set(pl.map(p => p.kind === 'grp' && p.id ? 'g:' + p.id : 'n:' + norm(p.t)));
+    const lugares = [], lanc = [], pessoas = [];
+    for (const e of found) {
+      const abrir = () => (typeof W.abrirEntradaBusca === 'function' ? W.abrirEntradaBusca(e) : GO.busca(e.title));
+      if (LANC.has(e.type)) lanc.push(e);
+      else if (PESSOAS.has(e.type)) pessoas.push(e);
+      else {
+        const key = e.type === 'group' ? 'g:' + e.data?.id : 'n:' + norm(e.title);
+        if (ja.has(key)) continue;
+        ja.add(key);
+        lugares.push({ic: e.type === 'group' ? '📁' : e.type === 'secretary' ? '🏛️' : (e.icon || '▦'), t: e.title,
+          sub: e.type === 'group' ? ['Grupo', e.secretaryName].filter(Boolean).join(' · ') : e.type === 'secretary' ? 'Secretaria' : 'Área do sistema',
+          go: abrir, kind: e.type === 'group' ? 'grp' : e.type, id: e.type === 'group' ? e.data?.id : undefined});
+      }
+    }
+    return {lugares, lanc, pessoas};
+  }
+  function linhasHtml(list, q, tipo) {
+    chat._places = chat._places || {};
+    return `<div class="ajr-places ajr-hits ajr-found">${list.map(e => {
+      const k = 'q' + (++actSeq);
+      chat._places[k] = {go: () => (typeof W.abrirEntradaBusca === 'function' ? W.abrirEntradaBusca(e) : GO.busca(q))};
+      const onde = (e.crumbs && e.crumbs.length ? e.crumbs.slice(-2) : [e.context]).filter(Boolean).map(esc).join(' › ');
+      const campo = (e.foundIn || [])[0];
+      const pill = tipo === 'lanc' ? (feito(e.data) ? '<span class="ajr-pill ok">Concluído</span>' : '<span class="ajr-pill wait">Aguardando</span>') : '';
+      const ic = tipo === 'lanc' ? (e.type === 'subitem' ? '↳' : '📝') : e.type === 'water' ? '💧' : e.type === 'user' ? '🧑‍💼' : '👤';
+      return `<div class="ajr-hit"><button type="button" class="ajr-place" data-place="${k}"><span class="ajr-place-ico" aria-hidden="true">${ic}</span><span class="ajr-place-txt"><b>${mark(String(e.title || '').slice(0, 120), q)}</b>${campo ? `<small class="ajr-found-in"><em>${esc(campo.label)}:</em> ${campo.html}</small>` : ''}<small>${onde}${pill ? ' ' + pill : ''}</small></span><span class="ajr-place-go" aria-hidden="true">Abrir ➜</span></button></div>`;
+    }).join('')}</div>`;
+  }
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  function tudoHtml(q, pl, partes, total, hits) {
+    const {lugares, lanc, pessoas} = partes;
+    const L = [...pl, ...lugares].slice(0, 6);
+    const conta = [L.length && plural(L.length, 'lugar', 'lugares'), lanc.length && plural(lanc.length, 'lançamento', 'lançamentos'), pessoas.length && plural(pessoas.length, 'contato', 'contatos')].filter(Boolean);
+    const resumo = conta.length > 1 ? conta.slice(0, -1).join(', ') + ' e ' + conta.at(-1) : conta[0];
+    let body = `<p class="ajr-found-sum">Achei <b>${esc(resumo)}</b> com <mark>${esc(q.slice(0, 60))}</mark>. Toque em <b>Abrir</b> para ir direto:</p>`;
+    if (lanc.length) body += `<h5 class="ajr-found-h">📝 Lançamentos</h5>${linhasHtml(lanc.slice(0, 6), q, 'lanc')}${lanc.length > 6 ? `<p class="ajr-small">E mais ${plural(lanc.length - 6, 'lançamento', 'lançamentos')}.</p>` : ''}`;
+    if (L.length) body += `<h5 class="ajr-found-h">📍 Lugares e áreas</h5>${placesHtml(L)}`;
+    if (pessoas.length) body += `<h5 class="ajr-found-h">👤 Pessoas e contatos</h5>${linhasHtml(pessoas.slice(0, 4), q, 'pes')}`;
+    if (total > 6 || lanc.length > 6) body += `<div class="ajr-actions">${actBtn({l: `🔎 Ver todos os ${total} resultados organizados`, go: () => GO.busca(q)})}</div>`;
+    if (hits.length) body += `<p class="ajr-small" style="margin-top:10px">Se a sua dúvida é como usar o site:</p>${chips(hits.slice(0, 3))}`;
+    return res('🎯', 'ENCONTREI', `Achei “${esc(q.slice(0, 50))}”`, body, 'found');
+  }
   function reply(q) {
     const n = norm(q);
     const small = SMALL.find(x => x.re.test(n));
@@ -643,26 +700,31 @@
     const pl = placeMatches(q, places(), true).slice(0, 4);
     const tk = tokens(q);
     const wantsCreate = (tk.has('#lancamento') || tk.has('#criar')) && !hits.slice(0, 1).some(e => ['excluir', 'concluir', 'editar', 'mover', 'buscar', 'pdf', 'conferir', 'contas', 'contasProcurar'].includes(e.id));
-    const search = actBtn({l: `🔎 Procurar “${q.slice(0, 40)}” nos lançamentos`, go: () => GO.busca(q)}, 'soft');
+    const search = actBtn({l: `🔎 Ver tudo sobre “${q.slice(0, 40)}” na busca`, go: () => GO.busca(q)}, 'soft');
+    const pergunta = PERGUNTA.test(n) || q.includes('?');
+    const found = buscarTudo(q);
+    const partes = separar(found, pl);
     // "solicitação de luminária", "pedido de pipa": a pessoa quer registrar algo naquele lugar.
     const grp = pl.filter(p => p.kind === 'grp');
     if (wantsCreate && grp.length && canCreateItems()) {
       chat._create = chat._create || {};
       const opts = grp.slice(0, 3).map(p => { const id = 'g' + (++actSeq); chat._create[id] = p; return `<button type="button" class="ajr-place" data-create="${id}"><span class="ajr-place-ico" aria-hidden="true">📁</span><span class="ajr-place-txt"><b>${esc(p.t)}</b><small>${esc(p.sub)}</small></span><span class="ajr-place-go" aria-hidden="true">Lançar ➜</span></button>`; }).join('');
+      const parecidos = partes.lanc.slice(0, 3);
       return res('📝', 'NOVO LANÇAMENTO', 'Vamos registrar isso', `<p>Escolha o grupo. Eu abro ele e mostro o botão <b>＋ Criar item</b>:</p><div class="ajr-places ajr-hits">${opts}</div>
         <ol><li>Toque em <b>＋ Criar item</b>.</li><li>Escreva quem pediu, o quê e onde.</li><li>Toque em <b>Salvar</b>.</li></ol>
-        <p class="ajr-small">Quer ver se já existe um pedido igual?</p><div class="ajr-actions">${search}</div>`, 'create');
+        ${parecidos.length ? `<h5 class="ajr-found-h">🔁 Já existem lançamentos parecidos</h5>${linhasHtml(parecidos, q, 'lanc')}` : ''}
+        <div class="ajr-actions">${search}</div>`, 'create');
     }
-    if (hits.length) {
+    // Pergunta de "como fazer" com resposta pronta: explica primeiro, e mostra o que achou nos registros embaixo.
+    if (hits.length && (pergunta || !(partes.lanc.length || partes.pessoas.length || partes.lugares.length || pl.length))) {
       return entryHtml(hits[0]) + (hits.length > 1 ? `<p class="ajr-small" style="margin-top:10px">Também pode ser:</p>${chips(hits.slice(1, 4))}` : '') + (pl.length ? `<p class="ajr-small" style="margin-top:10px">Lugares com esse nome:</p>${placesHtml(pl)}` : '');
     }
-    if (pl.length) {
-      return res('🎯', 'ENCONTREI', `Achei ${pl.length === 1 ? 'este lugar' : `estes ${pl.length} lugares`}`, `<p>Toque em <b>Abrir</b> para ir direto${pl.some(p => p.kind === 'grp') && W.ajudaRelatorio ? ', ou em <b>📊 Relatório</b> para ver o resumo e o PDF aqui' : ''}:</p>${placesHtml(pl)}<p class="ajr-small" style="margin-top:10px">Ou procure em todos os lançamentos:</p><div class="ajr-actions">${search}</div>`, 'found');
-    }
+    if (pl.length || found.length) return tudoHtml(q, pl, partes, found.length, hits);
     const maybe = answer(q, 1).slice(0, 3);
-    return res('🔎', 'VAMOS PROCURAR', `Entendi: “${esc(q.slice(0, 60))}” 🌿`, `
-      <p>Não achei uma área com esse nome. Se for o <b>nome de uma pessoa, lugar ou pedido</b>, eu procuro em tudo o que você pode ver:</p>
-      <div class="ajr-actions">${search.replace('ajr-btn soft', 'ajr-btn')}</div>
+    return res('🔎', 'NÃO ENCONTREI', `Entendi: “${esc(q.slice(0, 60))}” 🌿`, `
+      <p>Procurei <b>“${esc(q.slice(0, 60))}”</b> em tudo o que você pode ver (áreas, grupos, lançamentos e contatos) e não apareceu nada.</p>
+      <p class="ajr-small">Tente só uma parte do nome, outra palavra ou confira a digitação.</p>
+      <div class="ajr-actions">${actBtn({l: '🔎 Procurar com outras palavras', go: () => GO.busca()})}</div>
       ${maybe.length ? `<p class="ajr-small" style="margin-top:10px">Talvez você queira:</p>${chips(maybe)}` : ''}
       <p class="ajr-small" style="margin-top:10px">Ou escolha o que quer fazer:</p>${gestos()}`, 'info');
   }
@@ -754,7 +816,7 @@
     })();
   }
   function notFound(inGroup) {
-    tipOnly('Não achei esse botão aqui', inGroup ? 'Este grupo ainda não tem lançamento com esse botão, ou seu usuário não pode usá-lo aqui. Abra outro grupo e tente de novo.' : 'Ele não aparece nesta tela para o seu usuário. Abra o assistente e veja os passos.');
+    tipOnly('Não achei esse botão aqui', inGroup ? 'Este grupo ainda não tem lançamento com esse botão, ou seu usuário não pode usá-lo aqui. Abra outro grupo e tente de novo.' : 'Ele não aparece nesta tela para o seu usuário. Abra o Pepe e veja os passos.');
   }
 
   // ── destaque na tela ─────────────────────────────────────────
@@ -782,7 +844,7 @@
     const ring = D.createElement('div'); ring.className = 'ajr-spot';
     const tip = D.createElement('div'); tip.className = 'ajr-spot-tip'; tip.setAttribute('role', 'dialog'); tip.setAttribute('aria-live', 'polite');
     const nav = steps ? `${steps.i > 0 ? '<button type="button" class="ajr-btn soft" data-spot="prev">← Anterior</button>' : ''}${steps.i < steps.n - 1 ? `<button type="button" class="ajr-btn" data-spot="next">Próximo (${steps.i + 2} de ${steps.n}) ➜</button>` : '<button type="button" class="ajr-btn teal" data-spot="ok">✓ Terminar o tour</button>'}<button type="button" class="ajr-btn soft" data-spot="ok">Sair</button>`
-      : '<button type="button" class="ajr-btn teal" data-spot="ok">✓ Entendi</button><button type="button" class="ajr-btn soft" data-spot="back">🤖 Voltar ao assistente</button>';
+      : '<button type="button" class="ajr-btn teal" data-spot="ok">✓ Entendi</button><button type="button" class="ajr-btn soft" data-spot="back">🤖 Voltar ao Pepe</button>';
     tip.innerHTML = `<b>${esc(title || 'Aqui')}</b><span>${esc(text || '')}</span><div class="ajr-actions">${nav}</div>`;
     catcher.addEventListener('click', () => clearSpot());
     tip.addEventListener('click', ev => {
@@ -805,7 +867,7 @@
   function tipOnly(title, text) {
     clearSpot();
     const tip = D.createElement('div'); tip.className = 'ajr-spot-tip'; tip.setAttribute('role', 'alert');
-    tip.innerHTML = `<b>${esc(title)}</b><span>${esc(text)}</span><div class="ajr-actions"><button type="button" class="ajr-btn" data-spot="back">🤖 Abrir o assistente</button><button type="button" class="ajr-btn soft" data-spot="ok">Fechar</button></div>`;
+    tip.innerHTML = `<b>${esc(title)}</b><span>${esc(text)}</span><div class="ajr-actions"><button type="button" class="ajr-btn" data-spot="back">🤖 Falar com o Pepe</button><button type="button" class="ajr-btn soft" data-spot="ok">Fechar</button></div>`;
     Object.assign(tip.style, {left: '50%', top: '30%', transform: 'translateX(-50%)'});
     tip.addEventListener('click', ev => { const b = ev.target.closest('[data-spot]'); if (!b) return; clearSpot(); if (b.dataset.spot === 'back') open(); });
     D.body.appendChild(tip);

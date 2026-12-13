@@ -27,7 +27,7 @@ async function noOverflow(page, where) {
   const browser = await chromium.launch();
   const agora = new Date().toISOString(), diasAtras = n => new Date(Date.now() - n * 864e5).toISOString();
   const seed = {atividades: [{id: 'g9', name: 'MANUTENÇÃO DE ESTRADAS', demanda_secretaria_id: 'sec2', order_num: 9, extra_fields: {modulo: 'atendimentos'}, created_at: agora, updated_at: agora}],
-    items: [{id: 'e1', atividade_id: 'g9', description: 'ESTRADA DO SÍTIO RIACHO — BURACOS', status: 'pendente', concluded: 0, order_num: 0, extra_fields: {}, created_at: diasAtras(20), updated_at: agora},
+    items: [{id: 'e1', atividade_id: 'g9', description: 'ESTRADA DO SÍTIO RIACHO — BURACOS', status: 'pendente', concluded: 0, order_num: 0, extra_fields: {solicitante: 'João Batista'}, created_at: diasAtras(20), updated_at: agora},
       {id: 'e2', atividade_id: 'g9', description: 'ESTRADA DA CAROALINA — PATROL', status: 'concluido', concluded: 1, conclusion_date: diasAtras(2), order_num: 1, extra_fields: {}, created_at: diasAtras(9), updated_at: agora}]};
   const {page, errors} = await boot(browser, {width: W, seed});
   page.setDefaultTimeout(8000);
@@ -51,7 +51,7 @@ async function noOverflow(page, where) {
   await win.waitFor({state: 'visible'});
   await settle(page);
   // Tela de chat: a primeira mensagem dá as boas-vindas, pergunta o que a pessoa deseja e oferece relatório.
-  assert.equal((await page.locator('#ajr-title').innerText()).trim(), 'Assistente do site');
+  assert.equal((await page.locator('#ajr-title').innerText()).trim(), 'Pepe');
   const boasVindas = page.locator('.ajr-chat .ajr-msg').first();
   assert.match(await boasVindas.locator('h4').innerText(), /^(Bom dia|Boa tarde|Boa noite)/);
   assert.match(await boasVindas.innerText(), /O que você deseja fazer\?[\s\S]*relatório/);
@@ -114,6 +114,15 @@ async function noOverflow(page, where) {
   await perguntaNoBotao('estradas', /Achei/);
   assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-res-head h4').count() === 1, 'resultado sem destaque');
   assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-hit [data-rel="grupo"]').count() >= 1, 'grupo encontrado sem "📊 Relatório"');
+  // Qualquer palavra mostra na hora tudo onde ela aparece (13/12/2026): "João" está só num campo do lançamento.
+  await perguntaNoBotao('João', /Achei/);
+  const achado = page.locator('.ajr-chat .ajr-msg:last-child .ajr-found .ajr-place', {hasText: 'ESTRADA DO SÍTIO RIACHO'});
+  assert.equal(await achado.count(), 1, '"João" não mostrou o lançamento onde aparece');
+  assert.match(await achado.locator('.ajr-found-in').innerText(), /Solicitante:.*João/, 'não mostrou onde a palavra apareceu');
+  assert.ok(await achado.locator('mark').count() >= 1, 'palavra sem destaque');
+  assert.equal(await page.locator('.ajr-chat .ajr-msg:last-child', {hasText: 'Não achei uma área'}).count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
+  await page.screenshot({path: `${SHOTS}/busca-tudo-${W}.png`});
   await page.locator('.ajr-chat .ajr-msg:last-child .ajr-hit [data-rel="grupo"]').first().click();
   await page.locator('.ajr-chat .ajr-msg:last-child .ajr-rel').waitFor({timeout: 5000});
   assert.equal(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-rel .ajr-kpi').count(), 4, 'chip "📊 Relatório" não abriu o relatório do grupo');

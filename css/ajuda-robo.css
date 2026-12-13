@@ -283,3 +283,13 @@ a.ajr-btn{text-decoration:none}
   .ajr-fab,.ajr-fab-bot{transition:none}
 }
 @media print{.ajr-fab,.ajr-ov,.ajr-spot,.ajr-spot-tip,.ajr-spot-catch{display:none!important}body.ajr-on #content::after{display:none}}
+
+/* Busca em tudo (13/12/2026): resultados agrupados, com a palavra marcada em amarelo e o campo onde apareceu. */
+.ajr-found-sum{font-size:14.5px;color:#12344d}
+.ajr-res mark,.ajr-found mark{background:#fde68a;color:#1f2937;border-radius:3px;padding:0 2px;font-weight:800}
+.ajr-found-h{margin:14px 0 6px;font-size:13px;font-weight:900;letter-spacing:.02em;color:#0b3f5e}
+.ajr-found .ajr-place-txt b{display:block;overflow-wrap:anywhere}
+.ajr-found .ajr-place-txt small{display:block;margin-top:2px}
+.ajr-found .ajr-found-in{color:#24435a}
+.ajr-found .ajr-found-in em{font-style:normal;font-weight:800;color:#0f766e}
+.ajr-found .ajr-pill{margin-left:4px;vertical-align:1px}
