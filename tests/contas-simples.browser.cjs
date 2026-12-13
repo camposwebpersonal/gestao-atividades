@@ -1,0 +1,136 @@
+// Controle de contas · tela simples (pedido do Ricardo, 13/12/2026): uma tela só, situação em uma frase,
+// três números, uma busca, fichas, por local ou lista, página do local com a linha do ano, ficha da conta
+// que sobe de baixo, e o item próprio "💰 Controle de contas" no menu principal que leva direto para ela.
+// Confere o fluxo real, que nada vaza de 360 a 1920 px e o contraste AA.
+// Uso: python3 -m http.server 8090 e NODE_PATH=$(npm root -g) W=390 node tests/contas-simples.browser.cjs
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const os = require('os');
+const {boot} = require('./contrast/run.cjs');
+const W = Number(process.env.W || 390);
+const now = new Date().toISOString();
+const row = o => ({order_num: 0, created_at: now, updated_at: now, extra_fields: {}, ...o});
+const hoje = new Date(), Y = hoje.getFullYear(), M = hoje.getMonth() + 1, pad = n => String(n).padStart(2, '0');
+const mes = (d = 0) => { const n = Y * 12 + (M - 1) + d; return `${pad(n % 12 + 1)}/${Math.floor(n / 12)}`; };
+const iso = d => { const x = new Date(); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
+const conta = (id, local, cat, tipo, mesAno, valor, pago, venc, extra = {}) => row({id, atividade_id: 'ccx', nome: tipo, valor, extra_fields: {subitem_id: local, item_id: cat, tipo, mes_ano: mesAno, pago, data_vencimento: venc, data_pagamento: pago ? venc : '', ...extra}});
+(async () => {
+  const browser = await chromium.launch();
+  const seed = {
+    atividades: [row({id: 'ccx', name: 'CONTROLE DE CONTAS', controle_contas: 1}), row({id: 'seg', name: 'SEGUROS', controle_contas: 1, order_num: 2})],
+    items: [row({id: 'cat-sau', atividade_id: 'ccx', description: 'UNIDADES DE SAÚDE'}), row({id: 'cat-esc', atividade_id: 'ccx', description: 'ESCOLAS', order_num: 1}), row({id: 'cat-seg', atividade_id: 'seg', description: 'VEÍCULOS'})],
+    subitems: [
+      row({id: 'l1', item_id: 'cat-sau', atividade_id: 'ccx', parent_type: 'item', description: 'HOSPITAL MARIA ALICE GOMES LAFAYETTE', extra_fields: {'CONTA CONTRATO': '7012345678', 'ENDEREÇO': 'Rua da Matriz, 10'}}),
+      row({id: 'l2', item_id: 'cat-esc', atividade_id: 'ccx', parent_type: 'item', description: 'ESCOLA MUNICIPAL PRESIDENTE GETÚLIO DORNELES VARGAS DO DISTRITO DE ALBUQUERQUE NÉ'}),
+      row({id: 'l3', item_id: 'cat-seg', atividade_id: 'seg', parent_type: 'item', description: 'AMBULÂNCIA 01'}),
+    ],
+    contas: [
+      conta('k1', 'l1', 'cat-sau', 'Luz', mes(-1), 1853378.61, true, iso(-20)),
+      conta('k2', 'l1', 'cat-sau', 'Luz', mes(0), 1902330.45, false, iso(12), {numero_fatura: 'NF-22143'}),
+      conta('k3', 'l2', 'cat-esc', 'Água', mes(0), 15.15, false, iso(-6), {fornecedor: 'COMPESA', inscricao: '889900'}),
+      conta('k4', 'l2', 'cat-esc', 'Água', mes(-1), 14.9, true, iso(-30)),
+      conta('k5', 'l1', 'cat-sau', 'Água', mes(0), 320.4, true, iso(-2)),
+      row({id: 'k6', atividade_id: 'seg', nome: 'Seguro', valor: 900, extra_fields: {subitem_id: 'l3', item_id: 'cat-seg', tipo: 'Seguro', mes_ano: mes(0), pago: false, data_vencimento: iso(30)}}),
+    ],
+  };
+  const {page, errors} = await boot(browser, {width: W, seed, tz: 'America/Recife'});
+  page.setDefaultTimeout(9000);
+  const txt = async sel => (await page.textContent(sel)).replace(/\s+/g, ' ');
+
+  // item próprio no menu principal → abre direto a tela simples
+  await page.waitForFunction(() => !document.getElementById('nav-contas')?.hidden);
+  assert.match(await txt('#nav-contas'), /Controle de contas/);
+  await page.evaluate(() => window.abrirControleContas());
+  await page.waitForSelector('.cs .cs-hero');
+  assert.match(page.url(), /#activity\/ccx/);
+  assert.ok(await page.evaluate(() => document.getElementById('nav-contas').classList.contains('active')), 'menu marca o item');
+  await page.screenshot({path: os.tmpdir() + `/contas-simples-topo-${W}.png`});
+  // abertura: a situação em uma frase (uma vencida)
+  assert.match(await txt('.cs-titulo'), /1 conta vencida pede atenção/);
+  assert.match(await txt('.cs-outros'), /SEGUROS/, 'atalho para o outro controle de contas');
+  // números do mês atual
+  assert.match(await txt('.cs-num.is-total'), /R\$ 1\.902\.666,00/);
+  assert.match(await txt('.cs-num.is-paid'), /R\$ 320,40/);
+  assert.match(await txt('.cs-nums .cs-num:nth-child(3)'), /1 vencida/);
+  // por local: setores e locais
+  assert.equal(await page.locator('.cs-setor').count(), 2);
+  assert.match(await txt('.cs-setor[data-cat="cat-esc"] .cs-setor-st'), /1 vencida/);
+  // ficha "Vencidas"
+  await page.click('.cs-chip.is-late');
+  await page.waitForFunction(() => document.querySelectorAll('.cs-local').length === 1);
+  assert.match(await txt('.cs-local'), /ESCOLA/);
+  // lista
+  await page.click('[data-cs="ver"][data-v="lista"]');
+  await page.waitForSelector('.cs-row');
+  assert.equal(await page.locator('.cs-row').count(), 1);
+  assert.match(await txt('.cs-row'), /Vencida há 6 dias/);
+  await page.click('[data-cs="sit"][data-v=""].cs-chip');
+  await page.waitForFunction(() => document.querySelectorAll('.cs-row').length === 3);
+  // período: Tudo e as setas
+  await page.click('[data-cs="escopo"][data-v="tudo"]');
+  await page.waitForFunction(() => document.querySelectorAll('.cs-row').length === 5);
+  await page.click('[data-cs="escopo"][data-v="mes"]');
+  await page.click('[data-cs="passo"][data-v="-1"]');
+  await page.waitForFunction(() => document.querySelectorAll('.cs-row').length === 2);
+  assert.match(await txt('.cs-titulo'), /está em dia/);
+  // busca procura em todos os meses (nº da fatura)
+  await page.fill('#cs-q', '22143');
+  await page.waitForFunction(() => document.querySelectorAll('.cs-row').length === 1);
+  assert.match(await txt('.cs-busca-nota'), /todos os meses/);
+  // ficha da conta: só o que está preenchido, ações
+  await page.click('.cs-row');
+  await page.waitForSelector('#cs-sheet.is-on');
+  assert.match(await txt('#cs-sheet'), /NF-22143/);
+  assert.doesNotMatch(await txt('#cs-sheet'), /—/, 'sem campos vazios mostrados como —');
+  assert.ok(await page.locator('#cs-sheet [data-csx="pagar"]').count());
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('#cs-sheet .cs-sheet'))), []);
+  await page.screenshot({path: os.tmpdir() + `/contas-simples-ficha-${W}.png`});
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('cs-sheet'));
+  await page.click('[data-cs="limpar-busca"]');
+  await page.waitForFunction(() => !document.querySelector('.cs-busca-nota'));
+  // página do local: linha do ano
+  await page.click('[data-cs="ver"][data-v="local"]');
+  await page.click('[data-cs="escopo"][data-v="tudo"]');
+  await page.click('.cs-local[data-v="l1"]');
+  await page.waitForSelector('.cs-pag .cs-ano');
+  assert.match(await txt('.cs-titulo-local'), /HOSPITAL MARIA ALICE/);
+  assert.match(await txt('.cs-dados'), /7012345678/);
+  assert.equal(await page.locator('.cs-ano-linha').count(), 2, 'uma linha por tipo (Água e Luz)');
+  assert.ok(await page.locator('.cs-ano button.cs-bol.is-pendente').count() >= 1);
+  await page.screenshot({path: os.tmpdir() + `/contas-simples-local-${W}.png`, fullPage: true});
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.getElementById('content'))), []);
+  await page.click('[data-cs="voltar"]');
+  await page.waitForSelector('.cs-setores');
+  // "Tela completa" ainda abre a visão antiga, com a aba para voltar
+  await page.click('[data-cs="completa"]');
+  await page.waitForSelector('.cc-workspace-tabs');
+  await page.click('.cc-tab-inicio');
+  await page.waitForSelector('.cs .cs-hero');
+  // o outro controle (Seguros) pelo atalho
+  await page.click('.cs-outros button[data-v="seg"]');
+  await page.waitForFunction(() => document.querySelector('.cs')?.dataset.sec === 'seg');
+  await page.evaluate(() => window.abrirControleContas());
+  await page.waitForFunction(() => document.querySelector('.cs')?.dataset.sec === 'ccx');
+  await page.click('[data-cs="escopo"][data-v="tudo"]');
+
+  // nada vaza, nada espremido
+  for (const width of [360, 390, 480, 768, 1024, 1366, 1920]) {
+    await page.setViewportSize({width, height: 900}); await page.waitForTimeout(250);
+    const bad = await page.evaluate(() => [...document.querySelectorAll('.cs-num, .cs-local, .cs-row, .cs-chip, .cs-hero, .cs-setor > summary, .cs-porta, .cs-periodo')].filter(c => c.offsetParent).flatMap(card => {
+      const c = card.getBoundingClientRect();
+      return [...card.querySelectorAll('b,small,span,em,button,select')].filter(el => { const r = el.getBoundingClientRect(); if (!r.width) return false; const lh = parseFloat(getComputedStyle(el).lineHeight) || 18; return r.right > c.right + 1 || r.left < c.left - 1 || (el.matches('b.cs-num-val,b.cs-money') && el.scrollWidth > el.clientWidth + 1) || (el.textContent.trim().length > 12 && r.width < 60 && r.height > lh * 2.5); }).map(el => `${card.className}: "${el.textContent.trim().slice(0, 40)}"`);
+    }));
+    assert.deepEqual(bad, [], `vazou ou espremeu em ${width}px`);
+    const larg = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.ok(larg <= 1, `rolagem para o lado em ${width}px (${larg}px)`);
+  }
+  await page.setViewportSize({width: W, height: 900}); await page.waitForTimeout(250);
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.getElementById('content'))), []);
+  // balão do robô não cobre a tela
+  assert.equal(await page.evaluate(() => { const b = document.querySelector('.ajr-fab-bubble'); return b ? getComputedStyle(b).display : 'none'; }), 'none');
+  await page.screenshot({path: os.tmpdir() + `/contas-simples-${W}.png`, fullPage: true});
+  assert.deepEqual(errors.filter(e => !/cdnjs|unpkg|Failed to load resource|net::/i.test(e)), []);
+  console.log(`contas-simples (${W}px): ok`);
+  await browser.close();
+})().catch(e => { console.error(e); process.exit(1); });

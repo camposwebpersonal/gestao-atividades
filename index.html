@@ -16,7 +16,7 @@
 <link rel="modulepreload" href="js/vendor/supabase-js.mjs?v=87bbe424">
 <link rel="preconnect" href="https://xwlmpxypjheuhbxyfplo.supabase.co" crossorigin>
 <link rel="modulepreload" href="supabase_compat.js?v=1c60d3c0">
-<link rel="modulepreload" href="js/modulos.js?v=801e914b">
+<link rel="modulepreload" href="js/modulos.js?v=7f290633">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script defer src="js/pdf-rodape.js?v=8b621b9c"></script>
@@ -24,8 +24,9 @@
 <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"></noscript>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="js/ordenacao-visual.js?v=92387ef1"></script>
-<script src="js/controle-contas.js?v=9783ec66"></script>
+<script src="js/controle-contas.js?v=fa63f89f"></script>
 <script src="js/contas-facil.js?v=114f4afa"></script>
+<script src="js/contas-simples.js?v=b5063586"></script>
 <script src="js/anexos.js?v=f741bfbd"></script>
 <script src="js/controle-multas.js?v=ca190986"></script>
 <script src="js/controle-leite.js?v=f832d200"></script>
@@ -457,6 +458,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/contas-relatorio.css?v=74b0b3e7">
 <link rel="stylesheet" href="css/contas-neuro.css?v=59e44ef9">
 <link rel="stylesheet" href="css/contas-facil.css?v=f4530d52">
+<link rel="stylesheet" href="css/contas-simples.css?v=225b674d">
 <link rel="stylesheet" href="css/anexos.css?v=060372dd">
 <link rel="stylesheet" href="css/mulher-home.css?v=8cafb3a0">
 <link rel="stylesheet" href="css/secretaria-mulher.css?v=3e22fa6f">
@@ -515,6 +517,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
   <div id="navmenu">
     <button class="nav-btn active sidebar-home" id="nav-mod" onclick="setView('mod')">⌂ Visão geral</button>
     <button class="nav-btn sidebar-map" id="nav-map" onclick="setView('map')">⌖ Mapa geral</button>
+    <button class="nav-btn sidebar-map sidebar-contas" id="nav-contas" hidden onclick="abrirControleContas()">💰 Controle de contas</button>
     <button class="nav-btn sidebar-map" id="nav-plano" style="display:none" onclick="openPlanoAnual()">🎯 Plano anual 2027</button>
     <button class="sidebar-search-launch" type="button" onclick="abrirBuscaGlobalMobile()"><span>⌕</span><span><b>Buscar no sistema</b><small>Pessoas, grupos, lançamentos…</small></span><kbd>Ctrl K</kbd></button>
     <div class="sidebar-heading"><span>Áreas operacionais</span><div class="sidebar-heading-actions"><button id="sidebar-organize" type="button" hidden onclick="openMenuOrganizer()" title="Renomear, reordenar ou remover itens do menu">⚙ Organizar</button><button id="sidebar-close" type="button" aria-label="Fechar menu" onclick="closeSidebar()">×</button></div></div>
@@ -580,7 +583,7 @@ import {isRefillGroup,refillEditorHtml,readRefillEditor,applyRefillToExtra} from
 import {groupHasNeeds,needsEditorHtml,readNeedsEditor,applyNeedsToExtra} from './js/pipa-necessidades.js?v=25871ab5';
 import './js/multi-nest.js?v=c1b0b758';
 import './js/defesa-civil-questionarios.js?v=838c0cf6';
-import './js/modulos.js?v=801e914b';
+import './js/modulos.js?v=7f290633';
 import './js/water-points.js?v=e731f258';
 import {normalizeUsername,userEmail,usernameFromEmail} from './js/usuario-login.js';
 import {attendanceFields,readAttendance,recordExtra} from './js/atendimento-meta.js';
@@ -783,6 +786,8 @@ const ERRO_DE_REDE=/ServiceWorker|fetching the script|Failed to fetch|NetworkErr
 function reportGlobalError(err,origin){
   const msg=(err&&(err.message||err.error?.message))||String(err||'Erro desconhecido');
   if(ERRO_DE_REDE.test(msg)){console.warn('[sem conexão]',origin,msg);window.checarConexao?.();return;}
+  // Aviso do navegador quando um quadro muda de tamanho durante a medição: não é erro e não estraga nada.
+  if(/ResizeObserver loop/i.test(msg)){console.info('[aviso do navegador]',msg);return;}
   console.error('[erro não tratado]',origin,err);
   if(typeof toast==='function')toast(err?.friendly?msg:'Erro inesperado: '+msg,'error',err?.friendly?9000:7000);
 }
@@ -996,7 +1001,7 @@ window.workspaceFromHash=workspaceFromHash;
 // ── PWA SERVICE WORKER ──
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=f081a9d6';
+    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=168cec83';
     navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{
       // Sem internet a atualização falha: tenta de novo em silêncio quando a rede voltar.
       const atualizar=()=>{if(navigator.onLine===false)return;registration.update().catch(e=>console.info('SW: atualização fica para quando a internet voltar.',e?.message||e));};

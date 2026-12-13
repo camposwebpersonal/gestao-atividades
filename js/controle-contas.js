@@ -139,6 +139,8 @@ window.ccBuscaInput = function(secId){
 window.renderControleContas = function(secId,opcoes={}){
   const sec = S.secs.find(s=>s.id===secId); if(!sec) return;
   curSecId = secId;
+  // Tela simples (13/12/2026): é a primeira coisa que aparece; a visão antiga fica em "Tela completa".
+  if((_ccModoPorSecao.get(secId)||'inicio')==='inicio'&&typeof window.csRender==='function'){window.csRender(secId);return;}
   const modo=_ccModoPorSecao.get(secId)||'resumo';
   const items = [...S.items.filter(i=>i.atividade_id===secId)].sort((a,b)=>(a.order_num||0)-(b.order_num||0));
   const tipoFiltro = document.getElementById('cc-filtro-tipo')?.value || '';
@@ -459,6 +461,7 @@ window.renderControleContas = function(secId,opcoes={}){
     </div>
   </div>
   <nav class="cc-workspace-tabs" aria-label="Áreas do controle de contas">
+    ${window.csRender?`<button class="cc-workspace-tab cc-tab-inicio" onclick="ccSetModo('${secId}','inicio')">🏠 Início simples</button>`:''}
     <button class="cc-workspace-tab ${modo==='resumo'?'active':''}" onclick="ccSetModo('${secId}','resumo')">📊 Visão geral</button>
     ${window.ccProcurarHtml?`<button class="cc-workspace-tab ${modo==='procurar'?'active':''}" onclick="ccSetModo('${secId}','procurar')">🔎 Procurar contas</button>`:''}
     <button class="cc-workspace-tab ${modo==='lancamentos'?'active':''}" onclick="ccSetModo('${secId}','lancamentos')">🧾 Lançamentos <span>${qtdTotal}</span></button>

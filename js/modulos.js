@@ -551,6 +551,7 @@ function _renderSidebarModules(activeId=''){
   }).join('');
   host.innerHTML=`<button type="button" class="sidebar-module-btn ${activeId==='atendimentos'?'active':''}" onclick="${allowedDemand?'window.openDemandSecretaria()':'void 0'}" title="Secretarias" style="--module-soft:${demand.color}28;--module-color:${demand.color}"><span class="sidebar-module-icon">${demand.icon}</span><span class="sidebar-module-label">Secretarias</span></button><div class="sidebar-secretary-tree">${secretaryRows}</div>`;
   window.universoDecorarSidebar?.(host);
+  window.csAtualizarMenu?.();
 }
 window.refreshSidebarModules=_renderSidebarModules;
 

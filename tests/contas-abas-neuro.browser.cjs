@@ -31,7 +31,7 @@ const conta = (id, local, mes, valor, pago, venc) => row({id, atividade_id: 'ccx
   };
   const {page, errors} = await boot(browser, {width: W, seed, tz: 'America/Recife'});
   page.setDefaultTimeout(9000);
-  await page.evaluate(() => window.renderControleContas('ccx'));
+  await page.evaluate(() => window.ccSetModo('ccx', 'resumo'));
   const txt = async sel => (await page.textContent(sel)).replace(/\s+/g, ' ');
   const overflow = () => page.evaluate(() => [...document.querySelectorAll('.ccn-kpi, .ccn-mini, button.cc-month, .ccv-row, .ccn-intro, .ccn-hero')].filter(c => c.offsetParent).flatMap(card => {
     const c = card.getBoundingClientRect();
