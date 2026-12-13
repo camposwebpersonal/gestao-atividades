@@ -251,6 +251,20 @@
   o login quando ainda não há vínculo. Vínculo também pelo painel Avisos Telegram (`js/whatsapp-avisos.js`, campo "Login do
   site", só admin pela RLS de `whatsapp_recipients`).
   Timbre nos PDFs (13/12/2026): `pdf.ts` desenha em toda folha a faixa de cima (brasão + "PREFEITURA MUNICIPAL DE SERTÂNIA · RELATÓRIO DE …" + "Emitido em") e o rodapé institucional escuro (brasão, órgão · secretaria ou área, CNPJ, endereço, telefone, site, "Página X de Y"), iguais a `js/demand-pdf.js` e `js/pdf-rodape.js`. O brasão vem de `img/logo_sertania.png` no site, baixado uma vez por `brasao()` em `index.ts`; sem ele o PDF sai com o resto do timbre. Os dados do órgão ficam em `ORGAO` (pdf.ts): mudou no site, mude lá também.
+  **PDF do bot = PDF do site (regra permanente do Ricardo, 13/12/2026):** "se um sistema gera o PDF com um layout, em outros
+  lugares que se referem a esse sistema tem que ter exatamente o mesmo layout e relatório, como se tivessem sido gerados no
+  mesmo lugar, sem exceção". Vale para qualquer sistema e qualquer saída (bot, e-mail, outra tela). No bot isso é feito
+  rodando o PRÓPRIO código de PDF do site, nunca uma cópia do desenho:
+  `node tools/bot-pdf-site.mjs` empacota `js/pdf-rodape.js`, `js/contas-pdf-neuro.js`, `js/cadastro-links.js`,
+  `js/contas-facil.js`, `js/pdf-records.js` e `js/demand-pdf.js` (com o que importam) em
+  `supabase/functions/telegram-bot/site-pdf.js` + `site-pdf-hash.ts`. O pacote NÃO vai na publicação da função: `site.ts`
+  o baixa do site (GitHub Pages) e só o roda se o sha256 bater com `site-pdf-hash.ts`; senão usa `pdf.ts` (com o timbre).
+  Contas → o PDF "Contas encontradas" da aba 🔎 Procurar contas (`ccProcurarPdf`); Atendimentos → o "Relatório de demandas"
+  (`generateDemandPdf`; vários espaços viram uma lista só com a coluna Espaço). Frota, projetos e outros módulos, poços,
+  extintores e estoque ainda saem pelo `pdf.ts`: o PDF deles no site está dentro do `index.html`/arquivos de tela e precisa
+  ser separado num módulo antes de entrar no pacote (próximo passo). Campos sensíveis saem antes (`isSensivel`).
+  **Mudou um desses arquivos de PDF do site?** Rode `node tools/bot-pdf-site.mjs`, publique (main) e publique a função
+  telegram-bot de novo (o hash novo). `tests/bot-pdf-site.test.mjs` falha enquanto o pacote estiver velho.
   Teste: `tests/telegram-relatorios.test.mjs`. O visual do PDF (`pdf.ts`) segue `docs/NEURO-UX.md`.
 
 ## Navegação coerente em TODAS as telas (regra permanente)

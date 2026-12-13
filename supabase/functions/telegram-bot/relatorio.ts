@@ -17,6 +17,8 @@ export type Relatorio = {
   linhas: Linha[]; colunas: string[]; total: number; concluidos: number; aguardando: number; atrasados: number; andamento: number;
   antigosConcluidos: number; cortados: number; link: string; umGrupo: boolean;
   extras: string[]; resumo: string; filtros: string; semResponsavel: boolean; semPeriodo: boolean;
+  /** Linhas do banco, na ordem do relatório, para o PDF igual ao do site (site.ts). Só no de contas. */
+  bruto?: Rec[];
 };
 
 export const ROT_ITENS: Rot = {itens: 'lançamentos', um: 'lançamento', done: 'concluídos', pend: 'aguardando', late: 'atrasados', secPend: 'Aguardando', secDone: 'Concluídos', grupo: 'Espaço', nome: 'Lançamento', criado: 'Aberto em', porGrupo: 'Por espaço'};
@@ -391,7 +393,7 @@ export async function montarContas(db: any, grupos: Grupo[], p: Periodo, now = D
       criado: String(e.mes_ano || '').trim() || (venc ? day(venc).slice(3) : ''), situacao: s.txt, tom: s.tom, concluido: pago, prazo: day(venc), responsavel: '',
       campos: [String(e.tipo || '').trim(), cut(e.fornecedor || '', 60), valor ? reais(valor) : '—', cut(e.numero_fatura || e.inscricao || '', 40)],
       detalhes: dets([f.obs && String(e.observacao || '').trim() && 'Obs.: ' + cut(e.observacao, 200), auditoria(r, f)]), link: `${SITE}#activity/${encodeURIComponent(r.atividade_id)}`};
-    return {valor, e, l};
+    return {valor, e, l, r};
   };
   const itens = sel.map(conta).filter(x => casaSit(x.l.tom, x.l.concluido, f.sit) && (!f.busca || contem(f.busca, [x.l.nome, x.l.campos[1], x.l.campos[3], x.e.observacao])));
   const chave = (l: Linha) => l.prazo.split('/').reverse().join('');
@@ -403,7 +405,7 @@ export async function montarContas(db: any, grupos: Grupo[], p: Periodo, now = D
   if (vencido > 0.004) extras.push(`${reais(vencido)} vencidos`);
   const tipos = [...new Set(sel.map(x => String(x.e.tipo || '').trim()).filter(Boolean))];
   return fechar({
-    ...base('contas', ROT_CONTAS, p, f), semResponsavel: true, cortados: itens.length > LIMITE ? 1 : 0, extras, linhas: itens.slice(0, LIMITE).map(x => x.l), umGrupo,
+    ...base('contas', ROT_CONTAS, p, f), semResponsavel: true, cortados: itens.length > LIMITE ? 1 : 0, extras, linhas: itens.slice(0, LIMITE).map(x => x.l), umGrupo, bruto: itens.slice(0, LIMITE).map(x => x.r),
     resumo: total ? `Valor total ${reais(total)}: ${reais(pago)} já pagos${aPagar > 0.004 ? ` e ${reais(aPagar)} a pagar` : ''}${vencido > 0.004 ? `, sendo ${reais(vencido)} com vencimento passado` : ''}.` : '',
     titulo: umGrupo ? grupos[0].name : 'Controle de Contas', secretaria: f.tipo ? `Contas de ${f.tipo.toLowerCase()}` : (tipos.length ? 'Contas de ' + tipos.join(', ').toLowerCase() : 'Contas'),
     colunas: ['Tipo', 'Fornecedor', 'Valor', 'Fatura'], link: umGrupo ? `${SITE}#activity/${encodeURIComponent(grupos[0].id)}` : SITE,

@@ -10,6 +10,7 @@ import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, filtrosLabel, norm, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
+import {codigoDoSite, pdfContasDoSite, pdfDemandasDoSite} from './site.ts';
 
 // Brasão da Prefeitura para o timbre dos PDFs: baixado do site uma vez e guardado enquanto a função estiver de pé.
 let logoCache: Logo | null | undefined;
@@ -189,17 +190,28 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
   try {
     if (fmt === 't' || fmt === 'a' || !r.total) await send(chat, texto(r, dest.nome), depois(fmt === 't' && r.total > 0));
     if ((fmt === 'p' || fmt === 'a') && r.total) {
-      const pdf = gerarPdf(jsPDF, r, String(dest.nome || '').replace(/\s*\(teste\)/i, ''), await brasao());
+      const logo = await brasao();
+      // Mesmo PDF que o site gera para essa área (contas, atendimentos); nas demais, o PDF do bot com o mesmo timbre.
+      let pdf: Uint8Array | null = null, arquivo = nomeArquivo(r), modelo = 'bot';
+      if (r.tipo === 'contas' || r.tipo === 'itens') {
+        try {
+          const mod = await codigoDoSite(SITE);
+          const doSite = !mod ? null : r.tipo === 'contas' ? await pdfContasDoSite(db, mod, jsPDF, logo, r, grupos, new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10))
+            : await pdfDemandasDoSite(db, mod, jsPDF, logo, r, grupos, sel.f || {});
+          if (doSite?.bytes?.length) { pdf = doSite.bytes; modelo = 'site'; if (doSite.nome) arquivo = doSite.nome; }
+        } catch (e) { console.warn('PDF do site falhou; vai o do bot:', String((e as Error).message || e)); }
+      }
+      if (!pdf) pdf = gerarPdf(jsPDF, r, String(dest.nome || '').replace(/\s*\(teste\)/i, ''), logo);
       const form = new FormData();
       form.append('chat_id', chat);
       form.append('caption', `📄 <b>${esc(cut(r.titulo, 80))}</b>\n🗓️ ${esc(r.periodo.label)}${r.filtros ? `\n🔎 ${esc(cut(r.filtros, 120))}` : ''}\n${esc(cut(frase(r), 600))}`);
       form.append('parse_mode', 'HTML');
       form.append('reply_markup', JSON.stringify(depois(false)));
-      form.append('document', new Blob([pdf], {type: 'application/pdf'}), nomeArquivo(r));
+      form.append('document', new Blob([pdf], {type: 'application/pdf'}), arquivo);
       const res = await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendDocument`, {method: 'POST', body: form});
       const out = await res.json().catch(() => ({}));
       if (!out?.ok) throw new Error('Telegram recusou o PDF: ' + String(out?.description || res.status).slice(0, 160));
-      detalhe = `PDF ${Math.round(pdf.length / 1024)} KB`;
+      detalhe = `PDF ${Math.round(pdf.length / 1024)} KB · modelo do ${modelo}`;
     }
     await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo, periodo: r.periodo.label, formato: fmt, linhas: r.total, status: 'enviado', detalhe: detalhe || null});
   } catch (e) {

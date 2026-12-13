@@ -80,5 +80,7 @@
     }
     doc.setPage(atual);
   }
-  window.pdfRodape = {todas, linha, dados: D, secretariaAtual, nomeSec};
+  // usarLogo: quem gera o PDF fora do navegador (o bot do Telegram) entrega a mesma logomarca já carregada.
+  const usarLogo = l => { if (l && l.d && l.w && l.h) logo = l; };
+  window.pdfRodape = {todas, linha, dados: D, secretariaAtual, nomeSec, usarLogo};
 })();
