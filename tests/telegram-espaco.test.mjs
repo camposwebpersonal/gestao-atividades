@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {pedeEspaco, textoUso, TEXTO_SO_ADMIN} from '../supabase/functions/telegram-bot/armazenamento.ts';
+for (const t of ['quanto espaço o site está usando?', 'Armazenamento', 'como está o banco de dados', 'tem espaço livre?', 'capacidade do site', 'quanto de espaço sobra no plano', 'storage']) assert.ok(pedeEspaco(t), t);
+for (const t of ['saneamento novembro pdf', 'espaço saneamento', 'relatório do espaço água de pipa', 'manda as fotos', 'extintores', 'contas de luz vencidas', 'quantos pendentes no saneamento']) assert.ok(!pedeEspaco(t), t);
+const m = textoUso({arquivos: 20037585, banco: 38718611}, 'https://x.test', 'Ricardo');
+assert.match(m, /Olá, Ricardo!/); assert.match(m, /1,8%/); assert.match(m, /7,3%/); assert.match(m, /🟢/); assert.match(m, /href="https:\/\/x.test"/);
+assert.ok(!/Olá/.test(textoUso({arquivos: 1, banco: 1}, 'https://x.test')));
+assert.match(textoUso({arquivos: 0, banco: 460 * 1024 ** 2}, 's'), /🔴/);
+assert.match(TEXTO_SO_ADMIN, /administrador/);
+console.log('telegram-espaco ok');

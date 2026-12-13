@@ -15,7 +15,7 @@ import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
 import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite} from './site.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {anexoRecebido, textoRecebido, botao as botaoLancar, type Ctx as CtxLancar} from './lancar-fluxo.ts';
-import {lerUso, nivel, pctDe, deveAvisar, textoAlerta, LIMITE_ARQUIVOS, LIMITE_BANCO, RICARDO_USER_ID} from './armazenamento.ts';
+import {lerUso, nivel, pctDe, deveAvisar, textoAlerta, pedeEspaco, textoUso, TEXTO_SO_ADMIN, LIMITE_ARQUIVOS, LIMITE_BANCO, RICARDO_USER_ID} from './armazenamento.ts';
 
 // Brasão da Prefeitura para o timbre dos PDFs: baixado do site uma vez e guardado enquanto a função estiver de pé.
 let logoCache: Logo | null | undefined;
@@ -326,6 +326,8 @@ Ou escreva o pedido do seu jeito, por exemplo:
 • <i>saneamento novembro completo</i> (com subitens, observações e quem criou e editou)
 • <i>frota este ano quem criou</i>
 
+💾 <b>Espaço do site</b> (só administrador): pergunte <i>quanto espaço o site está usando?</i>
+
 📎 <b>Fotos e PDFs</b>: depois de um relatório, toque em <b>📎 Ver anexos</b> ou escreva, por exemplo, <i>manda as fotos</i> ou <i>comprovantes das contas de água</i>.
 
 🔐 <b>/vincular</b> liga este Telegram ao seu login do site: aí você pede tudo o que vê no site, e só isso.
@@ -489,6 +491,7 @@ async function aoReceber(update: Rec) {
     st.await = null; st.sel = {...(st.sel || {}), per: p.code}; await gravarEstado(chat, dest, st);
     return passoFormato(chat, null, dest, st);
   }
+  if (txt && !txt.startsWith('/') && pedeEspaco(txt)) return respostaEspaco(chat, dest);
   if (!st.await && await textoRecebido(lanc, chat, dest, st, txt)) return;
   if (/^\/(relatorio|relatório)\b/i.test(txt) && txt.split(/\s+/).length > 1) return pedidoEscrito(chat, dest, st, txt.replace(/^\/\S+\s*/, ''));
   if (/^\/(relatorio|relatório|menu)\b|^📊|^(menu|relat[oó]rios?)$/i.test(txt) || /^\/start\b/.test(txt)) {
@@ -555,6 +558,16 @@ async function testeAutorizado(req: Request) {
 
 /** Chamado uma vez por dia pelo agendador do banco: avisa o Ricardo quando o espaço do plano grátis passa de 70%.
  *  Pode ser chamado por qualquer um sem risco: só manda mensagem quando o nível sobe ou uma vez por semana, e não devolve dados. */
+/** Pergunta escrita sobre o espaço do site: só para quem é administrador no site (ex.: RCAMPOS). */
+async function respostaEspaco(chat: string, dest: Rec) {
+  const {data: adm} = dest.user_id ? await db.rpc('pms_bot_user_is_admin', {p_user: String(dest.user_id)}) : {data: false};
+  if (adm !== true) return send(chat, TEXTO_SO_ADMIN, MENU_KB);
+  const {data, error} = await db.rpc('pms_armazenamento_uso');
+  const uso = error ? null : lerUso(data as Rec);
+  if (!uso) return send(chat, '😕 Não consegui ler o espaço do site agora. Tente de novo daqui a pouco.', MENU_KB);
+  return send(chat, textoUso(uso, SITE, dest.nome ? primeiroNome(dest.nome) : ''), MENU_KB);
+}
+
 async function alertaArmazenamento() {
   const {data, error} = await db.rpc('pms_armazenamento_uso');
   const uso = lerUso(error ? null : data);
