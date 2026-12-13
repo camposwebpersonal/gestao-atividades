@@ -53,7 +53,8 @@ export const isSensivel = (nome: string) => SENSIVEL.test(norm(nome));
 /** Espaços que nunca saem pelo Telegram: cadastros e tudo da Secretaria da Mulher (dados protegidos). */
 function bloqueado(g: Rec, secName: string, modulo: string) {
   if (String(g.id).startsWith('cad-')) return true;
-  if (norm(secName).includes('mulher') || norm(modulo).includes('mulher') || modulo === 'cadastros') return true;
+  // nome do espaço também conta: "VEÍCULO DA MULHER" fica na Frota, sem secretaria ligada, e é da Secretaria da Mulher.
+  if (norm(secName).includes('mulher') || norm(modulo).includes('mulher') || norm(g.name).includes('mulher') || modulo === 'cadastros') return true;
   const ef = extraOf(g);
   return ef.modulo === 'cadastros' || !!ef.mulher_cadastro || !!ef.mulher_levantamento;
 }

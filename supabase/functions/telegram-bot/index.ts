@@ -13,6 +13,7 @@ import {periodo, ultimosMeses, lerDatas, filtrosLabel, norm, hojeRecife, type Fo
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
 import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite} from './site.ts';
+import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {anexoRecebido, textoRecebido, botao as botaoLancar, type Ctx as CtxLancar} from './lancar-fluxo.ts';
 
 // Brasão da Prefeitura para o timbre dos PDFs: baixado do site uma vez e guardado enquanto a função estiver de pé.
@@ -188,7 +189,10 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
   const r = await montar(db, grupos, p, Date.now(), sel.f || {});
   const label = `${r.umGrupo ? r.titulo : r.titulo.replace(/^Todos os espaços · /, '')} · ${r.semPeriodo ? 'agora' : p.curto}${r.filtros ? ' · ' + r.filtros : ''}`;
   st.last = {sel: {...sel, fmt: undefined}, label}; await gravarEstado(chat, dest, st);
-  const depois = (pdf: boolean) => ({inline_keyboard: [[...(pdf ? [btn('📄 Receber em PDF', 'x:p')] : []), ...(r.semPeriodo ? [] : [btn('🗓️ Outro período', 'bp')])], [btn('🔎 Outro filtro', 'fl'), btn('📊 Novo relatório', 'm')]]});
+  // Anexos (fotos e PDFs) dos lançamentos deste relatório: o botão só aparece quando existe algum.
+  const anx = r.total && (r.tipo === 'itens' || r.tipo === 'contas') ? await listar(db, r).catch(() => null) : null;
+  const linhaAnexos = anx && anx.imgs + anx.pdfs ? [[btn(`📎 Ver anexos · ${contagem(anx.imgs, anx.pdfs, false)}`, 'ax')]] : [];
+  const depois = (pdf: boolean) => ({inline_keyboard: [...linhaAnexos, [...(pdf ? [btn('📄 Receber em PDF', 'x:p')] : []), ...(r.semPeriodo ? [] : [btn('🗓️ Outro período', 'bp')])], [btn('🔎 Outro filtro', 'fl'), btn('📊 Novo relatório', 'm')]]});
   const titulo = cut(`${r.titulo}${r.filtros ? ' · ' + r.filtros : ''}`, 200);
   let detalhe = '';
   try {
@@ -233,6 +237,78 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
   }
 }
 
+// ── anexos dos lançamentos (fotos e PDFs) ──
+const SUPA_HOST = new URL(Deno.env.get('SUPABASE_URL') || 'https://x.supabase.co').hostname;
+/** Monta de novo o relatório escolhido, sempre com o acesso atual da pessoa (nada sai além do que ela pode ver). */
+async function refazer(dest: Rec, sel: Sel) {
+  const p = periodo(sel.per || '');
+  if (!p) return null;
+  const grupos = escolhidos(await meus(dest), sel);
+  if (!grupos.length) return null;
+  return montar(db, grupos, p, Date.now(), sel.f || {});
+}
+async function anexos(chat: string, msgId: number | null, dest: Rec, st: Rec, tipo: TipoAnexo | null, inicio = 0, sel?: Sel) {
+  sel ||= st.last?.sel;
+  if (!sel) return send(chat, '📎 Para ver anexos, primeiro peça um relatório.\nDepois é só tocar em <b>📎 Ver anexos</b> embaixo dele. 🙂', {inline_keyboard: [[btn('📊 Pedir relatório', 'm')]]});
+  await tg('sendChatAction', {chat_id: chat, action: 'upload_photo'});
+  const r = await refazer(dest, sel);
+  if (!r) return send(chat, 'Essa área não está entre as que você pode ver. Toque em 📊 Pedir relatório para escolher outra.', MENU_KB);
+  const lista = await listar(db, r).catch(() => null);
+  if (!lista) return send(chat, '😕 Não consegui buscar os anexos agora. Tente de novo em instantes.', {inline_keyboard: [[btn('🔁 Tentar de novo', 'ax')]]});
+  if (!tipo) {
+    if (!lista.pacotes.length || (lista.imgs && lista.pdfs)) {
+      const kb = lista.pacotes.length ? [[btn(`🖼️ Só as imagens (${lista.imgs})`, 'ax:i'), btn(`📄 Só os PDFs (${lista.pdfs})`, 'ax:p')], [btn(`📎 Tudo (${lista.imgs + lista.pdfs})`, 'ax:a')], [btn('📊 Novo relatório', 'm')]] : [[btn('📊 Novo relatório', 'm')]];
+      return send(chat, textoEscolha(r, lista), {inline_keyboard: kb});
+    }
+    tipo = 'a'; // só existe um tipo: manda direto
+  }
+  if (msgId && !inicio) await tg('editMessageReplyMarkup', {chat_id: chat, message_id: msgId, reply_markup: {inline_keyboard: []}}).catch(() => {});
+  const ps = filtrar(lista, tipo);
+  const nome = tipo === 'i' ? 'imagem' : tipo === 'p' ? 'PDF' : 'anexo';
+  if (!ps.length) {
+    const outro = tipo === 'i' && lista.pdfs ? [[btn(`📄 Ver os PDFs (${lista.pdfs})`, 'ax:p')]] : tipo === 'p' && lista.imgs ? [[btn(`🖼️ Ver as imagens (${lista.imgs})`, 'ax:i')]] : [];
+    return send(chat, `${textoEscolha(r, {...lista, pacotes: []}).split('\n\n')[0]}\n\n🌿 Nenhum ${nome} encontrado nos lançamentos deste relatório.`, {inline_keyboard: [...outro, [btn('📊 Novo relatório', 'm')]]});
+  }
+  const umaHora = new Date(Date.now() - 3600_000).toISOString();
+  const {count} = await db.from('telegram_relatorios_log').select('id', {count: 'exact', head: true}).eq('recipient_id', dest.id).gte('created_at', umaHora);
+  if ((count || 0) >= LIMITE_HORA) return send(chat, '⏳ Você já fez muitos pedidos nesta hora. Tente de novo daqui a pouco.');
+  const total = ps.reduce((a, p) => a + p.anexos.length, 0), lote = remessa(ps, inicio);
+  const lanc = new Set(ps.flatMap(p => p.linhas.map(l => l.id))).size;
+  if (!inicio) await send(chat, `📬 <b>${esc(cut(r.titulo, 70))}</b>\nEnviando ${total === 1 ? `1 ${nome}` : `${total} ${nome === 'PDF' ? 'PDFs' : nome === 'imagem' ? 'imagens' : 'anexos'}`} de ${lanc === 1 ? '1 lançamento' : `${lanc} lançamentos`}, cada um com o nome em cima. ⏳`);
+  const res = await enviar(TG_TOKEN, db, chat, r, lote.pacotes, inicio + 1, SUPA_HOST, async (out, arq) => {
+    const fileId = out.result?.document?.file_id, sentId = out.result?.message_id;
+    const link = fileId && sentId ? await linkPdf(String(fileId), arq) : null;
+    if (link) await tg('editMessageReplyMarkup', {chat_id: chat, message_id: sentId, reply_markup: {inline_keyboard: [[{text: '📄 Abrir PDF', url: link}]]}});
+  });
+  await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo: cut(`Anexos · ${r.titulo}`, 200), periodo: r.periodo.label, formato: 'x', linhas: res.ok, status: res.ok ? 'enviado' : 'erro', detalhe: `${res.ok} enviados, ${res.falha} com falha`});
+  const enviados = ps.slice(0, lote.proximo ?? ps.length).reduce((a, p) => a + Math.min(p.anexos.length, MAX_POR_VEZ), 0);
+  const falta = total - enviados, kb: Rec[][] = [];
+  if (lote.proximo !== null && falta > 0) kb.push([btn(`➡️ Enviar os próximos (${falta})`, `ax:${tipo}:${lote.proximo}`)]);
+  kb.push([btn('📊 Novo relatório', 'm')]);
+  const aviso = res.falha ? `\n⚠️ ${res.falha === 1 ? '1 arquivo não abriu' : `${res.falha} arquivos não abriram`} e ficou de fora. Ele continua no site.` : '';
+  const fim = falta > 0 ? `👍 Enviei ${enviados} de ${total}. Quando quiser, toque abaixo para receber o restante.` : `✅ <b>Pronto!</b> Chegou tudo.\nToque numa foto para ampliar, ou num PDF para abrir.`;
+  return send(chat, fim + aviso, {inline_keyboard: kb});
+}
+/** "manda as fotos", "anexos de saneamento novembro", "comprovantes das contas de água vencidas". */
+async function pedidoAnexos(chat: string, dest: Rec, st: Rec, txt: string) {
+  const {tipo, resto} = lerPedidoAnexo(txt);
+  if (resto.split(' ').filter(w => w.length >= 3).length) {
+    const e = entender(resto, await meus(dest), !!st.last?.sel);
+    if (e.acao === 'pronto') {
+      const sel: Sel = {...e.sel, fmt: undefined};
+      if (!sel.per) sel.per = 'tudo';
+      const r = await refazer(dest, sel);
+      if (r) { st.last = {sel, label: r.titulo}; await gravarEstado(chat, dest, st); }
+      return anexos(chat, null, dest, st, tipo === 'a' ? null : tipo, 0, sel);
+    }
+    if (e.acao === 'continuar' && st.last?.sel) {
+      const sel: Sel = {...st.last.sel, ...(e.per ? {per: e.per} : {}), ...(e.f ? {f: e.f} : {})};
+      return anexos(chat, null, dest, st, tipo === 'a' ? null : tipo, 0, sel);
+    }
+  }
+  return anexos(chat, null, dest, st, tipo === 'a' ? null : tipo);
+}
+
 const AJUDA = `❓ <b>Como pedir um relatório</b>
 
 1. Toque em <b>📊 Pedir relatório</b>.
@@ -248,6 +324,8 @@ Ou escreva o pedido do seu jeito, por exemplo:
 • <i>extintores</i>
 • <i>saneamento novembro completo</i> (com subitens, observações e quem criou e editou)
 • <i>frota este ano quem criou</i>
+
+📎 <b>Fotos e PDFs</b>: depois de um relatório, toque em <b>📎 Ver anexos</b> ou escreva, por exemplo, <i>manda as fotos</i> ou <i>comprovantes das contas de água</i>.
 
 🔐 <b>/vincular</b> liga este Telegram ao seu login do site: aí você pede tudo o que vê no site, e só isso.
 <b>/desvincular</b> desfaz a ligação.
@@ -306,8 +384,8 @@ async function aoReceber(update: Rec) {
     if (r) return send(chat, `✅ Pronto, ${esc(r.nome)}! A partir de agora você recebe aqui os avisos do Gestão de Atividades da Prefeitura de Sertânia.\n\nQuando quiser um relatório, toque em <b>📊 Pedir relatório</b> ou escreva, por exemplo, <i>saneamento novembro pdf</i>.`, MENU_KB);
   }
   const dest = await destinatario(chat);
-  if (!dest) return send(chat, 'Olá! Para receber os avisos do Gestão de Atividades, abra o link de ativação que o administrador enviou para você.');
-  if (!dest.ativo) return send(chat, 'Seus avisos estão pausados no sistema, por isso os relatórios também ficam pausados. Fale com o administrador.');
+  if (!dest) return send(chat, 'Olá! 👋 Que bom ter você por aqui.\n\nPara começar a receber os avisos do Gestão de Atividades, abra o link de ativação que o administrador enviou para você.');
+  if (!dest.ativo) return send(chat, '⏸️ Seus avisos estão pausados no sistema, por isso os relatórios também ficam pausados por enquanto.\nO administrador pode reativar quando precisar.');
   const st = await lerEstado(chat);
   const msgId: number | null = cb?.message?.message_id || null;
   if (st.vinc_ok) {
@@ -330,6 +408,7 @@ async function aoReceber(update: Rec) {
       return passoPeriodo(chat, msgId, dest, st);
     }
     if (d === 'vinc') return vincular(chat, dest, st);
+    if (d === 'ax' || d.startsWith('ax:')) { const [, t, ini] = d.split(':'); return anexos(chat, msgId, dest, st, (['i', 'p', 'a'].includes(t) ? t : null) as TipoAnexo | null, Number(ini) || 0); }
     if (d === 'bp') return passoPeriodo(chat, msgId, dest, st);
     if (d === 'pm') return show(chat, msgId, '📅 Qual mês?', {inline_keyboard: [...chunk(ultimosMeses(12).map(m => btn(m.label, 'p:' + m.code)), 3), [btn('⬅️ Voltar', 'bp')]]});
     if (d === 'pd') {
@@ -405,7 +484,7 @@ async function aoReceber(update: Rec) {
   }
   if (st.await === 'datas' && !txt.startsWith('/')) {
     const p = lerDatas(txt);
-    if (!p) return send(chat, 'Não entendi as datas. Escreva assim: <b>01/11/2026 a 15/11/2026</b>', {force_reply: true});
+    if (!p) return send(chat, '🤔 Não consegui entender as datas.\nEscreva assim: <b>01/11/2026 a 15/11/2026</b>', {force_reply: true});
     st.await = null; st.sel = {...(st.sel || {}), per: p.code}; await gravarEstado(chat, dest, st);
     return passoFormato(chat, null, dest, st);
   }
@@ -413,12 +492,13 @@ async function aoReceber(update: Rec) {
   if (/^\/(relatorio|relatório)\b/i.test(txt) && txt.split(/\s+/).length > 1) return pedidoEscrito(chat, dest, st, txt.replace(/^\/\S+\s*/, ''));
   if (/^\/(relatorio|relatório|menu)\b|^📊|^(menu|relat[oó]rios?)$/i.test(txt) || /^\/start\b/.test(txt)) {
     st.sel = {}; st.await = null; await gravarEstado(chat, dest, st);
-    if (/^\/start\b/.test(txt)) await send(chat, `Olá, ${esc(primeiroNome(dest.nome))}! 👋 Aqui você recebe os avisos e pode pedir relatórios a qualquer hora.`, MENU_KB);
+    if (/^\/start\b/.test(txt)) await send(chat, `Olá, ${esc(primeiroNome(dest.nome))}! 👋 Que bom ter você aqui.\nPor aqui você recebe os avisos e pede relatórios, fotos e PDFs a qualquer hora.`, MENU_KB);
     return passoSecretaria(chat, null, dest, st);
   }
   if (/^\/(ajuda|help)\b|^❓|^ajuda$/i.test(txt)) return send(chat, AJUDA, MENU_KB);
   if (!txt) return;
   if (/^(oi|ol[aá]|bom dia|boa tarde|boa noite|obrigad[oa]|valeu|ok|👍)[.! ]*$/i.test(txt)) return send(chat, `Olá, ${esc(primeiroNome(dest.nome))}! 😊 Quando precisar, toque em <b>📊 Pedir relatório</b> ou em <b>📝 Novo lançamento</b>.`, MENU_KB);
+  if (pedeAnexo(txt)) return pedidoAnexos(chat, dest, st, txt);
   return pedidoEscrito(chat, dest, st, txt);
 }
 const chunk = <T,>(a: T[], n: number) => { const out: T[][] = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
