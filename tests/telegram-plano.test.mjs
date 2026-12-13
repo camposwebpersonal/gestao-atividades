@@ -1,6 +1,6 @@
 // PEPE: plano anual pelo Telegram (entender o pedido e montar o texto) e pedidos de faturas/boletos como anexos.
 import assert from 'node:assert/strict';
-import {pedePlano, lerPedidoPlano, acharPlano, filtrar, resumo, textoPlano, statusDeCod, atrasado} from '../supabase/functions/telegram-bot/plano.ts';
+import {pedePlano, lerPedidoPlano, acharPlano, filtrarPlano, resumo, textoPlano, statusDeCod, atrasado} from '../supabase/functions/telegram-bot/plano.ts';
 import {pedeAnexo, lerPedidoAnexo, textoEscolha} from '../supabase/functions/telegram-bot/anexos.ts';
 
 for (const t of ['plano anual', 'Plano da mulher', 'plano 2027 executados', 'pdf completo do plano', 'plano de março', 'planejamento anual', 'plano']) assert.equal(pedePlano(t), true, t);
@@ -37,7 +37,7 @@ assert.deepEqual(resumo(itens), {planejamento: 2, execucao: 1, executado: 1, tot
 const hoje = {ano: 2027, mes: 9};
 assert.equal(atrasado(itens[3], 2027, hoje), true);
 assert.equal(atrasado(itens[0], 2027, hoje), false);
-assert.deepEqual(filtrar(itens, lerPedidoPlano('plano atrasados', 9), 2027, hoje).map(i => i.codigo), ['1.4']);
+assert.deepEqual(filtrarPlano(itens, lerPedidoPlano('plano atrasados', 9), 2027, hoje).map(i => i.codigo), ['1.4']);
 const geral = textoPlano({ano: 2027, lema: 'Mulheres no centro'}, 'Secretaria da Mulher', itens, lerPedidoPlano('plano', 9), {ano: 2026, mes: 12}, ['Ana']);
 assert.match(geral, /Plano anual 2027 · Secretaria da Mulher/);
 assert.match(geral, /25%<\/b> executado/);

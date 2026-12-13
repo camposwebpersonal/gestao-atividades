@@ -77,7 +77,7 @@ export function atrasado(it: Rec, ano: number, hoje: {ano: number; mes: number})
   return ano < hoje.ano || (ano === hoje.ano && Number(it.mes) < hoje.mes);
 }
 
-export function filtrar(itens: Rec[], p: PedidoPlano, ano: number, hoje: {ano: number; mes: number}) {
+export function filtrarPlano(itens: Rec[], p: PedidoPlano, ano: number, hoje: {ano: number; mes: number}) {
   return itens.filter(it => (!p.status || statusDe(it.status) === p.status) && (!p.mes || Number(it.mes) === p.mes) && (!p.atrasados || atrasado(it, ano, hoje)));
 }
 
@@ -101,7 +101,7 @@ export function textoPlano(plano: Rec, sec: string, itens: Rec[], p: PedidoPlano
     `👤 Quem marca a situação: ${responsaveis.length ? esc(responsaveis.join(', ')) : 'ainda não escolhido'}`);
   const MAX = 30;
   if (filtro) {
-    const lista = filtrar(itens, p, Number(plano.ano), hoje);
+    const lista = filtrarPlano(itens, p, Number(plano.ano), hoje);
     out.push('', `🔎 <b>${esc(filtro)}</b>: ${lista.length} item(ns)`);
     if (!lista.length) out.push('Nenhum item com esse filtro.');
     for (const it of lista.slice(0, MAX)) out.push(linhaItem(it));

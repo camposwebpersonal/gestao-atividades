@@ -13,7 +13,7 @@ import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, n
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
 import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite} from './site.ts';
-import {pedePlano, lerPedidoPlano, acharPlano, filtrar, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
+import {pedePlano, lerPedidoPlano, acharPlano, filtrarPlano, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
 import {ehPedidoGrafico, montarGrafico, legendaGrafico, nomeArquivoGrafico, type Forma} from './grafico.ts';
@@ -442,7 +442,7 @@ async function planoAnual(chat: string, msgId: number | null, dest: Rec, txt: st
       await log('o', itens.length, 'enviado', `PDF original ${Math.round(bytes.length / 1024)} KB`);
       return;
     }
-    const lista = filtro ? filtrar(itens, pedido, Number(plano.ano), hoje) : itens;
+    const lista = filtro ? filtrarPlano(itens, pedido, Number(plano.ano), hoje) : itens;
     if (pedido.fmt === 'p' || pedido.fmt === 'd') {
       if (!lista.length) { await send(chat, textoPlano(plano, sec, itens, pedido, hoje, responsaveis), kbDepois(false)); await log(pedido.fmt, 0, 'enviado', 'sem itens'); return; }
       await tg('sendChatAction', {chat_id: chat, action: 'upload_document'});
