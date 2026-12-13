@@ -104,12 +104,14 @@
     const {ops, total} = montar(filtrar(st.q), podeCadastrar());
     st.ops = ops;
     const q = st.q.trim();
-    ul.innerHTML = ops.map((o, i) => o.nova
+    // o aviso vem antes da opção "＋ Cadastrar nova mulher", que fica sempre no fim
+    const aviso = (!total && q ? `<li class="ma-vazio" role="presentation">Nenhuma mulher encontrada com “${esc(q)}”.</li>` : '')
+      + (!total && !q ? '<li class="ma-vazio" role="presentation">Ainda não há mulheres cadastradas.</li>' : '')
+      + (total > LIMITE ? `<li class="ma-mais" role="presentation">Mostrando ${LIMITE} de ${total}. Digite mais para encontrar.</li>` : '');
+    ul.innerHTML = aviso + ops.map((o, i) => o.nova
       ? `<li role="option" id="ma-op-${i}" class="ma-op is-nova ${st.ativo === i ? 'on' : ''}" aria-selected="${st.ativo === i}" data-i="${i}"><span class="ma-av" aria-hidden="true">＋</span><span class="ma-op-txt"><b>Cadastrar nova mulher${q && /[a-zà-ú]/i.test(q) ? `: “${esc(q.toUpperCase())}”` : ''}</b><small>A ficha vai para Mulheres cadastradas</small></span></li>`
       : `<li role="option" id="ma-op-${i}" class="ma-op ${st.ativo === i ? 'on' : ''}" aria-selected="${st.ativo === i}" data-i="${i}"><span class="ma-av" aria-hidden="true">${esc(ini(o.m))}</span><span class="ma-op-txt"><b>${esc(o.m.description || 'Sem nome')}${val(o.m, 'Nome social') ? ` <i>(${esc(val(o.m, 'Nome social'))})</i>` : ''}</b><small>${esc(linhaInfo(o.m) || 'Ficha sem nascimento e CPF')}</small></span></li>`).join('')
-      + (total > LIMITE ? `<li class="ma-mais" role="presentation">Mostrando ${LIMITE} de ${total}. Digite mais para encontrar.</li>` : '')
-      + (!total && q ? `<li class="ma-vazio" role="presentation">Nenhuma mulher encontrada com “${esc(q)}”.</li>` : '')
-      + (!ops.length && !q ? '<li class="ma-vazio" role="presentation">Ainda não há mulheres cadastradas.</li>' : '');
+;
     ul.querySelectorAll('.ma-op').forEach(li => li.addEventListener('click', () => escolher(Number(li.dataset.i))));
     document.getElementById('ma-busca')?.setAttribute('aria-activedescendant', st.ativo >= 0 ? `ma-op-${st.ativo}` : '');
   }
