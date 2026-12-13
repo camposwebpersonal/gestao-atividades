@@ -9,7 +9,7 @@ type Rec = Record<string, any>;
 export const SITE = 'https://camposwebpersonal.github.io/gestao-atividades/';
 
 export type Tipo = 'itens' | 'contas' | 'extintores' | 'estoque';
-export type Grupo = {id: string; name: string; secId: string; secName: string; modulo: string; tipo: Tipo};
+export type Grupo = {id: string; name: string; secId: string; secName: string; modulo: string; tipo: Tipo; mulher?: boolean};
 export type Linha = {id: string; grupo: string; nome: string; criado: string; situacao: string; tom: 'done' | 'late' | 'pending' | 'doing'; concluido: boolean; prazo: string; responsavel: string; campos: string[]; detalhes?: string[]; link?: string};
 export type Rot = {itens: string; um: string; done: string; pend: string; late: string; secPend: string; secDone: string; grupo: string; nome: string; criado: string; porGrupo: string};
 export type Relatorio = {
@@ -46,20 +46,30 @@ const STATUS: Rec = {pendente: 'Pendente', solicitado: 'Solicitado', recebido: '
 export const semFone = (s: unknown) => String(s ?? '').replace(/\+?\(?\d[\d\s().-]{6,}\d/g, ' ').replace(/\s{2,}/g, ' ').replace(/[\s/–-]+$/, '').trim();
 export const reais = (n: number) => 'R$ ' + n.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
-// Dados pessoais de contato e documentos nunca saem nos relatórios (só o necessário para acompanhar).
-const SENSIVEL = /contato|telefone|fone|celular|whats|cpf|\brg\b|identidade|nis\b|cartao sus|cns\b|e ?mail|nascimento|renda|senha|pix|conta bancaria|agencia|documentos? drive|endereco residencial/;
-export const isSensivel = (nome: string) => SENSIVEL.test(norm(nome));
+// Dados pessoais de contato e documentos não saem nos relatórios (só o necessário para acompanhar).
+// Exceção (Ricardo, 13/12/2026, "sim para tudo"): na Secretaria da Mulher, quem tem acesso a ela no site recebe tudo
+// (CPF, contato, documentos) quando pede. Senha e dados bancários nunca saem.
+const SEMPRE_FORA = /senha|pix|conta bancaria|agencia/;
+const PESSOAL = /contato|telefone|fone|celular|whats|cpf|\brg\b|identidade|nis\b|cartao sus|cns\b|e ?mail|nascimento|renda|documentos? drive|endereco residencial/;
+export const isSensivel = (nome: string, liberado = false) => { const k = norm(nome); return SEMPRE_FORA.test(k) || (!liberado && PESSOAL.test(k)); };
+/** Espaço da Secretaria da Mulher (pelo nome da secretaria, do módulo, do espaço ou pela marca do formulário). */
+export function daMulher(g: Rec, secName: string, modulo: string) {
+  const ef = extraOf(g);
+  return norm(secName).includes('mulher') || norm(modulo).includes('mulher') || norm(g.name).includes('mulher') || !!ef.mulher_cadastro || !!ef.mulher_levantamento;
+}
+/** Todos esses espaços são da Secretaria da Mulher (só chegam aqui para quem tem acesso a ela no site). */
+export const tudoDaMulher = (gs: Grupo[]) => gs.length > 0 && gs.every(g => g.mulher);
 
 /** Espaços que não saem pelo Telegram: cadastros sempre; a Secretaria da Mulher só sem login ligado.
  *  Desde 13/12/2026 (Ricardo): com login ligado, a Secretaria da Mulher sai inteira para quem tem acesso a ela no site
- *  (pms_bot_grupos aplica a mesma permissão do site). Campos de contato e documento continuam fora (isSensivel). */
+ *  (pms_bot_grupos aplica a mesma permissão do site), com CPF, contato e documentos (isSensivel liberado só para ela). */
 export function bloqueado(g: Rec, secName: string, modulo: string, comLogin = false) {
   if (String(g.id).startsWith('cad-') || modulo === 'cadastros') return true;
   const ef = extraOf(g);
   if (ef.modulo === 'cadastros') return true;
   if (comLogin) return false;
   // nome do espaço também conta: "VEÍCULO DA MULHER" fica na Frota, sem secretaria ligada, e é da Secretaria da Mulher.
-  return norm(secName).includes('mulher') || norm(modulo).includes('mulher') || norm(g.name).includes('mulher') || !!ef.mulher_cadastro || !!ef.mulher_levantamento;
+  return daMulher(g, secName, modulo);
 }
 const tipoDo = (modulo: string): Tipo => (modulo === 'contas' ? 'contas' : modulo === 'estoque' ? 'estoque' : 'itens');
 
@@ -85,7 +95,8 @@ export async function acesso(db: any, dest: Rec): Promise<Grupo[]> {
     if (bloqueado(g, secName, modulo, !!dest.user_id)) return;
     const porSec = modulo === 'atendimentos' && g.demanda_secretaria_id && secName;
     out.push({id: g.id, name: String(g.name || 'Sem nome').trim(), modulo, tipo: tipoDo(modulo),
-      secId: porSec ? g.demanda_secretaria_id : 'mod:' + modulo, secName: porSec ? secName : (MODULOS[modulo]?.label || modulo)});
+      secId: porSec ? g.demanda_secretaria_id : 'mod:' + modulo, secName: porSec ? secName : (MODULOS[modulo]?.label || modulo),
+      ...(daMulher(g, secName, modulo) ? {mulher: true} : {})});
   };
   if (dest.user_id) {
     const {data: meus, error} = await db.rpc('pms_bot_grupos', {p_user: dest.user_id});
@@ -271,6 +282,7 @@ export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Da
   const ids = grupos.map(g => g.id), umGrupo = grupos.length === 1;
   const {desde, ate} = limitesUtc(p);
   const filtrado = !!(f.sit || f.resp || f.busca || (f.campo && f.valor));
+  const daMulherId = new Set(grupos.filter(g => g.mulher).map(g => g.id)), lib = (r: Rec) => daMulherId.has(r.atividade_id);
   const ler = (l: string[]) => todas(() => {
     let q = db.from('items').select('id,atividade_id,description,status,concluded,conclusion_date,deadline_date,responsaveis,observacao,extra_fields' + AUD).in('atividade_id', l);
     if (desde) q = q.gte('created_at', desde);
@@ -285,7 +297,7 @@ export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Da
     if (!casaSit(situacao(r, hoje).tom, Number(r.concluded) === 1, f.sit)) return false;
     if (f.resp && !contem(f.resp, [r.responsaveis])) return false;
     if (f.campo && f.valor && !contem(f.valor, [val(ef, f.campo)])) return false;
-    if (f.busca && !contem(f.busca, [r.description, r.observacao, r.responsaveis, ...Object.entries(ef).filter(([k, v]) => !isSensivel(k) && typeof v !== 'object').map(([, v]) => v)])) return false;
+    if (f.busca && !contem(f.busca, [r.description, r.observacao, r.responsaveis, ...Object.entries(ef).filter(([k, v]) => !isSensivel(k, lib(r)) && typeof v !== 'object').map(([, v]) => v)])) return false;
     return true;
   });
   const cortados = rows.length > LIMITE ? 1 : 0;
@@ -307,14 +319,14 @@ export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Da
     const vistos = new Set<string>();
     for (const t of tpl || []) {
       const k = norm(t.field_name);
-      if (!k || vistos.has(k) || isSensivel(t.field_name)) continue;
+      if (!k || vistos.has(k) || isSensivel(t.field_name, tudoDaMulher(grupos))) continue;
       vistos.add(k);
       if (lista.some((r: Rec) => val(extraOf(r), t.field_name))) colunas.push(String(t.field_name).trim());
       if (colunas.length >= 5) break;
     }
     if (!colunas.length && lista.length) {
       const freq = new Map<string, number>();
-      for (const r of lista) for (const [k, v] of Object.entries(extraOf(r))) if (!isSensivel(k) && !/^_|(^|_)id$/.test(k) && v !== null && typeof v !== 'object' && String(v).trim()) freq.set(k, (freq.get(k) || 0) + 1);
+      for (const r of lista) for (const [k, v] of Object.entries(extraOf(r))) if (!isSensivel(k, tudoDaMulher(grupos)) && !/^_|(^|_)id$/.test(k) && v !== null && typeof v !== 'object' && String(v).trim()) freq.set(k, (freq.get(k) || 0) + 1);
       colunas = [...freq.entries()].filter(([, n]) => n >= lista.length * 0.3).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => k);
     }
   }
@@ -341,7 +353,7 @@ export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Da
     if (repetido) nome = (colNome >= 0 && val(ef, colNomeNome!)) || val(ef, 'solicitante') || nome;
     const det = sb.slice(0, 12);
     if (sb.length > 12) det.push(`↳ … e mais ${sb.length - 12} subitens`);
-    if (f.obs && String(r.observacao || '').trim()) det.push('Obs.: ' + cut(semFone(r.observacao), 300));
+    if (f.obs && String(r.observacao || '').trim()) det.push('Obs.: ' + cut(lib(r) ? r.observacao : semFone(r.observacao), 300));
     const au = auditoria(r, f); if (au) det.push(au);
     return {id: r.id, grupo: String(nomeGrupo.get(r.atividade_id) || ''), nome: cut(nome || 'Sem nome', 160), criado: dayRecife(r.created_at), situacao: s.txt, tom: s.tom,
       concluido: Number(r.concluded) === 1, prazo: day(r.deadline_date), responsavel: cut(semFone(r.responsaveis), 60), campos: colunas.map(c => cut(val(ef, c), 160)),

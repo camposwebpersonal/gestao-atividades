@@ -8,7 +8,7 @@
 // Dados sensíveis (contato, documentos…) saem antes de entregar os registros ao código do site.
 import {applyPlugin} from 'npm:jspdf-autotable@3.8.2';
 import {SITE_PDF_SHA256} from './site-pdf-hash.ts';
-import {extraOf, isSensivel, semFone, type Grupo, type Relatorio} from './relatorio.ts';
+import {extraOf, isSensivel, semFone, tudoDaMulher, type Grupo, type Relatorio} from './relatorio.ts';
 import type {Logo} from './pdf.ts';
 
 type Rec = Record<string, any>;
@@ -65,12 +65,14 @@ function gerarNoSite(mod: Rec, JsPDF: any, logo: Logo | null, S: Rec, nav: strin
 }
 
 /** Registro como o site o enxerga (supabase_compat.mergeExtraFields), sem campos sensíveis.
- *  semTelefone: tira números de telefone do responsável/solicitante/observação (como o bot já fazia nos lançamentos). */
-function comoSite(row: Rec, semTelefone = false): Rec {
+ *  semTelefone: tira números de telefone do responsável/solicitante/observação (como o bot já fazia nos lançamentos).
+ *  liberado: Secretaria da Mulher para quem tem acesso a ela no site (CPF, contato e documentos saem; senha e banco nunca). */
+function comoSite(row: Rec, semTelefone = false, liberado = false): Rec {
+  if (liberado) semTelefone = false; // Secretaria da Mulher para quem tem acesso: tudo, como no site
   const ex: Rec = {};
-  for (const [k, v] of Object.entries(extraOf(row))) if (!isSensivel(k)) ex[k] = v;
+  for (const [k, v] of Object.entries(extraOf(row))) if (!isSensivel(k, liberado)) ex[k] = v;
   const out: Rec = {};
-  for (const [k, v] of Object.entries(row)) if (k !== 'extra_fields' && !isSensivel(k)) out[k] = v;
+  for (const [k, v] of Object.entries(row)) if (k !== 'extra_fields' && !isSensivel(k, liberado)) out[k] = v;
   for (const [k, v] of Object.entries(ex)) if (out[k] === null || out[k] === undefined) out[k] = v;
   if (semTelefone) {
     for (const k of ['responsaveis', 'observacao', 'solicitante']) if (typeof out[k] === 'string') out[k] = semFone(out[k]);
@@ -120,14 +122,15 @@ export async function pdfContasDoSite(db: any, mod: Rec, JsPDF: any, logo: Logo 
 /** Atendimentos (demandas) → o mesmo "Relatório de demandas" do site. Vários espaços viram uma lista só, com o espaço de cada pedido. */
 export async function pdfDemandasDoSite(db: any, mod: Rec, JsPDF: any, logo: Logo | null, r: Relatorio, grupos: Grupo[], f: Rec) {
   if (!grupos.length || grupos.some(g => g.modulo !== 'atendimentos')) return null;
-  const secs = (await lotes(db, 'atividades', 'id', grupos.map(g => g.id))).map(x => comoSite(x));
+  const lib = tudoDaMulher(grupos);
+  const secs = (await lotes(db, 'atividades', 'id', grupos.map(g => g.id))).map(x => comoSite(x, false, lib));
   if (secs.length !== grupos.length || secs.some(s => Number(s.controle_pocos) === 1)) return null; // poços têm PDF próprio no site
   const ids = r.linhas.map(l => l.id);
   if (!ids.length) return null;
   const ordem = new Map(ids.map((id, i) => [id, i]));
-  const items = (await lotes(db, 'items', 'id', ids)).map(x => comoSite(x, true)).sort((a, b) => (ordem.get(a.id) ?? 0) - (ordem.get(b.id) ?? 0));
-  const subitems = f.subs ? (await lotes(db, 'subitems', 'item_id', ids)).map(x => comoSite(x, true)) : [];
-  const templates = (await lotes(db, 'field_templates', 'atividade_id', grupos.map(g => g.id))).filter(t => !isSensivel(t.field_name));
+  const items = (await lotes(db, 'items', 'id', ids)).map(x => comoSite(x, true, lib)).sort((a, b) => (ordem.get(a.id) ?? 0) - (ordem.get(b.id) ?? 0));
+  const subitems = f.subs ? (await lotes(db, 'subitems', 'item_id', ids)).map(x => comoSite(x, true, lib)) : [];
+  const templates = (await lotes(db, 'field_templates', 'atividade_id', grupos.map(g => g.id))).filter(t => !isSensivel(t.field_name, lib));
   const {data: secretarias} = await db.from('secretarias').select('id,name').limit(500);
   let sec: Rec, secId: string;
   if (secs.length === 1) { sec = secs[0]; secId = sec.id; }
