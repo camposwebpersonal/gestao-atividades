@@ -114,6 +114,9 @@ async function noOverflow(page, where) {
   await perguntaNoBotao('estradas', /Achei/);
   assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-res-head h4').count() === 1, 'resultado sem destaque');
   assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-hit [data-rel="grupo"]').count() >= 1, 'grupo encontrado sem "📊 Relatório"');
+  await page.locator('.ajr-chat .ajr-msg:last-child .ajr-hit [data-rel="grupo"]').first().click();
+  await page.locator('.ajr-chat .ajr-msg:last-child .ajr-rel').waitFor({timeout: 5000});
+  assert.equal(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-rel .ajr-kpi').count(), 4, 'chip "📊 Relatório" não abriu o relatório do grupo');
   await page.fill('.ajr-ask input', '   ');
   await press();
   await page.locator('.ajr-ask-hint').waitFor({state: 'visible'});
