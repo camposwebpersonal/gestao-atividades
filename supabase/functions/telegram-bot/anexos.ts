@@ -3,18 +3,19 @@
 // arrumado por lançamento: fotos em álbum, PDFs como documento, cada grupo com uma legenda curta.
 // Só sai o que está no relatório que a pessoa já pode ver (o relatório é montado de novo com o acesso dela).
 // Onde os anexos ficam:
-//  • lançamentos (items): entity_images (fotos guardadas no site; i.ibb.co ou o armazenamento do Supabase);
-//  • contas: conta_arquivos + conta_arquivo_links (bucket privado contas-comprovantes; um arquivo pode servir várias contas).
+//  • fotos antigas da galeria dos lançamentos: entity_images (i.ibb.co ou o armazenamento do Supabase);
+//  • anexos novos (PDF ou imagem) de contas, lançamentos e subitens: anexos + anexo_links, bucket privado "anexos"
+//    (um arquivo pode servir vários lançamentos, como uma fatura agrupada). Ver /mnt/project-files/notas/anexos-api.md.
 import {norm} from './periodo.ts';
 import type {Linha, Relatorio} from './relatorio.ts';
 
 type Rec = Record<string, any>;
 export type Tipo = 'i' | 'p' | 'a'; // imagens, PDFs, tudo
-export type Anexo = {id: string; kind: 'img' | 'pdf'; url?: string; path?: string; nome: string; mime: string; mapa?: string};
+export type Anexo = {id: string; kind: 'img' | 'pdf'; url?: string; path?: string; nome: string; mime: string; mapa?: string; sub?: string; pagina?: number};
 export type Pacote = {chave: string; linhas: Linha[]; anexos: Anexo[]};
 export type Lista = {pacotes: Pacote[]; imgs: number; pdfs: number};
 
-const BUCKET_CONTAS = 'contas-comprovantes';
+const BUCKET = 'anexos';
 export const MAX_POR_VEZ = 30; // arquivos por pedido (o resto vem no botão "Enviar os próximos")
 
 const ehPdf = (mime: string, nome: string) => /pdf/i.test(mime) || /\.pdf$/i.test(nome);
@@ -27,50 +28,71 @@ export function ordem(r: Relatorio) {
   return [...abertos, ...r.linhas.filter(l => l.concluido)];
 }
 
-/** Todos os anexos dos lançamentos do relatório, agrupados (um pacote por lançamento; nas contas, um por arquivo). */
+/** Liga cada anexo do cofre aos lançamentos do relatório (pela própria linha ou por um subitem dela). */
+type Ligacao = {linha: string; anexo: string; sub?: string; pagina?: number};
+async function ligacoes(db: any, entidade: 'conta' | 'item' | 'subitem', ids: string[]): Promise<Rec[]> {
+  if (!ids.length) return [];
+  return lotes(ids, async l => {
+    const {data, error} = await db.from('anexo_links').select('entidade_id,anexo_id,pagina').eq('entidade', entidade).in('entidade_id', l).limit(5000);
+    if (error) throw new Error('Não consegui ler os anexos agora.');
+    return data || [];
+  });
+}
+
+/** Todos os anexos dos lançamentos do relatório, agrupados (um pacote por lançamento; um arquivo que serve vários vira um pacote só). */
 export async function listar(db: any, r: Relatorio): Promise<Lista> {
   const linhas = ordem(r), ids = linhas.map(l => l.id), pos = new Map(linhas.map((l, i) => [l.id, i]));
-  const pacotes: Pacote[] = [];
-  if (!ids.length) return {pacotes, imgs: 0, pdfs: 0};
-  if (!r.tipo || r.tipo === 'itens') {
+  if (!ids.length || (r.tipo && r.tipo !== 'itens' && r.tipo !== 'contas')) return {pacotes: [], imgs: 0, pdfs: 0};
+  const proprios = new Map<string, Anexo[]>(); // linha -> anexos só dela
+  const add = (id: string, a: Anexo) => { const xs = proprios.get(id) || []; xs.push(a); proprios.set(id, xs); };
+  const lig: Ligacao[] = [];
+  if (r.tipo === 'contas') {
+    for (const x of await ligacoes(db, 'conta', ids)) lig.push({linha: String(x.entidade_id), anexo: String(x.anexo_id), pagina: x.pagina ?? undefined});
+  } else {
+    // fotos da galeria do site (entity_images)
     const rows = await lotes(ids, async l => {
       const {data, error} = await db.from('entity_images').select('id,entity_id,imgbb_url,title,order_num,maps_url,created_at').eq('entity_type', 'item').in('entity_id', l).limit(5000);
       if (error) throw new Error('Não consegui ler as fotos agora.');
       return data || [];
     });
-    const por = new Map<string, Rec[]>();
-    for (const x of rows) if (x.imgbb_url && /^https:\/\//i.test(x.imgbb_url)) { const a = por.get(x.entity_id) || []; a.push(x); por.set(x.entity_id, a); }
-    for (const l of linhas) {
-      const xs = (por.get(l.id) || []).sort((a, b) => (Number(a.order_num) || 0) - (Number(b.order_num) || 0) || String(a.created_at).localeCompare(String(b.created_at)));
-      if (!xs.length) continue;
-      pacotes.push({chave: l.id, linhas: [l], anexos: xs.map(x => {
+    rows.filter(x => x.imgbb_url && /^https:\/\//i.test(x.imgbb_url))
+      .sort((a, b) => (Number(a.order_num) || 0) - (Number(b.order_num) || 0) || String(a.created_at).localeCompare(String(b.created_at)))
+      .forEach(x => {
         const mime = mimeDaUrl(x.imgbb_url), pdf = ehPdf(mime, x.imgbb_url);
-        return {id: String(x.id), kind: pdf ? 'pdf' : 'img', url: x.imgbb_url, nome: String(x.title || '').trim() || (pdf ? 'anexo.pdf' : 'foto.jpg'), mime, mapa: /^https:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl)/i.test(x.maps_url || '') ? x.maps_url : undefined};
-      })});
-    }
-  } else if (r.tipo === 'contas') {
-    const links = await lotes(ids, async l => {
-      const {data, error} = await db.from('conta_arquivo_links').select('conta_id,arquivo_id,pagina').in('conta_id', l).limit(5000);
-      if (error) throw new Error('Não consegui ler os comprovantes agora.');
-      return data || [];
-    });
-    const arqIds = [...new Set(links.map(x => String(x.arquivo_id)))];
-    const arqs = arqIds.length ? await lotes(arqIds, async l => { const {data} = await db.from('conta_arquivos').select('id,path,nome,mime').in('id', l); return data || []; }) : [];
-    const arq = new Map(arqs.map(a => [String(a.id), a]));
-    const contasDe = new Map<string, Linha[]>();
-    for (const x of links) {
-      const l = linhas[pos.get(String(x.conta_id)) ?? -1];
-      if (!l || !arq.has(String(x.arquivo_id))) continue;
-      const a = contasDe.get(String(x.arquivo_id)) || [];
-      if (!a.includes(l)) a.push(l);
-      contasDe.set(String(x.arquivo_id), a);
-    }
-    for (const [id, ls] of [...contasDe.entries()].sort((a, b) => Math.min(...a[1].map(l => pos.get(l.id)!)) - Math.min(...b[1].map(l => pos.get(l.id)!)))) {
-      const a = arq.get(id)!, nome = String(a.nome || 'comprovante').trim(), mime = String(a.mime || '');
-      ls.sort((x, y) => pos.get(x.id)! - pos.get(y.id)!);
-      pacotes.push({chave: id, linhas: ls, anexos: [{id, kind: ehPdf(mime, nome) ? 'pdf' : 'img', path: String(a.path), nome, mime: mime || mimeDaUrl(nome)}]});
+        add(String(x.entity_id), {id: 'img:' + x.id, kind: pdf ? 'pdf' : 'img', url: x.imgbb_url, nome: String(x.title || '').trim() || (pdf ? 'anexo.pdf' : 'foto.jpg'), mime,
+          mapa: /^https:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl)/i.test(x.maps_url || '') ? x.maps_url : undefined});
+      });
+    // anexos novos do lançamento e dos subitens dele
+    for (const x of await ligacoes(db, 'item', ids)) lig.push({linha: String(x.entidade_id), anexo: String(x.anexo_id), pagina: x.pagina ?? undefined});
+    const subs = await lotes(ids, async l => { const {data} = await db.from('subitems').select('id,item_id,description').in('item_id', l).limit(5000); return data || []; });
+    const subDe = new Map(subs.map(s => [String(s.id), s]));
+    for (const x of await ligacoes(db, 'subitem', [...subDe.keys()])) {
+      const s = subDe.get(String(x.entidade_id));
+      if (s) lig.push({linha: String(s.item_id), anexo: String(x.anexo_id), sub: String(s.description || 'Subitem').trim(), pagina: x.pagina ?? undefined});
     }
   }
+  // arquivos do cofre
+  const anexoIds = [...new Set(lig.map(x => x.anexo))];
+  const arqs = anexoIds.length ? await lotes(anexoIds, async l => { const {data} = await db.from('anexos').select('id,path,nome,mime').in('id', l); return data || []; }) : [];
+  const arq = new Map(arqs.map(a => [String(a.id), a]));
+  const linhasDe = new Map<string, Ligacao[]>();
+  for (const x of lig) if (pos.has(x.linha) && arq.has(x.anexo)) { const xs = linhasDe.get(x.anexo) || []; if (!xs.some(y => y.linha === x.linha)) xs.push(x); linhasDe.set(x.anexo, xs); }
+  const doCofre = (id: string, x: Ligacao): Anexo => {
+    const a = arq.get(id)!, nome = String(a.nome || 'anexo').trim(), mime = String(a.mime || '') || mimeDaUrl(nome);
+    return {id, kind: ehPdf(mime, nome) ? 'pdf' : 'img', path: String(a.path), nome, mime, sub: x.sub, pagina: x.pagina};
+  };
+  const compartilhados: {chave: number; p: Pacote}[] = [];
+  for (const [id, xs] of linhasDe) {
+    if (xs.length === 1) { add(xs[0].linha, doCofre(id, xs[0])); continue; }
+    const ls = xs.map(x => linhas[pos.get(x.linha)!]).sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
+    compartilhados.push({chave: pos.get(ls[0].id)!, p: {chave: id, linhas: ls, anexos: [doCofre(id, {...xs[0], sub: undefined})]}});
+  }
+  const pacotes: Pacote[] = [];
+  linhas.forEach((l, i) => {
+    const xs = proprios.get(l.id);
+    if (xs?.length) pacotes.push({chave: l.id, linhas: [l], anexos: xs});
+    for (const c of compartilhados.filter(c => c.chave === i)) pacotes.push(c.p);
+  });
   const todos = pacotes.flatMap(p => p.anexos);
   return {pacotes, imgs: todos.filter(a => a.kind === 'img').length, pdfs: todos.filter(a => a.kind === 'pdf').length};
 }
@@ -118,6 +140,9 @@ export function textoEscolha(r: Relatorio, l: Lista) {
   return `${cab}\n\nEncontrei anexos em <b>${plural(lanc, r.tipo === 'contas' ? 'conta' : 'lançamento', r.tipo === 'contas' ? 'contas' : 'lançamentos')}</b>:\n${contagem(l.imgs, l.pdfs)}\n\nO que você quer receber?`;
 }
 
+const subsDe = (p: Pacote) => [...new Set(p.anexos.map(a => a.sub).filter(Boolean) as string[])].map(x => cut(x, 40)).join(', ');
+/** Legenda de um anexo que vai sozinho (depois do primeiro do pacote). */
+export const legendaArquivo = (a: Anexo) => `📄 ${esc(cut(a.nome, 100))}${a.sub ? `\n↳ ${esc(cut('Subitem: ' + a.sub, 120))}` : ''}${a.pagina ? `\n📑 Página ${a.pagina}` : ''}`;
 /** Legenda de um pacote (vai na primeira foto do álbum ou no PDF). */
 export function legenda(p: Pacote, n: number, r: Relatorio) {
   const rot = r.rot;
@@ -128,12 +153,14 @@ export function legenda(p: Pacote, n: number, r: Relatorio) {
     const mapa = p.anexos.find(a => a.mapa)?.mapa;
     return cut([`<b>${n}. ${esc(cut(l.nome, 120))}</b>`, `${TOM_EMOJI[l.tom]} ${esc(l.situacao)}${esc(quando)}`, extra ? esc(extra) : '',
       p.anexos.length > 1 ? `📎 ${contagem(p.anexos.filter(a => a.kind === 'img').length, p.anexos.filter(a => a.kind === 'pdf').length, false)}` : '',
+      p.anexos.length === 1 && p.anexos[0].pagina ? `📑 Página ${p.anexos[0].pagina} do PDF` : '',
+      subsDe(p) ? `↳ ${esc(cut('Inclui anexos de subitens: ' + subsDe(p), 160))}` : '',
       mapa ? `📍 <a href="${esc(mapa)}">Ver no mapa</a>` : ''].filter(Boolean).join('\n'), 1000);
   }
   // um comprovante que serve várias contas
   const linhas = p.linhas.slice(0, 6).map(l => `• ${esc(cut(l.nome, 50))}${l.criado ? ' · ' + esc(l.criado) : ''}${l.campos[2] && l.campos[2] !== '—' ? ' · ' + esc(l.campos[2]) : ''}`);
   if (p.linhas.length > 6) linhas.push(`… e mais ${p.linhas.length - 6}`);
-  return cut(`<b>${n}. ${esc(cut(p.anexos[0].nome, 80))}</b>\n📎 Comprovante de ${plural(p.linhas.length, 'conta', 'contas')}:\n${linhas.join('\n')}`, 1000);
+  return cut(`<b>${n}. ${esc(cut(p.anexos[0].nome, 80))}</b>\n📎 ${r.tipo === 'contas' ? 'Comprovante' : 'Anexo'} de ${plural(p.linhas.length, r.tipo === 'contas' ? 'conta' : 'lançamento', r.tipo === 'contas' ? 'contas' : 'lançamentos')}:\n${linhas.join('\n')}`, 1000);
 }
 
 // ── envio ──
@@ -141,7 +168,7 @@ const HOSTS = (supa: string) => [/^i\.ibb\.co$/i, /^([a-z0-9-]+\.)?ibb\.co$/i, n
 /** Baixa o arquivo só de onde o site guarda anexos (nunca de um endereço qualquer). */
 export async function baixar(db: any, a: Anexo, supabaseHost: string): Promise<Blob | null> {
   try {
-    if (a.path) { const {data, error} = await db.storage.from(BUCKET_CONTAS).download(a.path); return error ? null : data; }
+    if (a.path) { const {data, error} = await db.storage.from(BUCKET).download(a.path); return error ? null : data; }
     if (!a.url) return null;
     const u = new URL(a.url);
     if (u.protocol !== 'https:' || !HOSTS(supabaseHost).some(re => re.test(u.hostname))) return null;
@@ -202,7 +229,7 @@ export async function enviar(token: string, db: any, chat: string, r: Relatorio,
       const b = await baixar(db, a, supabaseHost);
       if (!b) { falha++; continue; }
       const form = new FormData(); form.append('chat_id', chat);
-      form.append('caption', legendaUsada ? `📄 ${esc(cut(a.nome, 120))}` : cap); form.append('parse_mode', 'HTML');
+      form.append('caption', legendaUsada ? legendaArquivo(a) : cap); form.append('parse_mode', 'HTML');
       const nome = nomeArq(a, j);
       form.append('document', new Blob([b], {type: 'application/pdf'}), nome);
       const out = await api('sendDocument', form);

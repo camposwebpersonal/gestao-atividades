@@ -15,6 +15,7 @@ import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
 import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite} from './site.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {anexoRecebido, textoRecebido, botao as botaoLancar, type Ctx as CtxLancar} from './lancar-fluxo.ts';
+import {lerUso, nivel, pctDe, deveAvisar, textoAlerta, LIMITE_ARQUIVOS, LIMITE_BANCO, RICARDO_USER_ID} from './armazenamento.ts';
 
 // Brasão da Prefeitura para o timbre dos PDFs: baixado do site uma vez e guardado enquanto a função estiver de pé.
 let logoCache: Logo | null | undefined;
@@ -552,10 +553,28 @@ async function testeAutorizado(req: Request) {
   return !!data?.data?.token && h === data.data.token && Date.now() < Date.parse(data.data.exp || '');
 }
 
+/** Chamado uma vez por dia pelo agendador do banco: avisa o Ricardo quando o espaço do plano grátis passa de 70%.
+ *  Pode ser chamado por qualquer um sem risco: só manda mensagem quando o nível sobe ou uma vez por semana, e não devolve dados. */
+async function alertaArmazenamento() {
+  const {data, error} = await db.rpc('pms_armazenamento_uso');
+  const uso = lerUso(error ? null : data);
+  if (!uso || !TG_TOKEN) return {ok: false};
+  const n = nivel(Math.max(pctDe(uso.arquivos, LIMITE_ARQUIVOS), pctDe(uso.banco, LIMITE_BANCO)));
+  const {data: ult} = await db.from('pms_bot_alertas').select('nivel,enviado_em').eq('chave', 'armazenamento').maybeSingle();
+  if (!n) { if (ult) await db.from('pms_bot_alertas').delete().eq('chave', 'armazenamento'); return {ok: true, avisou: false}; }
+  if (!deveAvisar(n, ult ? {nivel: ult.nivel, em: ult.enviado_em} : null)) return {ok: true, avisou: false};
+  const {data: rs} = await db.from('whatsapp_recipients').select('telegram_chat_id').eq('user_id', RICARDO_USER_ID).eq('telegram_ok', true).not('telegram_chat_id', 'is', null);
+  let enviados = 0;
+  for (const r of rs || []) { const o = await tg('sendMessage', {chat_id: r.telegram_chat_id, text: textoAlerta(uso, SITE), parse_mode: 'HTML', disable_web_page_preview: true}); if (o?.ok) enviados++; }
+  if (enviados) await db.from('pms_bot_alertas').upsert({chave: 'armazenamento', nivel: n, enviado_em: new Date().toISOString()});
+  return {ok: true, avisou: enviados > 0};
+}
+
 Deno.serve(async req => {
   const url = new URL(req.url);
   if (url.searchParams.get('setup') === '1') return json(await configurar());
   if (url.searchParams.get('pdf')) return abrirPdf(url);
+  if (url.searchParams.get('armazenamento') === '1') return json(await alertaArmazenamento());
   let body: Rec = {};
   try { body = await req.json(); } catch { /* sem corpo */ }
   const tgHeader = req.headers.get('x-telegram-bot-api-secret-token');
