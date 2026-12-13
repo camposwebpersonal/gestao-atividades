@@ -154,3 +154,58 @@ export async function pdfPlanoDoSite(mod: Rec, JsPDF: any, logo: Logo | null, pl
   if (!planos.length || typeof mod.gerarPlanoAnualPdf !== 'function') return null;
   return gerarNoSite(mod, JsPDF, logo, {}, '', W => mod.gerarPlanoAnualPdf(planos, itens, secNome, opts));
 }
+
+// ── imagens do relatório institucional (capa do evento, fotos dos itens): o site as baixa no navegador; aqui, pela rede ──
+function medidas(b: Uint8Array): {w: number; h: number} | null {
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) { const v = new DataView(b.buffer, b.byteOffset); return {w: v.getUint32(16), h: v.getUint32(20)}; }
+  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) { i++; continue; }
+    const m = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return {h: (b[i + 5] << 8) | b[i + 6], w: (b[i + 7] << 8) | b[i + 8]};
+    i += 2 + len;
+  }
+  return null;
+}
+const PRIVADO = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[)/i;
+async function imagemDaWeb(url: string, site: string): Promise<Logo | null> {
+  try {
+    const u = new URL(url, site);
+    if (u.protocol !== 'https:' || PRIVADO.test(u.hostname)) return null;
+    const res = await fetch(u, {signal: AbortSignal.timeout(6000), redirect: 'follow'});
+    if (!res.ok || Number(res.headers.get('content-length') || 0) > 3_000_000) return null;
+    const d = new Uint8Array(await res.arrayBuffer());
+    if (d.length > 3_000_000) return null;
+    const m = medidas(d);
+    return m && m.w > 0 && m.h > 0 ? {d, ...m} : null;
+  } catch (_) { return null; }
+}
+
+/** Um evento só (um grupo de lançamentos, fora de Atendimentos) → o mesmo "Relatório institucional de atividade" do site
+ *  (Ricardo, 13/12/2026: "Faça assim"). Vários grupos, período cortado ou Atendimentos continuam no Relatório de demandas. */
+export async function pdfAtividadeDoSite(db: any, mod: Rec, JsPDF: any, logo: Logo | null, r: Relatorio, grupos: Grupo[], site: string) {
+  if (grupos.length !== 1 || grupos[0].modulo === 'atendimentos' || r.tipo !== 'itens' || r.cortados || typeof mod.gerarPdfAtividade !== 'function') return null;
+  const lib = tudoDaMulher(grupos);
+  const [sec] = (await lotes(db, 'atividades', 'id', [grupos[0].id])).map(x => comoSite(x, false, lib));
+  if (!sec || Number(sec.controle_pocos) === 1 || Number(extraOf(sec).controle_pocos) === 1) return null; // poços: PDF próprio no site
+  const ids = r.linhas.map(l => l.id);
+  if (!ids.length) return null;
+  const porOrdem = (a: Rec, b: Rec) => (Number(a.order_num) || 0) - (Number(b.order_num) || 0); // o site carrega tudo em order_num
+  const items = (await lotes(db, 'items', 'id', ids)).map(x => comoSite(x, true, lib)).sort(porOrdem);
+  const subitems = (await lotes(db, 'subitems', 'item_id', ids)).map(x => comoSite(x, true, lib)).sort(porOrdem);
+  const templates = (await lotes(db, 'field_templates', 'atividade_id', [sec.id])).filter(t => !isSensivel(t.field_name, lib)).sort(porOrdem);
+  const {data: secretarias} = await db.from('secretarias').select('id,name').limit(500);
+  const S = {secs: [sec], items, subitems, fieldTemplates: templates, secretarias: secretarias || []};
+  // Opções iguais às que já vêm marcadas na janela "Opções do PDF" do site (lista em blocos, com imagens e todos os campos).
+  const efFields = [...new Set(templates.map(t => String(t.field_name)))];
+  const opts = {actCov: true, actResp: true, itemCov: true, itemResp: true, subResp: true, efFields, tableMode: false, showCards: true, showRanking: false,
+    sepField: '', sepVal: '', onlySep: false, showCreated: false, showUpdated: false, orientation: 'auto', layout: 'blocos', perRow: 1, fieldCols: 0,
+    scope: 'todos', pickIds: null, filters: null, filterLabel: [r.semPeriodo ? '' : 'Período: ' + r.periodo.label, r.filtros].filter(Boolean).join(' · ')};
+  const cache = new Map<string, Promise<Logo | null>>();
+  const loadB64 = (url: string) => {
+    if (/logo_sertania/i.test(String(url))) return Promise.resolve(logo);
+    if (!cache.has(url)) cache.set(url, imagemDaWeb(String(url), site));
+    return cache.get(url)!;
+  };
+  return gerarNoSite(mod, JsPDF, logo, S, '', W => mod.gerarPdfAtividade(sec.id, opts, {S: W.S, loadB64}));
+}

@@ -12,7 +12,7 @@ import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
-import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite} from './site.ts';
+import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite} from './site.ts';
 import {pedePlano, lerPedidoPlano, acharPlano, filtrarPlano, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
@@ -213,8 +213,10 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
       if (r.tipo === 'itens' || (r.tipo === 'contas' && !r.cortados)) {
         try {
           const mod = await codigoDoSite(SITE);
+          // Um evento só (ex.: "relatório da Expocose 52"): o Relatório institucional de atividade do site (Ricardo, 13/12/2026).
           const doSite = !mod ? null : r.tipo === 'contas' ? await pdfContasDoSite(db, mod, jsPDF, logo, r, grupos, hojeRecife())
-            : await pdfDemandasDoSite(db, mod, jsPDF, logo, r, grupos, sel.f || {});
+            : (await pdfAtividadeDoSite(db, mod, jsPDF, logo, r, grupos, SITE).catch(e => { console.warn('Relatório institucional falhou:', String(e?.message || e)); return null; }))
+              || await pdfDemandasDoSite(db, mod, jsPDF, logo, r, grupos, sel.f || {});
           if (doSite?.bytes?.length) { pdf = doSite.bytes; modelo = 'site'; if (doSite.nome) arquivo = doSite.nome; }
         } catch (e) { console.warn('PDF do site falhou; vai o do bot:', String((e as Error).message || e)); }
       }

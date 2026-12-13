@@ -1,5 +1,5 @@
-const CACHE_NAME = 'gestao-pms-v377';
-// assets-hash: 008ae7d1f9c0 (gerado por tools/stamp-versions.mjs — não editar)
+const CACHE_NAME = 'gestao-pms-v379';
+// assets-hash: 0d9d7e1ea5c1 (gerado por tools/stamp-versions.mjs — não editar)
 const STATIC_ASSETS = [
   'index.html',
   'login.html',
@@ -39,6 +39,7 @@ const STATIC_ASSETS = [
   'js/supabase-status.js',
   'js/demand-report.js',
   'js/demand-pdf.js',
+  'js/atividade-pdf.js',
   'js/pdf-records.js',
   'js/record-fields.js',
   'js/report-options.js',
