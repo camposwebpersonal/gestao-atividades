@@ -164,13 +164,14 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string, logo: Logo
   // Colunas vazias somem sozinhas; larguras pelo conteúdo (igual a js/pdf-tabela.js do site).
   const comGrupo = !r.umGrupo && r.grupos.length > 1, comResp = !r.semResponsavel;
   const curta = (c: string) => /^(valor|quantidade|itens|vencimento|fatura|tipo|m[eê]s|c[oó]digo|data)$/i.test(c.trim());
-  const base = (sit: Col): Col[] => [{h: 'Nº', right: true, fixed: true, keep: true}, {h: rot.nome, bold: true, keep: true}, ...(comGrupo ? [{h: rot.grupo}] : []), {h: rot.criado, fixed: true}, sit,
-    ...(comResp ? [{h: 'Responsável'}] : []), ...r.colunas.map(c => ({h: c, right: /^(valor|quantidade)$/i.test(c.trim()), fixed: curta(c)}))];
+  // ordem pedida pelo Ricardo (13/12/2026): Nº, Lançamento, Responsável, Aberto em, Concluído em/Situação
+  const base = (sit: Col): Col[] => [{h: 'Nº', right: true, fixed: true, keep: true}, {h: rot.nome, bold: true, keep: true}, ...(comGrupo ? [{h: rot.grupo}] : []), ...(comResp ? [{h: 'Responsável'}] : []), {h: rot.criado, fixed: true}, sit,
+    ...r.colunas.map(c => ({h: c, right: /^(valor|quantidade)$/i.test(c.trim()), fixed: curta(c)}))];
   // Cada lançamento é uma linha; os subitens dele vêm logo abaixo, cada um na sua própria linha da tabela:
   // título recuado na coluna do lançamento, situação (ou data de conclusão) e responsável nas colunas deles.
   const linha = (sit: (l: {situacao: string; tom: Linha['tom']}) => string) => (l: Linha, i: number): Row[] => [
-    {tom: l.tom, det: l.detalhes, g: i, cells: [String(i + 1), l.nome, ...(comGrupo ? [l.grupo] : []), l.criado, sit(l), ...(comResp ? [l.responsavel || '—'] : []), ...l.campos.map(v => v || '—')]},
-    ...(l.subs || []).map((s): Row => ({tom: s.tom, sub: s.nivel + 1, g: i, cells: ['', s.nome, ...(comGrupo ? [''] : []), '', sit(s), ...(comResp ? [s.responsavel] : []), ...l.campos.map(() => '')]})),
+    {tom: l.tom, det: l.detalhes, g: i, cells: [String(i + 1), l.nome, ...(comGrupo ? [l.grupo] : []), ...(comResp ? [l.responsavel || '—'] : []), l.criado, sit(l), ...l.campos.map(v => v || '—')]},
+    ...(l.subs || []).map((s): Row => ({tom: s.tom, sub: s.nivel + 1, g: i, cells: ['', s.nome, ...(comGrupo ? [''] : []), ...(comResp ? [s.responsavel] : []), '', sit(s), ...l.campos.map(() => '')]})),
   ];
   const abertos = r.linhas.filter(l => !l.concluido).sort((a, b) => (a.tom === 'late' ? 0 : 1) - (b.tom === 'late' ? 0 : 1));
   const feitos = r.linhas.filter(l => l.concluido);

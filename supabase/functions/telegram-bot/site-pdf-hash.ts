@@ -1,2 +1,2 @@
 // GERADO por tools/bot-pdf-site.mjs. Impressão digital do site-pdf.js que o bot aceita rodar.
-export const SITE_PDF_SHA256 = '47e9de77cee37b393424d9bf84910f04a22d72a54b9867befb2a1f5a45c2778d';
+export const SITE_PDF_SHA256 = '109b124b3580f2ee0be4951edd4a50c6e0ec648e34d00df5a04fde53264deb30';

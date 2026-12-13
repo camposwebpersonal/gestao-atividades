@@ -169,12 +169,12 @@ export async function gerarPdfRelatorio(secId, campo, opts = {}) {
       font(7.8, true, C.green); doc.text(`${plural(g.recs.length, unitTxt[0], unitTxt[1])} · ${pct(g.recs.length, total)}`, mx + cw - 3, y + 4.8, {align: 'right'});
       y += 8.5;
       const cols = [{h: 'Nº', right: true, fixed: true, keep: true}, {h: unit === 'sub' ? 'Subitem' : 'Lançamento', bold: true, keep: true, maxLinhas: 7},
-        ...(showParent ? [{h: 'Item'}] : []), {h: 'Aberto em', fixed: true}, {h: 'Situação', pill: true, fixed: true, keep: true},
-        ...(campo === 'responsaveis' ? [] : [{h: 'Responsável'}]), ...rotulos.map(h => ({h}))];
+        ...(showParent ? [{h: 'Item'}] : []), ...(campo === 'responsaveis' ? [] : [{h: 'Responsável'}]), {h: 'Aberto em', fixed: true}, {h: 'Situação', pill: true, fixed: true, keep: true},
+        ...rotulos.map(h => ({h}))];
       const rows = g.recs.map((r, i) => {
         const situ = groupValues(r, '__situacao')[0], cs = camposDe(r);
-        return {tom: tomDe(situ), cells: [String(i + 1), r.description || '', ...(showParent ? [parentName.get(r.item_id) || ''] : []), br(recordDay(r, 'lancamento')), situ,
-          ...(campo === 'responsaveis' ? [] : [r.responsaveis || '']), ...rotulos.map(l => cs.find(f => f.label === l)?.value || '')]};
+        return {tom: tomDe(situ), cells: [String(i + 1), r.description || '', ...(showParent ? [parentName.get(r.item_id) || ''] : []), ...(campo === 'responsaveis' ? [] : [r.responsaveis || '']), br(recordDay(r, 'lancamento')), situ,
+          ...rotulos.map(l => cs.find(f => f.label === l)?.value || '')]};
       });
       y = tabelaCompacta(doc, {x: mx, y, w: cw, top: topoFolha, bottom: BOTTOM, cols, rows, novaFolha: () => ccn.header(doc, {W, title, sub, logo})}) + 5;
     }

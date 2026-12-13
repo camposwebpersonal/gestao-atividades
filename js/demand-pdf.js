@@ -113,11 +113,15 @@ export async function generateDemandPdf(secId, opts) {
   };
   const dataDe = t => (String(t || '').match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0];
   const lista = (blocosLista, feito, titulo) => {
-    const recs = blocosLista.flat(), {campos, outros} = montarColunas(recs);
+    const recs = blocosLista.flat(), {campos: todos, outros} = montarColunas(recs);
+    // Responsável logo depois do Pedido, antes de "Aberto em" (pedido do Ricardo, 13/12/2026)
+    const ehResp = h => /^respons[aá]ve(l|is)$/i.test(String(h).trim());
+    const resp = todos.filter(ehResp), campos = todos.filter(h => !ehResp(h));
     const notas = opts.includeNotes !== false && recs.some(r => r.note) || recs.some(r => r.meta);
     const cols = [
       {h: 'Nº', right: true, fixed: true, keep: true},
       {h: 'Pedido', bold: true, keep: true, min: 30, maxLinhas: 7},
+      ...resp.map(h => ({h})),
       {h: 'Aberto em', fixed: true},
       ...(feito ? [{h: 'Concluído em', fixed: true, tone: [15, 95, 50]}] : [{h: 'Situação', pill: true, fixed: true}, {h: 'Aguarda', fixed: true, right: true}]),
       ...campos.map(h => ({h})),
@@ -141,7 +145,7 @@ export async function generateDemandPdf(secId, opts) {
       }
       const obs = [r.note, r.meta].filter(Boolean).join(' · ');
       return {sub: r.level > 0, tom, cells: [
-        String(i + 1) + String(r.num || '').replace(/^\d+/, ''), r.title, r.level ? '' : fmtDay(r.createdAt),
+        String(i + 1) + String(r.num || '').replace(/^\d+/, ''), r.title, ...resp.map(val), r.level ? '' : fmtDay(r.createdAt),
         ...(feito ? [dataDe((bs.find(x => x.tone === 'done') || {}).text) || '—'] : [situ, r.level ? '' : aguarda]),
         ...campos.map(val),
         ...(outros.length ? [outros.map(l => val(l) && l + ': ' + val(l)).filter(Boolean).join(' · ')] : []),
