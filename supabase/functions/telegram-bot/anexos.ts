@@ -145,6 +145,12 @@ const subsDe = (p: Pacote) => [...new Set(p.anexos.map(a => a.sub).filter(Boolea
 export const legendaArquivo = (a: Anexo) => `📄 ${esc(cut(a.nome, 100))}${a.sub ? `\n↳ ${esc(cut('Subitem: ' + a.sub, 120))}` : ''}${a.pagina ? `\n📑 Página ${a.pagina}` : ''}`;
 /** Legenda de um pacote (vai na primeira foto do álbum ou no PDF). */
 export function legenda(p: Pacote, n: number, r: Relatorio) {
+  const t = legendaBase(p, n, r);
+  // Secretaria da Mulher (liberada em 13/12/2026 para quem tem acesso): a primeira linha, que aparece na notificação, não traz nome.
+  return protegido(p, r) ? cut(`🔒 <b>Anexo ${n}</b> · Secretaria da Mulher\n${t}`, 1000) : t;
+}
+export const protegido = (p: Pacote, r: Relatorio) => /mulher/.test(norm(`${r.secretaria || ''} ${r.titulo || ''} ${p.linhas.map(l => l.grupo).join(' ')}`));
+function legendaBase(p: Pacote, n: number, r: Relatorio) {
   const rot = r.rot;
   if (p.linhas.length === 1) {
     const l = p.linhas[0];

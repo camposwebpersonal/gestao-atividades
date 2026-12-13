@@ -2,7 +2,7 @@
 // Quem pede só vê o que pode ver:
 //  • Telegram ligado ao login do site (/vincular): o mesmo acesso da pessoa no site (pms_bot_grupos).
 //  • Sem login ligado: os espaços de Demandas do alcance do cadastro de avisos (mesma regra de noAlcance).
-// Dados protegidos nunca saem: cadastros, Secretaria da Mulher, contatos e documentos pessoais.
+// Dados protegidos nunca saem: cadastros, contatos e documentos pessoais. A Secretaria da Mulher só sai para login ligado com acesso a ela.
 import {limitesUtc, norm, hojeRecife, br, noPeriodo, filtrosLabel, lerFiltros, lerPeriodo, lerFormato, acharAlvo, palavrasChave, type Periodo, type Filtro, type Situacao, type Formato} from './periodo.ts';
 
 type Rec = Record<string, any>;
@@ -50,13 +50,16 @@ export const reais = (n: number) => 'R$ ' + n.toLocaleString('pt-BR', {minimumFr
 const SENSIVEL = /contato|telefone|fone|celular|whats|cpf|\brg\b|identidade|nis\b|cartao sus|cns\b|e ?mail|nascimento|renda|senha|pix|conta bancaria|agencia|documentos? drive|endereco residencial/;
 export const isSensivel = (nome: string) => SENSIVEL.test(norm(nome));
 
-/** Espaços que nunca saem pelo Telegram: cadastros e tudo da Secretaria da Mulher (dados protegidos). */
-function bloqueado(g: Rec, secName: string, modulo: string) {
-  if (String(g.id).startsWith('cad-')) return true;
-  // nome do espaço também conta: "VEÍCULO DA MULHER" fica na Frota, sem secretaria ligada, e é da Secretaria da Mulher.
-  if (norm(secName).includes('mulher') || norm(modulo).includes('mulher') || norm(g.name).includes('mulher') || modulo === 'cadastros') return true;
+/** Espaços que não saem pelo Telegram: cadastros sempre; a Secretaria da Mulher só sem login ligado.
+ *  Desde 13/12/2026 (Ricardo): com login ligado, a Secretaria da Mulher sai inteira para quem tem acesso a ela no site
+ *  (pms_bot_grupos aplica a mesma permissão do site). Campos de contato e documento continuam fora (isSensivel). */
+export function bloqueado(g: Rec, secName: string, modulo: string, comLogin = false) {
+  if (String(g.id).startsWith('cad-') || modulo === 'cadastros') return true;
   const ef = extraOf(g);
-  return ef.modulo === 'cadastros' || !!ef.mulher_cadastro || !!ef.mulher_levantamento;
+  if (ef.modulo === 'cadastros') return true;
+  if (comLogin) return false;
+  // nome do espaço também conta: "VEÍCULO DA MULHER" fica na Frota, sem secretaria ligada, e é da Secretaria da Mulher.
+  return norm(secName).includes('mulher') || norm(modulo).includes('mulher') || norm(g.name).includes('mulher') || !!ef.mulher_cadastro || !!ef.mulher_levantamento;
 }
 const tipoDo = (modulo: string): Tipo => (modulo === 'contas' ? 'contas' : modulo === 'estoque' ? 'estoque' : 'itens');
 
@@ -79,7 +82,7 @@ export async function acesso(db: any, dest: Rec): Promise<Grupo[]> {
   const out: Grupo[] = [];
   const add = (g: Rec, modulo: string) => {
     const secName = g.demanda_secretaria_id ? sec.get(g.demanda_secretaria_id) || '' : '';
-    if (bloqueado(g, secName, modulo)) return;
+    if (bloqueado(g, secName, modulo, !!dest.user_id)) return;
     const porSec = modulo === 'atendimentos' && g.demanda_secretaria_id && secName;
     out.push({id: g.id, name: String(g.name || 'Sem nome').trim(), modulo, tipo: tipoDo(modulo),
       secId: porSec ? g.demanda_secretaria_id : 'mod:' + modulo, secName: porSec ? secName : (MODULOS[modulo]?.label || modulo)});

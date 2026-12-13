@@ -160,11 +160,12 @@ assert.deepEqual(listaDecide.map(g => g.id), ['g4'], 'com lista, vale a lista (i
 
 // ---- Telegram ligado ao login do site: o mesmo acesso do site, menos o que é protegido
 const adm = await acesso(db, {user_id: 'u-admin', escopo: 'grupo', escopo_id: 'g4'});
-assert.deepEqual(adm.map(g => g.id).sort(), [EXTINTORES_ID, 'g1', 'gf', 'gk'].sort(), 'site decide; Mulher e cadastros continuam fora');
+assert.deepEqual(adm.map(g => g.id).sort(), [EXTINTORES_ID, 'g1', 'gf', 'gk', 'gm'].sort(), 'site decide; Mulher sai para quem tem acesso no site; cadastros continuam fora');
 assert.equal(adm.find(g => g.id === 'gk').tipo, 'contas');
 assert.equal(adm.find(g => g.id === 'gf').secId, 'mod:frota');
 const comum = await acesso(db, {user_id: 'u-comum', escopo: 'todos'});
 assert.deepEqual(comum.map(g => g.id), ['g4'], 'login ligado: o alcance dos avisos não amplia o acesso do site');
+assert.ok(!comum.some(g => g.id === 'gm'), 'login sem acesso à Secretaria da Mulher no site: não vê pelo bot');
 
 // ---- filtros escritos
 assert.deepEqual(lerFiltros('saneamento novembro só pendentes pdf').f, {sit: 'pend'});

@@ -9,12 +9,14 @@
 // Segredo: TELEGRAM_BOT_TOKEN (o mesmo dos avisos).
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {jsPDF} from 'npm:jspdf@2.5.2';
-import {periodo, ultimosMeses, lerDatas, filtrosLabel, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
+import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
 import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite} from './site.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
+import {ehPedidoDeLancamento} from './lancar.ts';
 import {anexoRecebido, textoRecebido, botao as botaoLancar, type Ctx as CtxLancar} from './lancar-fluxo.ts';
+import {ehPergunta, limparPergunta, perguntaGeral, pedeUsuarios, respostaCurta, textoNaoEntendi, textoUsuarios} from './pergunta.ts';
 import {lerUso, nivel, pctDe, deveAvisar, textoAlerta, pedeEspaco, textoUso, TEXTO_SO_ADMIN, LIMITE_ARQUIVOS, LIMITE_BANCO, RICARDO_USER_ID} from './armazenamento.ts';
 
 // Brasão da Prefeitura para o timbre dos PDFs: baixado do site uma vez e guardado enquanto a função estiver de pé.
@@ -326,6 +328,8 @@ Ou escreva o pedido do seu jeito, por exemplo:
 • <i>saneamento novembro completo</i> (com subitens, observações e quem criou e editou)
 • <i>frota este ano quem criou</i>
 
+💬 <b>Perguntas</b>: pergunte do seu jeito, por exemplo <i>quantos pendentes no saneamento?</i>, <i>o que está atrasado?</i> ou <i>quanto deu a conta de luz em novembro?</i> Eu respondo só sobre o que o seu login vê no site.
+
 💾 <b>Espaço do site</b> (só administrador): pergunte <i>quanto espaço o site está usando?</i>
 
 📎 <b>Fotos e PDFs</b>: depois de um relatório, toque em <b>📎 Ver anexos</b> ou escreva, por exemplo, <i>manda as fotos</i> ou <i>comprovantes das contas de água</i>.
@@ -341,7 +345,7 @@ const EXEMPLO: Record<string, string> = {contas: 'contas de água de Henrique Di
 async function pedidoEscrito(chat: string, dest: Rec, st: Rec, txt: string) {
   const grupos = await meus(dest);
   const e = entender(txt, grupos, !!st.sel?.sec);
-  if (e.acao === 'nao_achei') return send(chat, `Não encontrei essa área entre as que você pode ver. 🙂\nToque em <b>📊 Pedir relatório</b> para escolher pelos botões, ou escreva, por exemplo: <i>saneamento novembro pdf</i>.${dest.user_id ? '' : DICA_VINCULAR}`, MENU_KB);
+  if (e.acao === 'nao_achei') return send(chat, textoNaoEntendi(grupos, await ehAdmin(dest), !dest.user_id) + '\n\nOu toque em <b>📊 Pedir relatório</b> para escolher pelos botões.', MENU_KB);
   if (e.acao === 'sem_acesso') {
     const nome = MODULOS[e.modulo]?.label || e.modulo, ex = EXEMPLO[e.modulo] || 'contas de água a pagar pdf';
     if (dest.user_id) return send(chat, `🔒 O seu login do site não tem acesso a <b>${esc(nome)}</b>, por isso o bot também não mostra esses relatórios. Quem administra o site pode liberar esse acesso no seu usuário.`, MENU_KB);
@@ -420,6 +424,7 @@ async function aoReceber(update: Rec) {
     }
     if (d.startsWith('p:')) { if (!periodo(d.slice(2))) return passoPeriodo(chat, msgId, dest, st); st.sel = {...(st.sel || {}), per: d.slice(2)}; await gravarEstado(chat, dest, st); return passoFormato(chat, msgId, dest, st); }
     if (d.startsWith('f:')) return gerar(chat, msgId, dest, st, d.slice(2) as Formato);
+    if (d === 'x:t') { if (st.last?.sel) st.sel = {...st.last.sel}; return gerar(chat, null, dest, st, 't'); }
     if (d === 'x:p') { if (st.last?.sel) st.sel = {...st.last.sel}; return gerar(chat, null, dest, st, 'p'); }
     // filtros
     if (d === 'fl' || d === 'fo' || d === 'fc' || /^f[stx]:/.test(d)) {
@@ -492,6 +497,7 @@ async function aoReceber(update: Rec) {
     return passoFormato(chat, null, dest, st);
   }
   if (txt && !txt.startsWith('/') && pedeEspaco(txt)) return respostaEspaco(chat, dest);
+  if (!st.await && ehPergunta(txt) && !pedeAnexo(txt) && !ehPedidoDeLancamento(txt)) return responderPergunta(chat, dest, st, txt);
   if (!st.await && await textoRecebido(lanc, chat, dest, st, txt)) return;
   if (/^\/(relatorio|relatório)\b/i.test(txt) && txt.split(/\s+/).length > 1) return pedidoEscrito(chat, dest, st, txt.replace(/^\/\S+\s*/, ''));
   if (/^\/(relatorio|relatório|menu)\b|^📊|^(menu|relat[oó]rios?)$/i.test(txt) || /^\/start\b/.test(txt)) {
@@ -558,6 +564,43 @@ async function testeAutorizado(req: Request) {
 
 /** Chamado uma vez por dia pelo agendador do banco: avisa o Ricardo quando o espaço do plano grátis passa de 70%.
  *  Pode ser chamado por qualquer um sem risco: só manda mensagem quando o nível sobe ou uma vez por semana, e não devolve dados. */
+const ehAdmin = async (dest: Rec) => !!dest.user_id && (await db.rpc('pms_bot_user_is_admin', {p_user: String(dest.user_id)})).data === true;
+
+/** Pergunta livre: responde com os números, dentro do que o login de quem pergunta pode ver no site. */
+async function responderPergunta(chat: string, dest: Rec, st: Rec, txt: string) {
+  const grupos = await meus(dest), admin = await ehAdmin(dest);
+  if (pedeUsuarios(txt)) {
+    if (!admin) return send(chat, '🔒 A lista de usuários do site fica só com o administrador. 🙂', MENU_KB);
+    // Mesma regra de pms_bot_user_is_admin: role 'admin' ou is_admin.
+    const {data: us} = await db.from('users').select('display_name,role,is_admin').limit(2000);
+    const lista = (us || []).map((u: Rec) => ({nome: u.display_name, admin: u.role === 'admin' || u.is_admin === true}));
+    return send(chat, textoUsuarios(lista, SITE), MENU_KB);
+  }
+  const limpo = limparPergunta(txt) || txt;
+  const e = entender(limpo, grupos, false);
+  let sel: Sel | null = null;
+  if (e.acao === 'pronto') sel = e.sel;
+  else if (e.acao === 'sem_acesso' || e.acao === 'qual') return pedidoEscrito(chat, dest, st, limpo);
+  else if (perguntaGeral(txt) && grupos.some(g => g.tipo === 'itens' && !ehModulo(g.secId))) {
+    const f = lerFiltros(limpo).f;
+    sel = {sec: '*', grp: '*', per: lerPeriodo(txt)?.code, f: Object.keys(f).length ? f : undefined};
+  }
+  if (!sel) return send(chat, textoNaoEntendi(grupos, admin, !dest.user_id), MENU_KB);
+  if (!sel.per) sel.per = 'tudo';
+  const p = periodo(sel.per), gs = p ? escolhidos(grupos, sel) : [];
+  if (!p || !gs.length) return send(chat, textoNaoEntendi(grupos, admin, !dest.user_id), MENU_KB);
+  const umaHora = new Date(Date.now() - 3600_000).toISOString();
+  const {count} = await db.from('telegram_relatorios_log').select('id', {count: 'exact', head: true}).eq('recipient_id', dest.id).gte('created_at', umaHora);
+  if ((count || 0) >= LIMITE_HORA) return send(chat, '⏳ Você já fez muitas perguntas nesta hora. Tente de novo daqui a pouco.');
+  await tg('sendChatAction', {chat_id: chat, action: 'typing'});
+  const r = await montar(db, gs, p, Date.now(), sel.f || {});
+  const label = `${r.umGrupo ? r.titulo : r.titulo.replace(/^Todos os espaços · /, '')} · ${r.semPeriodo ? 'agora' : p.curto}${r.filtros ? ' · ' + r.filtros : ''}`;
+  st.sel = {...sel}; st.last = {sel: {...sel, fmt: undefined}, label}; st.pend = false; await gravarEstado(chat, dest, st);
+  const kb = {inline_keyboard: r.total ? [[btn('📝 Ver a lista', 'x:t'), btn('📄 Em PDF', 'x:p')], [btn('🔎 Filtrar', 'fl'), btn('🗓️ Outro período', 'bp')]] : [[btn('🗓️ Outro período', 'bp'), btn('📊 Novo relatório', 'm')]]};
+  await send(chat, respostaCurta(r, r.semPeriodo || sel.per === 'tudo' ? 'Situação de agora (todo o período)' : p.label), kb);
+  await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo: cut(`Pergunta · ${r.titulo}`, 200), periodo: r.periodo.label, formato: 'q', linhas: r.total, status: 'enviado', detalhe: null});
+}
+
 /** Pergunta escrita sobre o espaço do site: só para quem é administrador no site (ex.: RCAMPOS). */
 async function respostaEspaco(chat: string, dest: Rec) {
   const {data: adm} = dest.user_id ? await db.rpc('pms_bot_user_is_admin', {p_user: String(dest.user_id)}) : {data: false};
