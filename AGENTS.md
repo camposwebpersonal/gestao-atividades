@@ -858,3 +858,12 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
   Depois o fluxo baixa o banco do Dropbox, restaura num Supabase local e confere linhas por tabela.
 - Guia completo e restauração: `docs/BACKUP.md`. Segredos só em GitHub Actions secrets; repo público, então
   o log não pode mostrar dados, nomes de arquivos ou segredos.
+
+## 📎 Anexos (PDF ou imagem) em qualquer lançamento (pedido do Ricardo, 13/12/2026)
+- Código: `js/anexos.js` + `css/anexos.css` (carrega depois de `js/contas-facil.js`). Não mexa em `js/contas-facil.js` para isso: o bot do Telegram empacota aquele arquivo e o teste do pacote falha.
+- Banco: `public.anexos` (1 linha por arquivo; `path` = `<atividade_id>/<aaaa>/<mm>/<uuid>.<ext>`; `sha256` único por espaço, então o mesmo arquivo nunca é guardado duas vezes) e `public.anexo_links` (`entidade` = conta|item|subitem, `entidade_id`, `anexo_id`, `pagina` opcional). Um PDF de fatura agrupada = 1 arquivo e N ligações.
+- Segurança: bucket privado `anexos` (10 MB, PDF/JPG/PNG/WEBP); RLS e Storage exigem `atividade_id`/1ª pasta em `pms_my_group_ids()`; ligação só para lançamento do mesmo espaço (`anexo_espaco_do_lancamento`). Ver/baixar só por link assinado de 10 min.
+- Todo acesso ao armazenamento passa por `window.anexosCofre` (enviar / link / apagar). Para mudar para outro serviço (ex.: Cloudflare R2, 10 GB grátis) troque só esse objeto e copie os arquivos.
+- Fotos são diminuídas no aparelho (1600 px, JPEG 0,72). Admin recebe aviso no site, 1 vez por dia, quando o armazenamento passa de 70% do plano grátis.
+- Novo tipo de lançamento: acrescente a entidade no CHECK de `anexo_links` e em `anexo_espaco_do_lancamento`, ponha `${window.anexoSlot?window.anexoSlot('<entidade>',id):''}` no cartão e embrulhe o salvar com o mesmo padrão de `embrulharSalvar`.
+- Testes: `tests/anexos.test.cjs` e `tests/anexos.browser.cjs`.
