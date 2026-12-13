@@ -79,6 +79,7 @@ jobs:
             run W=$w node tests/contas-facil.browser.cjs
             run W=$w node tests/anexos.browser.cjs
             run W=$w node tests/ajuda-robo.browser.cjs
+            run W=$w node tests/mulher-atendimentos.browser.cjs
           done
           run W=768 node tests/ajuda-robo.browser.cjs   # tablet
           run W=390 node tests/offline-campo.browser.cjs   # campo sem internet
@@ -86,3 +87,11 @@ jobs:
             run W=390 node tests/$t.browser.cjs
           done
           if [ -n "$fails" ]; then echo "::error::Falharam:$fails"; exit 1; fi
+      - name: Prints das telas novas (para conferir)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: telas
+          path: /tmp/mulher-atend-*.png
+          if-no-files-found: ignore
+          retention-days: 3
