@@ -35,7 +35,7 @@
 <script src="js/vendor/qrcode.js?v=2b135d3d"></script>
 <script src="js/blocos.js?v=6e62ae5d"></script>
 <script src="js/universo.js?v=b635de12"></script>
-<script src="js/mulher-home.js?v=4eb0d01e"></script>
+<script src="js/mulher-home.js?v=4b2f4f27"></script>
 <script src="js/secretaria-mulher.js?v=1d695e21"></script>
 <script src="js/mulher-atendimentos.js?v=6ad1e08c"></script>
 <script src="js/link-conferencia.js?v=f5d8f1cf"></script>
@@ -476,6 +476,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/multi-nest.css?v=298e5d2e">
 <link rel="stylesheet" href="css/record-fields.css?v=9f5c73c8">
 <link rel="stylesheet" href="css/whatsapp-avisos.css?v=89f67f38">
+<link rel="stylesheet" href="css/plano-anual.css?v=e4bda393">
 <link rel="stylesheet" href="css/bulk-compact.css?v=1f397407">
 <link rel="stylesheet" href="css/image-viewer.css?v=b3b2bf04">
 <link rel="stylesheet" href="css/universo.css?v=81e51842">
@@ -514,6 +515,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
   <div id="navmenu">
     <button class="nav-btn active sidebar-home" id="nav-mod" onclick="setView('mod')">⌂ Visão geral</button>
     <button class="nav-btn sidebar-map" id="nav-map" onclick="setView('map')">⌖ Mapa geral</button>
+    <button class="nav-btn sidebar-map" id="nav-plano" style="display:none" onclick="openPlanoAnual()">🎯 Plano anual 2027</button>
     <button class="sidebar-search-launch" type="button" onclick="abrirBuscaGlobalMobile()"><span>⌕</span><span><b>Buscar no sistema</b><small>Pessoas, grupos, lançamentos…</small></span><kbd>Ctrl K</kbd></button>
     <div class="sidebar-heading"><span>Áreas operacionais</span><div class="sidebar-heading-actions"><button id="sidebar-organize" type="button" hidden onclick="openMenuOrganizer()" title="Renomear, reordenar ou remover itens do menu">⚙ Organizar</button><button id="sidebar-close" type="button" aria-label="Fechar menu" onclick="closeSidebar()">×</button></div></div>
     <div id="sidebar-modules" aria-label="Áreas operacionais"></div>
@@ -589,13 +591,14 @@ import {reportDateTime} from './js/demand-report.js?v=cc16a0b3';
 import {customFields,controlFields,commonValues,isSystemKey} from './js/record-fields.js?v=5c92756d';
 import {drawRecordsTable,drawCommonBox,drawCompactHeader} from './js/pdf-records.js?v=71d7bd18';
 import './js/modal-context.js?v=e2d49ca2';
-import './js/nav-trail.js?v=9656fcba';
+import './js/nav-trail.js?v=dcb9d7d2';
 import './js/group-extras.js?v=0461764f';
 import './js/search-reveal.js?v=cd881ca9';
 import './js/mass-select.js?v=aec6c75f';
 import './js/mail-settings.js?v=cc25a98b';
 import './js/pwned-check.js?v=e0db86b9';
 import './js/whatsapp-avisos.js?v=96e5840c';
+import './js/plano-anual.js?v=952a999a';
 import './js/telegram-vincular.js?v=b79eb098';
 import {recordSecretary,secretaryIsFixed} from './js/record-context.js';
 import './js/field-labels.js?v=b924ccca';
@@ -2984,7 +2987,7 @@ async function _saveSupabaseStatusPermission(userId,allowed){
 window._saveSupabaseStatusPermission=_saveSupabaseStatusPermission;
 function _generalUserPermissions(u){
   const p=u?.permissoes||{},statusAllowed=_statusPermissionForUser(u),ownerAccount=String(u?.email||'').trim().toLowerCase()===_statusOwnerEmail,canManage=_isStatusOwner();
-  return `<section class="user-form-section user-general-permissions"><div class="user-general-permissions-heading"><div><span>CONTROLES PRINCIPAIS</span><h3>Permissões gerais</h3><p>Defina rapidamente o que este usuário pode criar, alimentar e excluir.</p></div><b>Sempre visível</b></div><div class="user-general-permissions-grid"><label class="permission-create-groups"><input type="checkbox" id="usr-can-create-groups" ${p.pode_criar_grupos===true?'checked':''}><span><strong>Permitir criar grupos de lançamento</strong><small>Permite criar novos grupos nas áreas e secretarias liberadas.</small></span></label><label class="permission-create-groups permission-delete-groups"><input type="checkbox" id="usr-can-delete-groups" ${p.pode_excluir_grupos===true?'checked':''}><span><strong>Permitir excluir grupos de lançamento</strong><small>Envia qualquer grupo permitido para a lixeira, inclusive grupos de entrada de campo.</small></span></label><label class="permission-create-groups permission-create-items"><input type="checkbox" id="usr-can-create-items" ${p.pode_criar_itens!==false?'checked':''}><span><strong>Permitir criar itens e subitens</strong><small>Inclui subitens em qualquer profundidade, sem limitar a alimentação do sistema.</small></span></label><label class="permission-create-groups permission-delete-items"><input type="checkbox" id="usr-can-delete-items" ${p.pode_excluir_itens!==false?'checked':''}><span><strong>Permitir excluir itens e subitens</strong><small>Envia lançamentos e seus descendentes para a lixeira.</small></span></label><label class="permission-create-groups permission-trash-access"><input type="checkbox" id="usr-can-view-trash" ${p.pode_ver_lixeira===true?'checked':''}><span><strong>Visualizar a lixeira</strong><small>Consulta registros excluídos; restauração definitiva continua administrativa.</small></span></label><label class="permission-create-groups permission-supabase-status"><input type="checkbox" id="usr-can-view-supabase-status" ${statusAllowed?'checked':''} ${(ownerAccount||!canManage)?'disabled':''}><span><strong>Visualizar status do Supabase</strong><small>${ownerAccount?'Acesso permanente da conta RCAMPOS.':canManage?'Mostra uso do banco, armazenamento, fotos, limites e saúde do projeto.':'Somente RCAMPOS pode alterar esta permissão.'}</small></span></label></div></section>`;
+  return `<section class="user-form-section user-general-permissions"><div class="user-general-permissions-heading"><div><span>CONTROLES PRINCIPAIS</span><h3>Permissões gerais</h3><p>Defina rapidamente o que este usuário pode criar, alimentar e excluir.</p></div><b>Sempre visível</b></div><div class="user-general-permissions-grid"><label class="permission-create-groups"><input type="checkbox" id="usr-can-create-groups" ${p.pode_criar_grupos===true?'checked':''}><span><strong>Permitir criar grupos de lançamento</strong><small>Permite criar novos grupos nas áreas e secretarias liberadas.</small></span></label><label class="permission-create-groups permission-delete-groups"><input type="checkbox" id="usr-can-delete-groups" ${p.pode_excluir_grupos===true?'checked':''}><span><strong>Permitir excluir grupos de lançamento</strong><small>Envia qualquer grupo permitido para a lixeira, inclusive grupos de entrada de campo.</small></span></label><label class="permission-create-groups permission-create-items"><input type="checkbox" id="usr-can-create-items" ${p.pode_criar_itens!==false?'checked':''}><span><strong>Permitir criar itens e subitens</strong><small>Inclui subitens em qualquer profundidade, sem limitar a alimentação do sistema.</small></span></label><label class="permission-create-groups permission-delete-items"><input type="checkbox" id="usr-can-delete-items" ${p.pode_excluir_itens!==false?'checked':''}><span><strong>Permitir excluir itens e subitens</strong><small>Envia lançamentos e seus descendentes para a lixeira.</small></span></label><label class="permission-create-groups permission-trash-access"><input type="checkbox" id="usr-can-view-trash" ${p.pode_ver_lixeira===true?'checked':''}><span><strong>Visualizar a lixeira</strong><small>Consulta registros excluídos; restauração definitiva continua administrativa.</small></span></label><label class="permission-create-groups permission-ver-tudo"><input type="checkbox" id="usr-ver-tudo" ${p.ver_tudo===true?'checked':''} onchange="_verTudoChanged(this)"><span><strong>👁 Vê tudo, sem lançar nada</strong><small>Para gestores como a Prefeita: vê todas as áreas, secretarias, o plano anual e o PDF completo do plano, mas não cria, edita nem exclui. Vale também no Telegram (PEPE).</small></span></label><label class="permission-create-groups permission-supabase-status"><input type="checkbox" id="usr-can-view-supabase-status" ${statusAllowed?'checked':''} ${(ownerAccount||!canManage)?'disabled':''}><span><strong>Visualizar status do Supabase</strong><small>${ownerAccount?'Acesso permanente da conta RCAMPOS.':canManage?'Mostra uso do banco, armazenamento, fotos, limites e saúde do projeto.':'Somente RCAMPOS pode alterar esta permissão.'}</small></span></label></div></section>`;
 }
 window.togglePermCard=function(btn,force){
   const card=btn.closest('.perm-card');const body=card?.querySelector('.perm-card-body');if(!body)return;
@@ -3037,8 +3040,20 @@ function _readPermMatrix(){
       modulos[m.id]=entry;
     }
   });
-  return {pode_criar_grupos:document.getElementById('usr-can-create-groups')?.checked===true,pode_excluir_grupos:document.getElementById('usr-can-delete-groups')?.checked===true,pode_criar_itens:document.getElementById('usr-can-create-items')?.checked!==false,pode_excluir_itens:document.getElementById('usr-can-delete-items')?.checked!==false,pode_ver_lixeira:document.getElementById('usr-can-view-trash')?.checked===true,modulos};
+  return {pode_criar_grupos:document.getElementById('usr-can-create-groups')?.checked===true,pode_excluir_grupos:document.getElementById('usr-can-delete-groups')?.checked===true,pode_criar_itens:document.getElementById('usr-can-create-items')?.checked!==false,pode_excluir_itens:document.getElementById('usr-can-delete-items')?.checked!==false,pode_ver_lixeira:document.getElementById('usr-can-view-trash')?.checked===true,modulos,..._verTudoPerm(modulos)};
 }
+// "Vê tudo, sem lançar nada" (regra do Ricardo, 13/12/2026, ex.: a Prefeita): todas as áreas só para ver; nada de criar, editar ou excluir.
+function _verTudoPerm(modulos){
+  if(document.getElementById('usr-ver-tudo')?.checked!==true)return {ver_tudo:false};
+  (window.MODULOS||[]).forEach(m=>{modulos[m.id]={acesso:true,criar:false,editar:false,gerenciar:false,escopo_configurado:true,todos_grupos:{acesso:true},secretarias:{},grupos:{}};});
+  return {ver_tudo:true,pode_criar_grupos:false,pode_excluir_grupos:false,pode_criar_itens:false,pode_excluir_itens:false};
+}
+window._verTudoChanged=function(box){
+  if(!box.checked)return;
+  ['usr-can-create-groups','usr-can-delete-groups','usr-can-create-items','usr-can-delete-items'].forEach(id=>{const el=document.getElementById(id);if(el)el.checked=false;});
+  (window.MODULOS||[]).forEach(m=>{const a=document.getElementById('perm-'+m.id+'-acesso'),g=document.getElementById('perm-'+m.id+'-ger');if(a&&!a.checked){a.checked=true;a.dispatchEvent(new Event('change',{bubbles:true}));}if(g&&g.checked){g.checked=false;g.dispatchEvent(new Event('change',{bubbles:true}));}});
+  window.toast?.('Vê tudo ligado: este login verá todas as áreas, sem poder lançar nada. Salve para valer.','info',6000);
+};
 window.openUserModal=function(id){
   const u=id?S.users.find(x=>x.id===id):null;
   const secOpts=S.secretarias.map(s=>`<option value="${esc(s.id)}" ${u?.setor_id===s.id?'selected':''}>${esc(s.name)}</option>`).join('');
@@ -5727,7 +5742,7 @@ window.importarContatosExpocose52=async function(){
   return criados;
 };
 </script>
-<script src="js/ajuda-robo.js?v=cb031624" defer></script>
+<script src="js/ajuda-robo.js?v=32832ad5" defer></script>
 <script type="module" src="js/ajuda-relatorio.js?v=38280fa8"></script>
 <script src="js/offline-aviso.js?v=55cea2e1" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>

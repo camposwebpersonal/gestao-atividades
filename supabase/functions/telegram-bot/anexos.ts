@@ -115,13 +115,16 @@ export function remessa(ps: Pacote[], inicio: number, max = MAX_POR_VEZ) {
 
 // ── pedido escrito: "manda as fotos", "comprovantes das contas de água", "todos os anexos" ──
 const RE_ANEXO = /\b(anexos?|anexad[oa]s?|fotos?|fotografias?|imagens?|comprovantes?|prints?)\b/;
-export const pedeAnexo = (txt: string) => RE_ANEXO.test(norm(txt));
+// Faturas, boletos e recibos são os arquivos anexados aos lançamentos (Ricardo, 13/12/2026: "me dê todas as faturas de água desses lançamentos").
+// Sozinhas, só valem como pedido de arquivo quando não é um relatório, gráfico ou pergunta de quantidade.
+const RE_ARQUIVO = /\b(faturas?|boletos?|recibos?|notas? fiscais|nota fiscal|segundas? vias?|digitalizad[oa]s?|escanead[oa]s?)\b/;
+export const pedeAnexo = (txt: string) => { const t = norm(txt); return RE_ANEXO.test(t) || (RE_ARQUIVO.test(t) && !/\b(relatorio|grafico|tabela|quant[oa]s?|total)\b/.test(t)); };
 /** Que tipo de anexo foi pedido e o resto do pedido (sem as palavras de anexo), para achar a área. */
 export function lerPedidoAnexo(txt: string): {tipo: Tipo; resto: string} {
   const n = ' ' + norm(txt) + ' ';
-  const img = /\b(fotos?|fotografias?|imagens?|prints?)\b/.test(n), pdf = /\bpdfs?\b/.test(n), tudo = /\b(anexos?|anexad[oa]s?|comprovantes?|tudo|todos|ambos|os dois|as duas)\b/.test(n);
+  const img = /\b(fotos?|fotografias?|imagens?|prints?)\b/.test(n), pdf = /\bpdfs?\b/.test(n), tudo = /\b(anexos?|anexad[oa]s?|comprovantes?|tudo|todos|ambos|os dois|as duas)\b/.test(n) || RE_ARQUIVO.test(n);
   const tipo: Tipo = tudo || (img && pdf) ? 'a' : img ? 'i' : pdf ? 'p' : 'a';
-  const resto = n.replace(/\b(anexos?|anexad[oa]s?|fotos?|fotografias?|imagens?|comprovantes?|prints?|pdfs?|vinculad[oa]s?|ligad[oa]s?|dess[ea]s?|dest[ea]s?|ess[ea]s?|est[ea]s?|lancamentos?|relatorio|qualquer|todos?|todas?|ambos|os dois|as duas)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const resto = n.replace(/\b(anexos?|anexad[oa]s?|fotos?|fotografias?|imagens?|comprovantes?|prints?|pdfs?|faturas?|boletos?|recibos?|notas? fiscais|nota fiscal|segundas? vias?|digitalizad[oa]s?|escanead[oa]s?|vinculad[oa]s?|ligad[oa]s?|associad[oa]s?|atrelad[oa]s?|caso existam?|se existirem|se tiver|que existirem|me de|me manda|manda|mande|envia|envie|quero|dess[ea]s?|dest[ea]s?|ess[ea]s?|est[ea]s?|lancamentos?|relatorio|qualquer|todos?|todas?|ambos|os dois|as duas)\b/g, ' ').replace(/\s+/g, ' ').trim();
   return {tipo, resto};
 }
 
@@ -137,7 +140,18 @@ export function textoEscolha(r: Relatorio, l: Lista) {
   const cab = `📎 <b>Anexos · ${esc(cut(r.titulo, 60))}</b>\n🗓️ ${esc(r.semPeriodo ? 'Situação atual' : r.periodo.label)}`;
   if (!l.pacotes.length) return `${cab}\n\n🌿 Nenhum ${r.tipo === 'contas' ? 'conta' : 'lançamento'} deste relatório tem foto ou PDF anexado ainda.\nQuando alguém anexar no site, aparece aqui também.`;
   const lanc = new Set(l.pacotes.flatMap(p => p.linhas.map(x => x.id))).size;
-  return `${cab}\n\nEncontrei anexos em <b>${plural(lanc, r.tipo === 'contas' ? 'conta' : 'lançamento', r.tipo === 'contas' ? 'contas' : 'lançamentos')}</b>:\n${contagem(l.imgs, l.pdfs)}\n\nO que você quer receber?`;
+  return `${cab}\n\nEncontrei anexos em <b>${plural(lanc, r.tipo === 'contas' ? 'conta' : 'lançamento', r.tipo === 'contas' ? 'contas' : 'lançamentos')}</b>:\n${contagem(l.imgs, l.pdfs)}${semArquivo(r, l)}\n\nO que você quer receber?`;
+}
+
+/** Quem não tem arquivo nenhum: assim a pessoa sabe que não ficou faltando nada no envio. Secretaria da Mulher: só a quantidade. */
+function semArquivo(r: Relatorio, l: Lista) {
+  const com = new Set(l.pacotes.flatMap(p => p.linhas.map(x => x.id)));
+  const sem = ordem(r).filter(x => !com.has(x.id));
+  if (!sem.length) return '';
+  const nome = r.tipo === 'contas' ? ['conta', 'contas'] : ['lançamento', 'lançamentos'];
+  if (/mulher/.test(norm(`${r.secretaria || ''} ${r.titulo || ''} ${sem.map(x => x.grupo).join(' ')}`))) return `\n\n🌿 ${plural(sem.length, nome[0], nome[1])} sem arquivo anexado.`;
+  const MAX = 8, nomes = sem.slice(0, MAX).map(x => `• ${esc(cut(x.nome, 60))}`).join('\n');
+  return `\n\n🌿 Sem arquivo anexado (${sem.length}):\n${nomes}${sem.length > MAX ? `\n… e mais ${sem.length - MAX}` : ''}`;
 }
 
 const subsDe = (p: Pacote) => [...new Set(p.anexos.map(a => a.sub).filter(Boolean) as string[])].map(x => cut(x, 40)).join(', ');

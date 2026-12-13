@@ -16,6 +16,7 @@ const VIEW_LABELS = {
 };
 const PAGE_LABELS = {
   'whatsapp-avisos': {icon: '🔔', label: 'Avisos Telegram'},
+  'plano-anual': {icon: '🎯', label: 'Plano anual'},
   agua: {icon: '💧', label: 'Locais de Captação de Água', secretary: 'AGRICULTURA'},
   'defesa-questionarios': {icon: '📋', label: 'AUDITORIA', secretary: 'DEFESA CIVIL'},
 };
