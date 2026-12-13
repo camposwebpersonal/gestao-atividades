@@ -171,7 +171,8 @@ body:has(#content .cs) .ajr-fab-bubble{display:none!important}
 #content .cs-dados>summary{padding:12px 14px;cursor:pointer;font-size:15px;font-weight:900;color:var(--cs-ink)}
 #content .cs-dados>summary small{font-size:12.5px;font-weight:700;color:var(--cs-sub);margin-left:4px}
 #content .cs-dados-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:8px;padding:0 14px 14px}
-#content .cs-dado{display:flex;flex-direction:column;gap:1px;min-width:0;padding:8px 10px;border-radius:12px;background:var(--cs-soft)}
+#content .cs-dado{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 8px;min-width:0;padding:8px 10px;border-radius:12px;background:var(--cs-soft)}
+#content .cs-dado-txt{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 120px}
 #content .cs-dado i{font-style:normal;font-size:12px;font-weight:800;color:var(--cs-sub);overflow-wrap:anywhere}
 #content .cs-dado b{font-size:14px;font-weight:800;color:var(--cs-ink);overflow-wrap:anywhere}
 #content .cs-ano{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:20px;border:1px solid var(--cs-line);background:#ffffff;box-shadow:0 4px 14px rgba(15,40,55,.04)}

@@ -118,6 +118,17 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   await page.waitForFunction(() => window.__fakeDb.anexo_links.some(l => l.entidade === 'item' && l.entidade_id === 'cat'));
   assert.equal(await page.evaluate(() => window.__fakeUploads.length), 3);
 
+  // 📷 foto do campo no formulário ✏️ do local (ex.: Número do Relógio): fica ligada ao campo, ao lado dele
+  await page.evaluate(() => { window.closeModal?.(); window.ccOpenLocalModal('l2', 'cat'); });
+  const linhaRel = '.cc-dynamic-field:has(input.cc-field-key[value="Número do Relógio"])';
+  await page.waitForSelector(`${linhaRel} .cca-campo-b`);
+  await page.setInputFiles(`${linhaRel} .cca-campo-b:first-of-type input[type=file]`, {name: 'relogio.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from('relogio')])});
+  await page.waitForFunction(() => window.__fakeDb.anexo_links.some(l => l.entidade === 'subitem' && l.entidade_id === 'l2#NUMERODORELOGIO'));
+  await page.waitForSelector(`${linhaRel} .cca-mini img`);
+  assert.equal(await page.locator('.cc-dynamic-field .cca-mini').count(), 1, 'a foto aparece só no campo dela');
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('#modal-ov .modal-box'))), []);
+  await page.screenshot({path: os.tmpdir() + `/anexos-campo-${W}.png`});
+
   assert.deepEqual(errors.filter(e => !/favicon|net::/.test(e)), []);
   await browser.close();
   console.log(`anexos (${W}px): ok`);

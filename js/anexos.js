@@ -34,7 +34,20 @@
   const quem = () => { const S = st(); return S.me?.displayName || S.user?.displayName || String(S.user?.email || '').split('@')[0] || 'Usuário'; };
   const chave = (ent, id) => `${ent}:${id}`;
   const lista = ent => ent === 'conta' ? (st().contas || []) : ent === 'item' ? (st().items || []) : (st().subitems || []);
-  const registro = (ent, id) => lista(ent).find(r => r.id === id) || null;
+  // anexo de um CAMPO do cadastro (ex.: foto do relógio): entidade_id = '<id do local>#<CAMPO sem acento e espaço>'
+  const campoNorm = k => norm(k).replace(/[^A-Z0-9]/g, '');
+  const baseId = id => String(id == null ? '' : id).split('#')[0];
+  const campoDoId = id => { const i = String(id || '').indexOf('#'); return i < 0 ? '' : String(id).slice(i + 1); };
+  const registro = (ent, id) => lista(ent).find(r => r.id === baseId(id)) || null;
+  const rotulos = new Map(); // CAMPO → nome como aparece na tela (campo ainda vazio não está no cadastro)
+  function campoNome(ent, id){
+    const cn = campoDoId(id); if (!cn) return '';
+    const r = registro(ent, id);
+    const campos = r ? (W.cadastroLinks?.fields ? W.cadastroLinks.fields(r) : (r.extra_fields || {})) : {};
+    const k = Object.keys(campos || {}).find(x => campoNorm(x) === cn);
+    const nome = k || rotulos.get(cn) || cn;
+    return nome.charAt(0) + nome.slice(1).toLowerCase();
+  }
 
   /* ── peças puras ── */
   function tamanhoTxt(bytes){
@@ -198,7 +211,10 @@
     const slots = (root || document).querySelectorAll?.('.cca-slot') || [];
     if (!slots.length) return;
     if (!carregado) { carregar(); return; }
-    slots.forEach(s => { const h = botaoHtml(s.dataset.ent || 'conta', s.dataset.cca); if (s.__cca !== h) { s.innerHTML = h; s.__cca = h; s.classList.toggle('has-cca', !!h); } });
+    slots.forEach(s => {
+      if (s.dataset.mini != null) { miniPreencher(s); return; }
+      const h = botaoHtml(s.dataset.ent || 'conta', s.dataset.cca); if (s.__cca !== h) { s.innerHTML = h; s.__cca = h; s.classList.toggle('has-cca', !!h); }
+    });
   }
   let agendado = 0;
   const agendar = () => { if (agendado) return; agendado = (W.requestAnimationFrame || setTimeout)(() => { agendado = 0; preencher(document); }); };
@@ -267,6 +283,7 @@
     const pai = ent === 'subitem' ? (st().items.find(i => i.id === (r.item_id || r.parent_id)) || st().subitems.find(s => s.id === r.parent_id)) : null;
     return [r.description || (ent === 'item' ? 'Lançamento' : 'Subitem'), pai?.description].filter(Boolean).join(' · ');
   }
+  function descDe(ent, id){ const r = registro(ent, id), c = campoNome(ent, id); return (c ? `Campo "${c}" · ` : '') + descLanc(ent, r); }
   function fechar(){ const o = document.getElementById('cca-ov'); if (o) o.remove(); document.removeEventListener('keydown', teclaV); V.ent = V.id = null; }
   function teclaV(ev){ if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); fechar(); } }
   W.ccaFechar = W.anexoFechar = fechar;
@@ -287,7 +304,7 @@
     const sel = l[V.idx], a = sel.arquivo, tipo = tipoArquivo(a.mime);
     const outras = [...a.lancs].filter(k => k !== chave(ent, id));
     o.innerHTML = `<div class="cca-box">
-      <header class="cca-head"><div class="cca-head-txt"><b id="cca-ttl">📎 ${um === 'comprovante' ? 'Comprovante da conta' : 'Anexo do lançamento'}</b><small>${e(descLanc(ent, r))}</small></div><button type="button" class="cca-x" onclick="anexoFechar()" aria-label="Fechar">✕</button></header>
+      <header class="cca-head"><div class="cca-head-txt"><b id="cca-ttl">📎 ${campoDoId(id) ? 'Foto ou arquivo do campo' : um === 'comprovante' ? 'Comprovante da conta' : 'Anexo do lançamento'}</b><small>${e(descDe(ent, id))}</small></div><button type="button" class="cca-x" onclick="anexoFechar()" aria-label="Fechar">✕</button></header>
       ${l.length > 1 ? `<div class="cca-tabs" role="tablist">${l.map((x, i) => `<button type="button" role="tab" class="cca-tab ${i === V.idx ? 'is-on' : ''}" aria-selected="${i === V.idx}" onclick="anexoVer('${js(ent)}','${js(id)}',${i})">${tipoArquivo(x.arquivo.mime) === 'pdf' ? '📄' : '🖼️'} ${e(x.arquivo.nome)}</button>`).join('')}</div>` : ''}
       <div class="cca-view" id="cca-view"><div class="cca-load" role="status">Abrindo o arquivo…</div></div>
       <div class="cca-info" id="cca-info"><span>${tipo === 'pdf' ? '📄 PDF' : '🖼️ Imagem'} · ${e(tamanhoTxt(a.tamanho))}${sel.pagina ? ` · este lançamento está na <b>página ${sel.pagina}</b>` : ''}</span>
@@ -331,7 +348,7 @@
     if (!box.hidden && box.dataset.modo === 'outras') { box.hidden = true; return; }
     const ks = [...sel.arquivo.lancs].filter(k => k !== chave(V.ent, V.id));
     box.dataset.modo = 'outras'; box.hidden = false;
-    box.innerHTML = `<b class="cca-links-ttl">Lançamentos que usam este mesmo arquivo</b><ul class="cca-lista">${ks.map(k => { const [ent, id] = k.split(/:(.+)/); const pg = (M.get(k) || []).find(x => x.arquivo.id === sel.arquivo.id)?.pagina; return `<li>${e(descLanc(ent, registro(ent, id)))}${pg ? ` <small>· pág. ${pg}</small>` : ''}</li>`; }).join('')}</ul>`;
+    box.innerHTML = `<b class="cca-links-ttl">Lançamentos que usam este mesmo arquivo</b><ul class="cca-lista">${ks.map(k => { const [ent, id] = k.split(/:(.+)/); const pg = (M.get(k) || []).find(x => x.arquivo.id === sel.arquivo.id)?.pagina; return `<li>${e(descDe(ent, id))}${pg ? ` <small>· pág. ${pg}</small>` : ''}</li>`; }).join('')}</ul>`;
   };
   W.anexoPagina = async function(){
     const sel = atual(); if (!sel) return;
@@ -417,6 +434,60 @@
   };
 
   /* ── no formulário: escolher o arquivo; ele sobe quando o lançamento é salvo ── */
+  /* ── 📷 foto/arquivo em CADA CAMPO do cadastro do local (pedido do Ricardo, 13/12/2026) ──
+     "cada campo de cada cadastro eu posso inserir a imagem … referente àquele campo" (relógio, hidrômetro, matrícula…).
+     Mesmo cofre e mesmas tabelas: a ligação usa entidade 'subitem' (ou 'item') e entidade_id '<id>#<CAMPO>'.
+     Ao lado do campo aparecem as miniaturas (toque abre o visualizador) e os botões 📎 Arquivo / 📷 Foto. */
+  const urlCache = new Map(); // path → {url, ate}
+  async function urlMini(path){
+    const c = urlCache.get(path); if (c && c.ate > Date.now()) return c.url;
+    const url = await Cofre.link(path, LINK_SEGUNDOS);
+    urlCache.set(path, {url, ate: Date.now() + (LINK_SEGUNDOS - 60) * 1000});
+    return url;
+  }
+  function miniPreencher(s){
+    const ent = s.dataset.ent || 'subitem', id = s.dataset.cca;
+    const l = M.get(chave(ent, id)) || [];
+    const assin = l.map(x => x.arquivo.id).join(',');
+    if (s.__mini === assin) return;
+    s.__mini = assin; s.classList.toggle('has-cca', !!l.length);
+    s.innerHTML = l.map((x, i) => {
+      const pdf = tipoArquivo(x.arquivo.mime) === 'pdf';
+      return `<button type="button" class="cca-mini ${pdf ? 'is-pdf' : ''}" onclick="event.stopPropagation();anexoVer('${js(ent)}','${js(id)}',${i})" title="Ver ${e(x.arquivo.nome)}" aria-label="Ver ${pdf ? 'PDF' : 'foto'} ${e(x.arquivo.nome)}">${pdf ? '<span aria-hidden="true">📄</span>' : `<img alt="" data-path="${e(x.arquivo.path)}" loading="lazy">`}</button>`;
+    }).join('');
+    s.querySelectorAll('img[data-path]').forEach(img => { urlMini(img.dataset.path).then(u => { img.src = u; }).catch(() => { img.replaceWith(Object.assign(document.createElement('span'), {textContent: '🖼️'})); }); });
+  }
+  W.anexoCampoSlot = (ent, id, campo) => `<span class="cca-slot cca-minis" data-mini="" data-ent="${e(ent)}" data-cca="${e(baseId(id) + '#' + campoNorm(campo))}"></span>`;
+  W.anexoCampoPodeEnviar = (ent, id) => {
+    const S = st(); if (S.isAdmin) return true;
+    const r = registro(ent, id); if (!r) return false;
+    return typeof W.userCanGroup === 'function' ? !!W.userCanGroup(r.atividade_id, 'editar') : false;
+  };
+  // botões + miniaturas para colocar ao lado de um campo
+  W.anexoCampoHtml = function(ent, id, campo, podeEnviar){
+    if (!id || !campo) return '';
+    const alvo = baseId(id) + '#' + campoNorm(campo);
+    if (!rotulos.has(campoNorm(campo))) rotulos.set(campoNorm(campo), String(campo));
+    const pode = podeEnviar == null ? W.anexoCampoPodeEnviar(ent, id) : podeEnviar;
+    const rot = e(String(campo).charAt(0) + String(campo).slice(1).toLowerCase());
+    return `<span class="cca-campo">${W.anexoCampoSlot(ent, id, campo)}${pode ? `<label class="cca-campo-b" title="Anexar PDF ou imagem a ${rot}"><span aria-hidden="true">📎</span><span class="sr-only">Anexar arquivo a ${rot}</span><input type="file" accept="application/pdf,image/*,.pdf" onchange="anexoCampoEnviar(this,'${js(ent)}','${js(alvo)}')"></label><label class="cca-campo-b" title="Tirar foto de ${rot}"><span aria-hidden="true">📷</span><span class="sr-only">Tirar foto de ${rot}</span><input type="file" accept="image/*" capture="environment" onchange="anexoCampoEnviar(this,'${js(ent)}','${js(alvo)}')"></label>` : ''}</span>`;
+  };
+  W.anexoCampoEnviar = async function(el, ent, alvo){
+    const f = el.files?.[0]; el.value = ''; if (!f) return;
+    const r = registro(ent, alvo);
+    if (!r) { toast('Salve o cadastro primeiro; depois anexe a foto do campo.', 'warning', 5000); return; }
+    const bt = el.closest('.cca-campo-b'); bt?.classList.add('is-busy');
+    try {
+      const prep = await prepararArquivo(f);
+      const {arquivo, reaproveitado} = await enviar(prep, r.atividade_id);
+      await ligar(arquivo.id, [{ent, id: alvo}]);
+      await carregar(true);
+      toast(reaproveitado ? '📎 Foto ligada ao campo (o mesmo arquivo já estava guardado, nada foi duplicado).' : `📷 Guardado no campo "${campoNome(ent, alvo)}".`, 'success', 4500);
+    } catch (err) {
+      toast('Não deu para guardar o arquivo: ' + erroTxt(err), 'error', 8000);
+    } finally { bt?.classList.remove('is-busy'); }
+  };
+
   let P = null;  // arquivo escolhido (ainda não enviado) ou já existente {existente: anexo}
   function formHtml(ent, reg, espaco, numero){
     P = null;

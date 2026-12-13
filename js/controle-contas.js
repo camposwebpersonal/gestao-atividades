@@ -797,11 +797,14 @@ window.ccOpenLocalModal = function(id, itemId){
   const allFields = [];
   Object.entries(ef).forEach(([k,v])=>allFields.push({k,v}));
   standardKeys.forEach(k=>{ if(!existingKeysNorm.some(ek=>ek.includes(_ccNorm(k)))) allFields.push({k,v:''}); });
+  // 📷 foto ou arquivo de cada campo (relógio, hidrômetro, matrícula…) ao lado do campo: js/anexos.js
+  const _podeFoto = id && window.anexoCampoPodeEnviar ? window.anexoCampoPodeEnviar('subitem', id) : false;
   const fieldsHtml = allFields.map(f=>`
     <div class="form-group cc-dynamic-field">
-      <div style="display:flex;gap:8px;align-items:center;width:100%">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%">
         <input class="cc-field-key" value="${esc(f.k)}" placeholder="Nome do campo" style="flex:1;min-width:120px">
         <input class="cc-field-val" value="${esc(f.v)}" placeholder="Valor" style="flex:2;min-width:180px">
+        ${id && window.anexoCampoHtml ? window.anexoCampoHtml('subitem', id, f.k, _podeFoto) : ''}
         <button class="card-btn" type="button" onclick="this.closest('.cc-dynamic-field').remove()">🗑️</button>
       </div>
     </div>`).join('');
@@ -813,6 +816,7 @@ window.ccOpenLocalModal = function(id, itemId){
         <label>Campos do local</label>
         <button class="btn-action" style="font-size:12px;padding:5px 10px" type="button" onclick="ccAddLocalField()">+ Adicionar campo</button>
       </div>
+      ${_podeFoto ? '<div class="form-group full"><small class="ccf-help">📎 ou 📷 ao lado de um campo guarda a foto ou o PDF daquele campo (ex.: a foto do relógio). Toque na miniatura para ver.</small></div>' : (!id ? '<div class="form-group full"><small class="ccf-help">Depois de salvar, dá para pôr a foto de cada campo (ex.: do relógio).</small></div>' : '')}
       <div class="cc-fields-container" style="display:contents">${fieldsHtml}</div>
     </div>
     <div class="modal-actions">${id?`<button class="btn-cancel" style="background:#7f1d1d;color:#fca5a5;border:1px solid #b91c1c" onclick="ccDeleteLocal('${id}','${itemId}')">🗑️ Excluir</button>`:''}<button class="btn-cancel" onclick="closeModal()">Cancelar</button><button class="btn-save" onclick="ccSaveLocal('${id||''}','${itemId}')">💾 Salvar</button></div>`);

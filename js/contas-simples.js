@@ -298,8 +298,11 @@
       : ab.length ? `${plural(ab.length, 'conta', 'contas')} a pagar (${money(tot - pago)}). O resto está pago.` : `Tudo pago em ${st.ano}: ${plural(pagas.length, 'conta', 'contas')}, ${money(tot)}. ✨`;
     // dados do cadastro: só o que está preenchido
     const campos = W.cadastroLinks?.fields ? W.cadastroLinks.fields(local) : (local.extra_fields || {});
-    const fichas = Object.entries(campos || {}).filter(([k, v]) => v != null && typeof v !== 'object' && String(v).trim() && !/^(subitem_id|item_id|atividade_id)$/i.test(k)).slice(0, 12)
-      .map(([k, v]) => `<span class="cs-dado"><i>${e(k.charAt(0) + k.slice(1).toLowerCase())}</i><b>${e(v)}</b></span>`).join('');
+    // cada campo com sua foto/arquivo (📎 / 📷) ao lado: relógio, hidrômetro, matrícula…
+    const podeFoto = W.anexoCampoPodeEnviar ? W.anexoCampoPodeEnviar('subitem', local.id) : false;
+    const fichas = Object.entries(campos || {}).filter(([k, v]) => v != null && typeof v !== 'object' && String(v).trim() && !/^(subitem_id|item_id|atividade_id)$/i.test(k))
+      .map(([k, v]) => `<span class="cs-dado"><span class="cs-dado-txt"><i>${e(k.charAt(0) + k.slice(1).toLowerCase())}</i><b>${e(v)}</b></span>${W.anexoCampoHtml ? W.anexoCampoHtml('subitem', local.id, k, podeFoto) : ''}</span>`).join('');
+    const nFotos = W.anexosDe ? Object.keys(campos || {}).reduce((n, k) => n + W.anexosDe('subitem', `${local.id}#${String(k).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '')}`).length, 0) : 0;
     // linha do ano: uma fileira por tipo, 12 bolinhas
     const tipos = [...new Set(doAno.map(x => tipoDe(x.c)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const hojeN = new Date().getFullYear() * 12 + new Date().getMonth();
@@ -327,7 +330,7 @@
         <div class="cs-hero-ring">${doAno.length ? ring(pct) : '<span class="cs-folha">🌿</span>'}</div>
         <svg class="cs-onda" viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22 C60 6 120 36 200 20 S330 4 400 18 V40 H0Z"/></svg>
       </section>
-      ${fichas ? `<details class="cs-dados"><summary>📇 Dados do local <small>conta contrato, endereço…</small></summary><div class="cs-dados-lista">${fichas}</div></details>` : ''}
+      ${fichas ? `<details class="cs-dados"><summary>📇 Dados do local <small>${nFotos ? `${nFotos} foto${nFotos > 1 ? 's' : ''} · ` : ''}relógio, conta contrato, endereço… ${podeFoto ? '· 📷 dá para pôr foto em cada campo' : ''}</small></summary><div class="cs-dados-lista">${fichas}</div></details>` : ''}
       ${anos.length > 1 ? `<div class="cs-chips" role="group" aria-label="Ano">${anos.map(a => `<button type="button" class="cs-chip ${a === st.ano ? 'is-on' : ''}" aria-pressed="${a === st.ano}" data-cs="ano-local" data-v="${e(a)}">📅 ${e(a)}</button>`).join('')}</div>` : ''}
       <div class="cs-nums">
         <div class="cs-num is-total"><span class="cs-num-ico" aria-hidden="true">🧾</span><span class="cs-num-lbl">Total ${e(st.ano)}</span><b class="cs-num-val ccn-fit" title="${e(money(tot))}">${e(money(tot))}</b><small>${plural(doAno.length, 'conta', 'contas')}</small></div>

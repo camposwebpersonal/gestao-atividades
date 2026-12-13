@@ -106,3 +106,18 @@ td .cca-ver{min-height:32px;padding:4px 9px;margin-right:4px;font-size:12.5px}
   .cca-acts .cca-b-main{flex-basis:100%}
   .cca-pick-btn{flex:1 1 auto;justify-content:center}
 }
+
+/* 📷 foto ou arquivo de cada campo do cadastro (relógio, hidrômetro…): miniaturas + 📎/📷 ao lado do campo.
+   Fundo claro, texto escuro; alvo de toque ≥ 40 px. */
+.cca-campo{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%}
+.cca-minis{display:inline-flex;flex-wrap:wrap;gap:6px}
+.cca-mini{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;padding:0;border-radius:10px;border:1px solid #94a3b8;background:#ffffff;color:#0f2638;font-size:22px;cursor:zoom-in;overflow:hidden;flex:0 0 auto}
+.cca-mini img{width:100%;height:100%;object-fit:cover;display:block;background:#eef3f7}
+.cca-mini.is-pdf{background:#fff7ed;border-color:#fdba74}
+.cca-mini:hover,.cca-mini:focus-visible{outline:3px solid #0e7490;outline-offset:1px}
+.cca-campo-b{position:relative;display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:10px;border:1px dashed #0e7490;background:#ecfeff;color:#0b3b4a;font-size:19px;cursor:pointer;flex:0 0 auto}
+.cca-campo-b:hover,.cca-campo-b:focus-within{background:#cffafe;outline:3px solid #a5f3fc}
+.cca-campo-b input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.cca-campo-b.is-busy{opacity:.55;pointer-events:none;animation:ccaPulsa 1s ease-in-out infinite}
+@keyframes ccaPulsa{50%{opacity:.25}}
+.cca-campo .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

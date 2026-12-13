@@ -32,6 +32,7 @@ const conta = (id, local, cat, tipo, mesAno, valor, pago, venc, extra = {}) => r
       conta('k5', 'l1', 'cat-sau', 'Água', mes(0), 320.4, true, iso(-2)),
       row({id: 'k6', atividade_id: 'seg', nome: 'Seguro', valor: 900, extra_fields: {subitem_id: 'l3', item_id: 'cat-seg', tipo: 'Seguro', mes_ano: mes(0), pago: false, data_vencimento: iso(30)}}),
     ],
+    anexos: [], anexo_links: [],
   };
   const {page, errors} = await boot(browser, {width: W, seed, tz: 'America/Recife'});
   page.setDefaultTimeout(9000);
@@ -96,6 +97,25 @@ const conta = (id, local, cat, tipo, mesAno, valor, pago, venc, extra = {}) => r
   await page.waitForSelector('.cs-pag .cs-ano');
   assert.match(await txt('.cs-titulo-local'), /HOSPITAL MARIA ALICE/);
   assert.match(await txt('.cs-dados'), /7012345678/);
+  // 📷 foto/arquivo de cada campo do cadastro (pedido de 13/12): miniatura ao lado do campo, sem duplicar
+  await page.click('.cs-dados > summary');
+  const campoConta = '.cs-dado:has-text("7012345678")';
+  await page.setInputFiles(`${campoConta} .cca-campo-b:first-of-type input[type=file]`, {name: 'relogio.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')});
+  await page.waitForFunction(() => (window.__fakeDb.anexo_links || []).some(l => l.entidade === 'subitem' && l.entidade_id === 'l1#CONTACONTRATO'));
+  await page.waitForSelector(`${campoConta} .cca-mini img[src^="data:image"]`);
+  assert.equal(await page.locator('.cs-dado:has-text("Rua da Matriz") .cca-mini').count(), 0, 'a foto fica só no campo dela');
+  await page.click(`${campoConta} .cca-mini`);
+  await page.waitForSelector('#cca-ov .cca-img');
+  assert.match(await txt('#cca-ov .cca-head'), /campo[\s\S]*Conta contrato/i);
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.cca-box'))), []);
+  await page.evaluate(() => window.anexoFechar());
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.cs-dados'))), []);
+  for (const width of [360, 390]) {
+    await page.setViewportSize({width, height: 860}); await page.waitForTimeout(150);
+    const vaza = await page.evaluate(() => [...document.querySelectorAll('.cs-dado')].filter(d => { const p = d.parentElement.getBoundingClientRect(), r = d.getBoundingClientRect(); return r.right > p.right + 1 || d.scrollWidth > d.clientWidth + 1; }).length);
+    assert.equal(vaza, 0, `campo com foto vazou em ${width}px`);
+  }
+  await page.setViewportSize({width: W, height: 900}); await page.waitForTimeout(150);
   assert.equal(await page.locator('.cs-ano-linha').count(), 2, 'uma linha por tipo (Água e Luz)');
   assert.ok(await page.locator('.cs-ano button.cs-bol.is-pendente').count() >= 1);
   await page.screenshot({path: os.tmpdir() + `/contas-simples-local-${W}.png`, fullPage: true});
