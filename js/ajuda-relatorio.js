@@ -284,6 +284,15 @@ export function click(btn, api) {
     if (cap && navigator.share) navigator.share({files: [new File([cap.blob], cap.name, {type: 'application/pdf'})], title: cap.name}).catch(() => {});
     return;
   }
+  if (a === 'grupo') {
+    // Chip "📊 Relatório" ao lado de um grupo encontrado na busca: relatório de todo o período.
+    if (!g || !acesso().grupos.some(x => x.id === g)) return;
+    api.me('📊 Relatório de ' + nomeGrupo(g));
+    const r = montar({texto: '', per: null, f: {}, fmt: null, alvo: {grupos: [g], tipo: 'grupo'}, palavras: []});
+    const box = api.say(r.html);
+    if (r.after) r.after(box, api);
+    return;
+  }
   const p = pedidos.get(k);
   if (!p) return;
   let novo = null, eu = '';
