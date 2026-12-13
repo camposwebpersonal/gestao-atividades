@@ -288,6 +288,11 @@
   usado pelo bot: `node tools/bot-pdf-site.mjs`, publicar o site, esperar o Pages e só então publicar a função com o novo
   `site-pdf-hash.ts`. Ainda no modelo antigo: os PDFs geral, por secretaria e de cadastro do Controle de Contas
   (`contas-pdf-neuro.js`).
+- Publicar a função `telegram-bot` (desde 13/12/2026, versão 15): o `index.ts` publicado no Supabase é só uma linha que importa
+  `https://raw.githubusercontent.com/camposwebpersonal/gestao-atividades/<commit>/supabase/functions/telegram-bot/index.ts`,
+  fixado num commit da `main` (o Supabase baixa e empacota tudo na hora de publicar; o conteúdo não muda depois).
+  Para publicar uma versão nova: dê push na `main`, rode os testes e publique de novo esse mesmo arquivo de uma linha
+  trocando só o commit; depois chame `?setup=1`. Assim ninguém precisa colar os ~200 KB de código no deploy.
 
 ## Navegação coerente em TODAS as telas (regra permanente)
 
