@@ -1,6 +1,6 @@
 // Busca em tudo do PEPE no Telegram: "João" acha lançamento pelo campo, sem acento, só nos espaços do login, sem telefone.
 import assert from 'node:assert/strict';
-import {achar, termos, textoBusca, campos} from '../supabase/functions/telegram-bot/busca.ts';
+import {achar, termos, textoBusca, textoNaoAchei, campos, parecidas} from '../supabase/functions/telegram-bot/busca.ts';
 const G = [
   {id: 'g1', name: 'MANUTENÇÃO DE ESTRADAS', secId: 's1', secName: 'INFRAESTRUTURA', modulo: 'atendimentos', tipo: 'itens'},
   {id: 'g2', name: 'POSTES', secId: 's1', secName: 'INFRAESTRUTURA', modulo: 'atendimentos', tipo: 'itens'},
@@ -29,4 +29,30 @@ assert.match(txt, /aparece em 3 lançamentos/);
 assert.match(txt, /<i>Solicitante:<\/i> <b>João<\/b> Batista/);
 assert.match(txt, /MANUTENÇÃO DE ESTRADAS › ESTRADA DO SÍTIO RIACHO/);
 assert.doesNotMatch(txt, /9999|98888|OUTRO ESPAÇO/);
+
+// "João Neto" acha "João Marques Neto" (palavras soltas, qualquer ordem, sem acento/maiúscula), RH e contatos também.
+const linhas = [
+  {fonte: 'items', row: {id: 'p1', atividade_id: 'g2', description: 'JOÃO MARQUES NETO', concluded: 0, extra_fields: {}}},
+  {fonte: 'items', row: {id: 'p2', atividade_id: 'g2', description: 'JOAO NETO', concluded: 0, extra_fields: {}}},
+  {fonte: 'contatos', row: {id: 'c1', nome: 'João Neto Canil', cargo: 'Veterinário', telefone: '87 98888-1111', email: 'x@y.z'}},
+  {fonte: 'responsaveis', row: {id: 'r1', name: 'NETO JOÃO DA SILVA', cpf: '123', contato: '8799'}},
+  {fonte: 'contas', row: {id: 'k1', atividade_id: 'gX', nome: 'JOÃO NETO FORA DO ACESSO'}},
+  {fonte: 'tabela_nova', row: {id: 'n1', atividade_id: 'g1', titulo: 'Recibo de João Neto'}},
+];
+for (const q of ['João Neto', 'joao neto', 'NETO JOAO']) {
+  const r = achar(q, G, [], [], linhas);
+  assert.deepEqual(r.lancamentos.map(a => a.id).sort(), ['p1', 'p2'], q);
+  assert.deepEqual(r.outros.map(a => a.id).sort(), ['c1', 'n1', 'r1'], q + ': contatos, responsáveis e tabela nova; nada fora do acesso');
+}
+const jn = achar('João Neto', G, [], [], linhas);
+assert.equal(jn.lancamentos[0].id, 'p2', 'nome igual ao digitado vem primeiro');
+const tj = textoBusca(jn, G, 'https://exemplo');
+assert.match(tj, /Contatos?|Contato/);
+assert.match(tj, /Outros registros/);
+assert.doesNotMatch(tj, /98888|x@y|8799|FORA DO ACESSO/, 'sem telefone, e-mail, CPF nem o que o login não vê');
+assert.deepEqual(parecidas(['joao', 'nheto'], {nheto: ['neto']}), ['joao neto']);
+const na = textoNaoAchei({termo: 'joao nheto', espacos: [], lancamentos: [], outros: [], total: 0, parecidas: ['joao neto']});
+assert.match(na, /Procurei/);
+assert.match(na, /joao neto/);
+assert.doesNotMatch(na, /entender/);
 console.log('telegram-busca: ok');

@@ -595,6 +595,7 @@
   function goPlace(i) {
     const p = side._places?.[Number(i)] || chat._places?.[i];
     if (!p) return;
+    if (p.ask) return ask(p.ask);
     close();
     setTimeout(() => p.go(), 40);
   }
@@ -627,7 +628,7 @@
       }
       typing.querySelector('.ajr-card').innerHTML = typeof out === 'string' ? out : out.html;
       showMsg(typing);
-      if (out && typeof out.after === 'function') { try { out.after(typing, relApi()); } catch (err) { console.error('ajuda-robo', err); } }
+      if (out && typeof out.after === 'function') { try { Promise.resolve(out.after(typing, relApi())).catch(err => console.error('ajuda-robo', err)); } catch (err) { console.error('ajuda-robo', err); } }
     }, reduce() ? 120 : 420);
   }
 
@@ -698,6 +699,128 @@
       return `<div class="ajr-hit"><button type="button" class="ajr-place" data-place="${k}"><span class="ajr-place-ico" aria-hidden="true">${ic}</span><span class="ajr-place-txt"><b>${mark(String(e.title || '').slice(0, 120), q)}</b>${campo ? `<small class="ajr-found-in"><em>${esc(campo.label)}:</em> ${campo.html}</small>` : ''}<small>${onde}${pill ? ' ' + pill : ''}</small></span><span class="ajr-place-go" aria-hidden="true">Abrir ➜</span></button></div>`;
     }).join('')}</div>`;
   }
+  // ── busca no banco inteiro (pedido do Ricardo, 13/12/2026: "tudo tudo tudo cada parte e cantinho do site") ──
+  // A busca do topo só olha o que já está carregado na tela. O Pepe também pergunta ao banco (pms_busca_site), que
+  // procura em TODAS as tabelas que têm espaço (tabela nova entra sozinha), no plano anual e nos extintores, sempre
+  // só no que o login vê. Todas as palavras precisam aparecer, em qualquer ordem, sem ligar para acento ou maiúscula.
+  const VAZIAS = new Set(['a', 'o', 'as', 'os', 'de', 'da', 'do', 'das', 'dos', 'e', 'em', 'no', 'na', 'nos', 'nas', 'um', 'uma', 'por', 'pra', 'para', 'com', 'me', 'mostra', 'mostre', 'procura', 'procure', 'buscar', 'busca', 'achar', 'ache', 'onde', 'tem', 'quem']);
+  const termosDe = q => [...new Set(norm(q).split(' ').filter(w => w && !VAZIAS.has(w)))].slice(0, 8);
+  const FONTE = {items: ['📝', 'Lançamento', 'Lançamentos'], subitems: ['↳', 'Lançamento', 'Lançamentos'], contatos: ['☎️', 'Contato', 'Contatos'],
+    responsaveis: ['👤', 'Responsável', 'Responsáveis'], secretarias: ['🏛️', 'Secretaria', 'Secretarias'], water_collection_points: ['💧', 'Captação de água', 'Captações de água'],
+    extintores: ['🧯', 'Extintor', 'Extintores'], plano_itens: ['🎯', 'Plano anual', 'Plano anual'], contas: ['💰', 'Conta', 'Contas'], anexos: ['📎', 'Anexo', 'Anexos'],
+    estoque: ['📦', 'Estoque', 'Estoque'], requisicoes: ['📦', 'Requisição', 'Requisições'], galeria: ['📷', 'Foto', 'Fotos'], chamados: ['📞', 'Chamado', 'Chamados']};
+  const TITULOS = ['description', 'nome', 'name', 'titulo', 'descricao', 'acao', 'produto', 'local_nome', 'inventory_code', 'numero', 'file_name', 'arquivo'];
+  const tituloDe = r => { for (const k of TITULOS) if (r[k] != null && String(r[k]).trim()) return String(r[k]).trim(); return ''; };
+  // Mais perto do que a pessoa escreveu vem primeiro: nome igual, depois começando igual, depois contendo.
+  function pesoDe(titulo, q) {
+    const t = norm(titulo), f = termosDe(q).join(' '), ts = termosDe(q);
+    if (!t) return 10;
+    if (t === norm(q) || t === f) return 100;
+    if (t.startsWith(norm(q)) || t.startsWith(f)) return 90;
+    if (t.includes(norm(q)) || t.includes(f)) return 80;
+    // todas as palavras no nome: quanto mais o nome é só elas, mais perto ("João Neto" antes de "João da Silva Neto")
+    return ts.every(w => t.includes(w)) ? 60 + Math.round(10 * Math.min(1, ts.join('').length / t.replace(/ /g, '').length)) : 30;
+  }
+  async function buscarServidor(q) {
+    const ts = termosDe(q);
+    if (!ts.length || typeof W.db?.rpc !== 'function') return null;
+    try {
+      const {data, error} = await W.db.rpc('pms_busca_site', {p_termos: ts});
+      if (error) throw error;
+      return data && Array.isArray(data.linhas) ? data : null;
+    } catch (err) { console.warn('Pepe busca geral', err?.message || err); return null; }
+  }
+  function abrirLinha(l) {
+    const r = l.row || {}, f = l.fonte;
+    const entrada = {contatos: 'contact', responsaveis: 'responsible', secretarias: 'secretary', water_collection_points: 'water'}[f];
+    if (entrada && typeof W.abrirEntradaBusca === 'function') return W.abrirEntradaBusca({type: entrada, data: r});
+    if ((f === 'items' || f === 'subitems') && typeof W.revealRecord === 'function') return W.revealRecord(f, r.id);
+    if (f === 'extintores') return call('renderModulo', 'extintores');
+    if (f === 'plano_itens') return call('openPlanoAnual');
+    if (r.atividade_id) return call('openActivity', r.atividade_id);
+    return GO.busca(tituloDe(r));
+  }
+  // Campo onde as palavras apareceram (sem os pessoais: o banco já tira CPF, telefone, e-mail…).
+  function campoDe(r, q) {
+    const ts = termosDe(q), ex = (() => { try { return typeof r.extra_fields === 'string' ? JSON.parse(r.extra_fields) : r.extra_fields || {}; } catch (_) { return {}; } })();
+    for (const [k, v] of [...Object.entries(r), ...Object.entries(ex || {})]) {
+      if (TITULOS.includes(k) || PULA.test(k) || v == null || typeof v === 'object' || typeof v === 'boolean') continue;
+      const txt = String(v).trim();
+      if (!txt || /^https?:/i.test(txt) || !ts.some(t => norm(txt).includes(t))) continue;
+      return {label: k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()), html: mark(txt.length > 120 ? txt.slice(0, 119) + '…' : txt, q)};
+    }
+    return null;
+  }
+  function grupoNome(id) { const g = (S().secs || []).find(x => x.id === id); return g ? g.name || '' : ''; }
+  // Linhas que o banco achou e a tela ainda não mostrou, juntas por tipo, a mais parecida primeiro.
+  function extrasHtml(linhas, q) {
+    chat._places = chat._places || {};
+    const por = new Map();
+    for (const l of linhas) { const t = tituloDe(l.row || {}) || 'Registro sem nome'; const p = pesoDe(t, q) + (Number(l.row?.concluded) === 1 ? 0 : 1); (por.get(l.fonte) || por.set(l.fonte, []).get(l.fonte)).push({l, t, p}); }
+    const blocos = [...por.entries()].map(([f, list]) => [f, list.sort((a, b) => b.p - a.p)]).sort((a, b) => b[1][0].p - a[1][0].p);
+    return blocos.map(([f, list]) => {
+      const [ic, um, varios] = FONTE[f] || ['🗂️', 'Registro', 'Outros registros'];
+      return `<h5 class="ajr-found-h">${ic} ${esc(list.length === 1 ? um : varios)}</h5><div class="ajr-places ajr-hits ajr-found">${list.slice(0, 5).map(({l, t}) => {
+        const k = 'q' + (++actSeq), r = l.row || {};
+        chat._places[k] = {go: () => abrirLinha(l)};
+        const campo = campoDe(r, q);
+        const onde = [r._ano ? 'Plano ' + r._ano : '', r.atividade_id ? grupoNome(r.atividade_id) : '', r.cargo, r.setor].filter(Boolean).map(esc).join(' · ');
+        return `<div class="ajr-hit"><button type="button" class="ajr-place" data-place="${k}"><span class="ajr-place-ico" aria-hidden="true">${ic}</span><span class="ajr-place-txt"><b>${mark(t.slice(0, 120), q)}</b>${campo ? `<small class="ajr-found-in"><em>${esc(campo.label)}:</em> ${campo.html}</small>` : ''}${onde ? `<small>${onde}</small>` : ''}</span><span class="ajr-place-go" aria-hidden="true">Abrir ➜</span></button></div>`;
+      }).join('')}${list.length > 5 ? `<p class="ajr-small">E mais ${list.length - 5}.</p>` : ''}</div>`;
+    }).join('');
+  }
+  const ONDE = 'lançamentos, subitens, áreas, grupos, contatos, responsáveis, secretarias, RH, plano anual, extintores, estoque, contas, anexos e todo o resto';
+  // Depois que a resposta aparece, o Pepe pergunta ao banco e completa com o que a tela não tinha.
+  function completarComBanco(q, jaIds, quieto = false) {
+    return async (el) => {
+      const card = el.querySelector('.ajr-card'), box = D.createElement('div');
+      box.className = 'ajr-mais';
+      box.innerHTML = quieto ? '' : '<p class="ajr-small">🔎 Procurando também em todas as outras partes do site…</p>';
+      card.appendChild(box);
+      const data = await buscarServidor(q);
+      const novas = (data?.linhas || []).filter(l => !jaIds.has(String(l.row?.id)));
+      if (!data) { box.remove(); return; }
+      if (!novas.length) { if (quieto) box.remove(); else box.innerHTML = `<p class="ajr-small">✅ Conferi também ${esc(ONDE)}. Não tem mais nada com essas palavras.</p>`; return; }
+      box.innerHTML = `<p class="ajr-found-sum" style="margin-top:12px">${quieto ? 'Também achei nos registros do site:' : 'Também achei em outras partes do site:'}</p>${extrasHtml(novas, q)}`;
+      showMsg(el);
+    };
+  }
+  // Nada na tela: pergunta ao banco antes de dizer que não achou. Se o banco também não achar, mostra onde procurou e palavras parecidas.
+  function naoAcheiAinda(q, maybe) {
+    return {
+      html: res('🔎', 'PROCURANDO', `Procurando “${esc(q.slice(0, 60))}” em tudo 🌿`, '<p class="ajr-small">Um instante: estou olhando em todas as partes do site que você pode ver.</p>', 'info'),
+      after: async (el) => {
+        const card = el.querySelector('.ajr-card');
+        const data = await buscarServidor(q);
+        const linhas = data?.linhas || [];
+        if (linhas.length) {
+          card.innerHTML = res('🎯', 'ENCONTREI', `Achei “${esc(q.slice(0, 50))}”`, `<p class="ajr-found-sum">Achei <b>${linhas.length === 1 ? '1 registro' : linhas.length + ' registros'}</b> com <mark>${esc(q.slice(0, 60))}</mark>. Toque em <b>Abrir</b> para ir direto:</p>${extrasHtml(linhas, q)}`, 'found');
+          showMsg(el); return;
+        }
+        if (!data) {
+          card.innerHTML = res('🔎', 'NÃO ENCONTREI', `Entendi: “${esc(q.slice(0, 60))}” 🌿`, `
+            <p>Procurei no que já está aberto aqui e não apareceu nada. Não consegui olhar o resto do site agora; confira a internet e tente de novo.</p>
+            <div class="ajr-actions">${actBtn({l: '🔎 Procurar com outras palavras', go: () => GO.busca()})}</div>
+            ${maybe.length ? `<p class="ajr-small" style="margin-top:10px">Talvez você queira:</p>${chips(maybe)}` : ''}
+            <p class="ajr-small" style="margin-top:10px">Ou escolha o que quer fazer:</p>${gestos()}`, 'info');
+          showMsg(el); return;
+        }
+        const sug = [...new Set(Object.values(data?.parecidas || {}).flat())].slice(0, 4);
+        const ts = termosDe(q), sp = data?.parecidas || {};
+        // troca cada palavra pela parecida mais próxima, quando houver ("nheto" → "neto")
+        const troca = ts.some(t => (sp[t] || []).length) ? ts.map(t => (sp[t] || [])[0] || t).join(' ') : '';
+        chat._places = chat._places || {};
+        const botoes = [...new Set([troca, ...sug].filter(Boolean))].slice(0, 4).map(s => { const k = 'q' + (++actSeq); chat._places[k] = {ask: s}; return `<button type="button" class="ajr-chip" data-place="${k}">🔎 ${esc(s)}</button>`; }).join('');
+        card.innerHTML = res('🔎', 'NÃO ENCONTREI', `Entendi: “${esc(q.slice(0, 60))}”. Procurei em tudo 🌿`, `
+          <p>Olhei em ${esc(ONDE)}, tudo o que o seu login pode ver, e não apareceu nada com todas essas palavras.</p>
+          ${botoes ? `<p class="ajr-small">Será que você quis dizer:</p><div class="ajr-chips">${botoes}</div>` : '<p class="ajr-small">Tente só uma parte do nome ou confira a digitação.</p>'}
+          <div class="ajr-actions">${actBtn({l: '🔎 Procurar com outras palavras', go: () => GO.busca()})}</div>
+          ${maybe.length ? `<p class="ajr-small" style="margin-top:10px">Se a dúvida é como usar o site:</p>${chips(maybe)}` : ''}
+          <p class="ajr-small" style="margin-top:10px">Ou escolha o que quer fazer:</p>${gestos()}`, 'info');
+        showMsg(el);
+      }
+    };
+  }
   const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
   function tudoHtml(q, pl, partes, total, hits) {
     const {lugares, lanc, pessoas} = partes;
@@ -739,10 +862,13 @@
     }
     // Pergunta de "como fazer" com resposta pronta: explica primeiro, e mostra o que achou nos registros embaixo.
     if (hits.length && (pergunta || !(partes.lanc.length || partes.pessoas.length || partes.lugares.length || pl.length))) {
-      return entryHtml(hits[0]) + (hits.length > 1 ? `<p class="ajr-small" style="margin-top:10px">Também pode ser:</p>${chips(hits.slice(1, 4))}` : '') + (pl.length ? `<p class="ajr-small" style="margin-top:10px">Lugares com esse nome:</p>${placesHtml(pl)}` : '');
+      const html = entryHtml(hits[0]) + (hits.length > 1 ? `<p class="ajr-small" style="margin-top:10px">Também pode ser:</p>${chips(hits.slice(1, 4))}` : '') + (pl.length ? `<p class="ajr-small" style="margin-top:10px">Lugares com esse nome:</p>${placesHtml(pl)}` : '');
+      // não é pergunta de "como fazer": explica, e embaixo mostra se a palavra também está em algum registro do site
+      return pergunta ? html : {html, after: completarComBanco(q, new Set(), true)};
     }
-    if (pl.length || found.length) return tudoHtml(q, pl, partes, found.length, hits);
+    if (pl.length || found.length) return {html: tudoHtml(q, pl, partes, found.length, hits), after: completarComBanco(q, new Set(found.map(e => String(e.data?.id))))};
     const maybe = answer(q, 1).slice(0, 3);
+    if (typeof W.db?.rpc === 'function') return naoAcheiAinda(q, maybe);
     return res('🔎', 'NÃO ENCONTREI', `Entendi: “${esc(q.slice(0, 60))}” 🌿`, `
       <p>Procurei <b>“${esc(q.slice(0, 60))}”</b> em tudo o que você pode ver (áreas, grupos, lançamentos e contatos) e não apareceu nada.</p>
       <p class="ajr-small">Tente só uma parte do nome, outra palavra ou confira a digitação.</p>

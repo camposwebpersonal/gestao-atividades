@@ -16,7 +16,7 @@ import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite} from '
 import {pedePlano, lerPedidoPlano, acharPlano, filtrarPlano, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
-import {buscar, textoBusca} from './busca.ts';
+import {buscar, textoBusca, textoNaoAchei} from './busca.ts';
 import {ehPedidoGrafico, montarGrafico, legendaGrafico, nomeArquivoGrafico, type Forma} from './grafico.ts';
 import {gerarPdfGrafico} from './grafico-pdf.ts';
 import {anexoRecebido, textoRecebido, botao as botaoLancar, type Ctx as CtxLancar} from './lancar-fluxo.ts';
@@ -515,12 +515,19 @@ async function pedidoGrafico(chat: string, dest: Rec, st: Rec, txt: string, outr
   }
 }
 
-// ── qualquer palavra: o Pepe mostra na hora tudo onde ela aparece (espaços e lançamentos), dentro do acesso do login ──
-async function mostrarTudo(chat: string, grupos: Grupo[], txt: string): Promise<boolean> {
-  if (!txt.trim() || !grupos.length) return false;
-  const b = await buscar(db, grupos, txt).catch(() => null);
-  if (!b || !b.total) return false;
-  const ids = [...new Set([...b.espacos.map(g => g.id), ...b.lancamentos.map(a => a.grupo)])].slice(0, 4);
+// ── qualquer palavra: o Pepe mostra na hora tudo onde ela aparece, em todas as tabelas do site, dentro do acesso do login ──
+// Nunca responde "não entendi": se nada aparece, diz onde procurou e sugere grafias parecidas (botões que procuram de novo).
+async function mostrarTudo(chat: string, dest: Rec, grupos: Grupo[], txt: string): Promise<boolean> {
+  if (!txt.trim()) return false;
+  const secretarias = dest.user_id ? ((await db.rpc('pms_plano_secretarias_de', {p_user: String(dest.user_id)})).data || []).map(String) : [];
+  const b = await buscar(db, grupos, txt, {globais: !!dest.user_id, secretarias}).catch(e => { console.error('busca', e); return null; });
+  if (!b) return false;
+  if (!b.total) {
+    const kb = b.parecidas?.length ? {inline_keyboard: b.parecidas.map(p => [btn(`🔎 ${cut(p, 40)}`, `bq:${p.slice(0, 55)}`)])} : MENU_KB;
+    await send(chat, textoNaoAchei(b), kb);
+    return true;
+  }
+  const ids = [...new Set([...b.espacos.map(g => g.id), ...b.lancamentos.map(a => a.grupo), ...b.outros.map(a => a.grupo)].filter(Boolean))].slice(0, 4);
   const porId = new Map(grupos.map(g => [g.id, g]));
   const rows = ids.map(id => porId.get(id)).filter(Boolean).map(g => [btn(`📊 Relatório: ${cut(g!.name, 36)}`, `g:${g!.id}`)]);
   await send(chat, textoBusca(b, grupos, SITE), rows.length ? {inline_keyboard: rows} : MENU_KB);
@@ -531,7 +538,7 @@ async function mostrarTudo(chat: string, grupos: Grupo[], txt: string): Promise<
 async function pedidoEscrito(chat: string, dest: Rec, st: Rec, txt: string) {
   const grupos = await meus(dest);
   const e = entender(txt, grupos, !!st.sel?.sec);
-  if (e.acao === 'nao_achei' && await mostrarTudo(chat, grupos, txt)) return;
+  if (e.acao === 'nao_achei' && await mostrarTudo(chat, dest, grupos, txt)) return;
   if (e.acao === 'nao_achei') return send(chat, textoNaoEntendi(grupos, await ehAdmin(dest), !dest.user_id) + '\n\nOu toque em <b>📊 Pedir relatório</b> para escolher pelos botões.', MENU_KB);
   if (e.acao === 'sem_acesso') return semAcesso(chat, dest, e.modulo);
   if (e.acao === 'continuar') {
@@ -589,6 +596,7 @@ async function aoReceber(update: Rec) {
     if (d === 'm') { st.sel = {}; st.await = null; await gravarEstado(chat, dest, st); return passoSecretaria(chat, msgId, dest, st); }
     if (d === 'r' && st.last?.sel) { st.sel = {...st.last.sel}; await gravarEstado(chat, dest, st); return st.sel.grp === EXTINTORES_ID ? passoFormato(chat, msgId, dest, st) : passoPeriodo(chat, msgId, dest, st); }
     if (d.startsWith('s:')) { st.sel = {sec: d.slice(2)}; await gravarEstado(chat, dest, st); return passoGrupo(chat, msgId, dest, st); }
+    if (d.startsWith('bq:')) { await mostrarTudo(chat, dest, await meus(dest), d.slice(3)); return; }
     if (d.startsWith('g:')) {
       const id = d.slice(2), sel: Sel = st.sel || {};
       if (id !== '*') { const g = (await meus(dest)).find(x => x.id === id); if (!g) return passoSecretaria(chat, msgId, dest, st); sel.sec = g.secId; }
@@ -787,7 +795,7 @@ async function responderPergunta(chat: string, dest: Rec, st: Rec, txt: string) 
     const f = lerFiltros(limpo).f;
     sel = {sec: '*', grp: '*', per: lerPeriodo(txt)?.code, f: Object.keys(f).length ? f : undefined};
   }
-  if (!sel && await mostrarTudo(chat, grupos, limpo)) return;
+  if (!sel && await mostrarTudo(chat, dest, grupos, limpo)) return;
   if (!sel) return send(chat, textoNaoEntendi(grupos, admin, !dest.user_id), MENU_KB);
   if (!sel.per) sel.per = 'tudo';
   const p = periodo(sel.per), gs = p ? escolhidos(grupos, sel) : [];
