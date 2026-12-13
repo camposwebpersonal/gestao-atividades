@@ -91,7 +91,7 @@ export function createClient() {
   const channel = () => { const c = {on: () => c, subscribe: (cb) => (cb?.('SUBSCRIBED'), c), unsubscribe: () => {}}; return c; };
   return {
     from: builder,
-    rpc: async () => ({data: {}, error: null}),
+    rpc: async (name, args) => (typeof globalThis.__fakeRpc?.[name] === 'function' ? {data: globalThis.__fakeRpc[name](args), error: null} : {data: {}, error: null}),
     channel, removeChannel: () => {}, removeAllChannels: () => {},
     functions: {invoke: async (name, opts) => globalThis.__fakeInvoke ? globalThis.__fakeInvoke(name, opts) : ({data: {}, error: null})},
     storage: {from: bucket => ({

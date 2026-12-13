@@ -126,6 +126,26 @@ async function noOverflow(page, where) {
   assert.equal(await page.locator('.ajr-chat .ajr-msg:last-child', {hasText: 'Não achei uma área'}).count(), 0);
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
   await page.screenshot({path: `${SHOTS}/busca-tudo-${W}.png`});
+  // Palavras soltas em qualquer ordem, sem acento nem maiúscula, em TODAS as partes do site (13/12/2026):
+  // a tela não tem "João … Neto", então o Pepe pergunta ao banco e mostra o que ele achou, o nome igual primeiro.
+  await page.evaluate(() => { globalThis.__fakeRpc = {pms_busca_site: a => (a.p_termos.includes('nheto')
+    ? {linhas: [], parecidas: {nheto: ['neto']}}
+    : a.p_termos.includes('neto') && a.p_termos.includes('joao')
+      ? {linhas: [{fonte: 'plano_itens', row: {id: 'pl1', descricao: 'Visita de João da Silva Ferreira Neto', _ano: 2027}},
+          {fonte: 'efetivos_rh', row: {id: 'rh1', atividade_id: 'g9', nome: 'João da Silva Ferreira Neto'}},
+          {fonte: 'contatos', row: {id: 'c1', nome: 'JOÃO NETO'}}], parecidas: {}}
+      : {linhas: [], parecidas: {}})}; });
+  for (const q of ['João Neto', 'joao neto', 'NETO JOAO']) {
+    await perguntaNoBotao(q, /Achei/);
+    const ult = page.locator('.ajr-chat .ajr-msg:last-child');
+    assert.ok(await ult.locator('.ajr-place', {hasText: 'João da Silva Ferreira Neto'}).count() >= 1, `"${q}" não achou "João da Silva Ferreira Neto"`);
+    assert.match(await ult.locator('.ajr-found-h').first().innerText(), /Contato/, `"${q}": o nome igual não veio primeiro`);
+    assert.ok(await ult.locator('.ajr-found-h', {hasText: 'Plano anual'}).count() === 1, `"${q}": plano anual não entrou`);
+  }
+  await perguntaNoBotao('jhoao nheto', /Procurei em tudo/);
+  assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-chip', {hasText: 'neto'}).count() >= 1, 'sem sugestão de palavra parecida');
+  assert.equal(await page.locator('.ajr-chat .ajr-msg:last-child', {hasText: 'Não consegui entender'}).count(), 0);
+  await page.evaluate(() => { delete globalThis.__fakeRpc; });
   await page.fill('.ajr-ask input', '   ');
   await press();
   await page.locator('.ajr-ask-hint').waitFor({state: 'visible'});
