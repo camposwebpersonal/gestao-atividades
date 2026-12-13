@@ -16,6 +16,7 @@ import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite} from '
 import {pedePlano, lerPedidoPlano, acharPlano, filtrarPlano, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
+import {buscar, textoBusca} from './busca.ts';
 import {ehPedidoGrafico, montarGrafico, legendaGrafico, nomeArquivoGrafico, type Forma} from './grafico.ts';
 import {gerarPdfGrafico} from './grafico-pdf.ts';
 import {anexoRecebido, textoRecebido, botao as botaoLancar, type Ctx as CtxLancar} from './lancar-fluxo.ts';
@@ -514,10 +515,23 @@ async function pedidoGrafico(chat: string, dest: Rec, st: Rec, txt: string, outr
   }
 }
 
+// ── qualquer palavra: o Pepe mostra na hora tudo onde ela aparece (espaços e lançamentos), dentro do acesso do login ──
+async function mostrarTudo(chat: string, grupos: Grupo[], txt: string): Promise<boolean> {
+  if (!txt.trim() || !grupos.length) return false;
+  const b = await buscar(db, grupos, txt).catch(() => null);
+  if (!b || !b.total) return false;
+  const ids = [...new Set([...b.espacos.map(g => g.id), ...b.lancamentos.map(a => a.grupo)])].slice(0, 4);
+  const porId = new Map(grupos.map(g => [g.id, g]));
+  const rows = ids.map(id => porId.get(id)).filter(Boolean).map(g => [btn(`📊 Relatório: ${cut(g!.name, 36)}`, `g:${g!.id}`)]);
+  await send(chat, textoBusca(b, grupos, SITE), rows.length ? {inline_keyboard: rows} : MENU_KB);
+  return true;
+}
+
 // ── pedido escrito ("saneamento novembro só pendentes pdf") ──
 async function pedidoEscrito(chat: string, dest: Rec, st: Rec, txt: string) {
   const grupos = await meus(dest);
   const e = entender(txt, grupos, !!st.sel?.sec);
+  if (e.acao === 'nao_achei' && await mostrarTudo(chat, grupos, txt)) return;
   if (e.acao === 'nao_achei') return send(chat, textoNaoEntendi(grupos, await ehAdmin(dest), !dest.user_id) + '\n\nOu toque em <b>📊 Pedir relatório</b> para escolher pelos botões.', MENU_KB);
   if (e.acao === 'sem_acesso') return semAcesso(chat, dest, e.modulo);
   if (e.acao === 'continuar') {
@@ -773,6 +787,7 @@ async function responderPergunta(chat: string, dest: Rec, st: Rec, txt: string) 
     const f = lerFiltros(limpo).f;
     sel = {sec: '*', grp: '*', per: lerPeriodo(txt)?.code, f: Object.keys(f).length ? f : undefined};
   }
+  if (!sel && await mostrarTudo(chat, grupos, limpo)) return;
   if (!sel) return send(chat, textoNaoEntendi(grupos, admin, !dest.user_id), MENU_KB);
   if (!sel.per) sel.per = 'tudo';
   const p = periodo(sel.per), gs = p ? escolhidos(grupos, sel) : [];
