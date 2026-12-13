@@ -37,7 +37,7 @@ export async function baixar(ctx: Ctx, fileId: string): Promise<Uint8Array | nul
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 
 /** Guarda o arquivo no lugar comum de anexos (reaproveita o mesmo conteúdo já guardado no espaço) e liga aos lançamentos. */
-export async function guardarAnexo(ctx: Ctx, atividadeId: string, arq: {bytes: Uint8Array; mime: string; nome: string}, links: {entidade: 'conta' | 'item' | 'subitem'; id: string}[], autor: string): Promise<boolean> {
+export async function guardarAnexo(ctx: Ctx, atividadeId: string, arq: {bytes: Uint8Array; mime: string; nome: string}, links: {entidade: 'conta' | 'item' | 'subitem'; id: string; pagina?: number}[], autor: string): Promise<boolean> {
   try {
     const sha = hex(await crypto.subtle.digest('SHA-256', arq.bytes));
     const achar = async () => (await ctx.db.from('anexos').select('id').eq('atividade_id', atividadeId).eq('sha256', sha).maybeSingle()).data?.id as string | undefined;
@@ -55,18 +55,21 @@ export async function guardarAnexo(ctx: Ctx, atividadeId: string, arq: {bytes: U
       } else anexoId = ins.data?.id;
     }
     if (!anexoId) return false;
-    const {error} = await ctx.db.from('anexo_links').upsert(links.map(l => ({entidade: l.entidade, entidade_id: l.id, anexo_id: anexoId, created_by_name: autor})), {onConflict: 'entidade,entidade_id,anexo_id', ignoreDuplicates: true});
+    const {error} = await ctx.db.from('anexo_links').upsert(links.map(l => ({entidade: l.entidade, entidade_id: l.id, anexo_id: anexoId, created_by_name: autor, pagina: l.pagina ?? null})), {onConflict: 'entidade,entidade_id,anexo_id', ignoreDuplicates: true});
     if (error) { console.error('anexo link', error); return false; }
     return true;
   } catch (e) { console.error('guardarAnexo', e); return false; }
 }
 
-/** Texto de um PDF (fatura). Só carrega o leitor quando chega um PDF. Vazio se não deu para ler (PDF escaneado, por exemplo). */
-export async function textoPdf(bytes: Uint8Array): Promise<string> {
+/** Texto de cada página de um PDF (faturas). Só carrega o leitor quando chega um PDF. Vazio se não deu para ler (PDF escaneado, por exemplo). */
+export async function paginasPdf(bytes: Uint8Array): Promise<string[]> {
   try {
     const {extractText, getDocumentProxy} = await import('npm:unpdf@3.1.0');
     const pdf = await getDocumentProxy(new Uint8Array(bytes));
-    const {text} = await extractText(pdf, {mergePages: true});
-    return String(text || '').slice(0, 20000);
-  } catch (e) { console.error('pdf texto', e); return ''; }
+    const {text} = await extractText(pdf, {mergePages: false});
+    const pags = (Array.isArray(text) ? text : [text]).map(t => String(t || '').slice(0, 20000)).slice(0, 60);
+    return pags.some(t => t.trim()) ? pags : [];
+  } catch (e) { console.error('pdf texto', e); return []; }
 }
+/** Texto de um PDF inteiro (uma fatura). */
+export async function textoPdf(bytes: Uint8Array): Promise<string> { return (await paginasPdf(bytes)).join('\n').slice(0, 20000); }

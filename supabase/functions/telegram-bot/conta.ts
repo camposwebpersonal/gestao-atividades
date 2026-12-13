@@ -305,3 +305,66 @@ export function registroConta(local: Local, v: Valores, hoje = hojeRecife()) {
     },
   };
 }
+
+// ── PDF com várias contas (fatura agrupada, relação de contratos ou várias faturas no mesmo arquivo) ──
+export type ItemLote = {valores: Valores; local?: Local; locais?: Local[]; pagina?: number; num?: string};
+const RE_MOEDA = /(?<![\d.,])\d{1,3}(?:\.\d{3})*,\d{2}(?![\d,])/g;
+const RE_DATA = /(?<![\d/])(\d{2})\/(\d{2})\/(\d{4})(?![\d/])/g;
+const chaveItem = (it: ItemLote) => `${it.local?.id || it.num || '?'}|${it.valores.valor || ''}|${it.valores.mes || ''}`;
+
+/** Uma linha de tabela com número de contrato/inscrição/placa e valor → uma conta. */
+function lerLinha(linha: string, locais: Local[], porNum: Map<string, Local[]>, now: number): ItemLote | null {
+  const moedas = linha.match(RE_MOEDA) || [];
+  if (!moedas.length) return null;
+  let resto = linha.replace(RE_MOEDA, ' ');
+  const datas = [...resto.matchAll(RE_DATA)];
+  resto = resto.replace(RE_DATA, ' ');
+  const mesTok = resto.match(/(?<![\d/])(0[1-9]|1[0-2])\/(20\d{2})(?![\d/])/);
+  if (mesTok) resto = resto.replace(mesTok[0], ' ');
+  const placas = (linha.toUpperCase().match(/\b[A-Z]{3}-?\d[A-Z0-9]\d{2}\b/g) || []).map(p => p.replace('-', ''));
+  const toks = (resto.match(/\d[\d.\-/]{2,24}\d/g) || []).map(t => ({t, d: digitos(t)})).filter(x => x.d.length >= 4);
+  const achados = new Map<string, Local>();
+  let num = '';
+  for (const x of [...toks.map(t => t.d), ...placas]) for (const l of porNum.get(x) || []) { achados.set(l.id, l); num ||= x; }
+  const v: Valores = {valor: `R$ ${valorBR(parseValor(moedas[moedas.length - 1]))}`};
+  if (datas.length) { const d = datas[datas.length - 1]; const dia = lerDia(`${d[1]}/${d[2]}/${d[3]}`, now); if (dia) v.venc = dia; }
+  if (mesTok) v.mes = okMes(+mesTok[1], +mesTok[2]);
+  else { const n = baixo(linha).match(new RegExp(String.raw`\b${NOME_MES}\.?\s*[/-]?\s*(20\d{2}|\d{2})\b`)); if (n) v.mes = okMes(idxMes(n[1]) + 1, +n[2]) || undefined as any; if (!v.mes) delete v.mes; }
+  const n = ' ' + sem(linha) + ' ';
+  for (const [re, t] of TIPO_RE) if (re.test(n)) { v.tipo = t; break; }
+  if (achados.size === 1) { const l = [...achados.values()][0]; v.local = nomeLocal(l); v._local = l.id; return {valores: v, local: l, num}; }
+  if (achados.size > 1) return {valores: v, locais: [...achados.values()].slice(0, 6), num};
+  const contrato = toks.find(x => x.d.length >= 6 && !/^\d{11}$|^\d{14}$/.test(x.d)); // sem CPF/CNPJ
+  return contrato && (datas.length || mesTok) ? {valores: v, num: contrato.t} : null;
+}
+
+/** Todas as contas de um PDF. Devolve 0 ou 1 item quando é uma fatura só (aí vale o caminho normal). */
+export function lerFaturas(paginas: string[], locais: Local[], now = Date.now()): ItemLote[] {
+  const pags = paginas.map(p => String(p || ''));
+  const geral = lerFatura(pags.join('\n'), locais, now);
+  // 1) tabela: uma linha por contrato
+  const porNum = new Map<string, Local[]>();
+  for (const l of locais) for (const x of l.numeros) (porNum.get(x) || porNum.set(x, []).get(x)!).push(l);
+  const tabela: ItemLote[] = [];
+  pags.forEach((p, i) => { for (const linha of p.split(/\n+/)) { if (/\btotal\b/i.test(linha) && !/\d{4,}/.test(linha.replace(RE_MOEDA, ''))) continue; const it = lerLinha(linha, locais, porNum, now); if (it) { it.pagina = i + 1; tabela.push(it); } } });
+  const distintos = new Set(tabela.map(t => t.local?.id || (t.locais ? t.locais.map(l => l.id).join('/') : '')).filter(Boolean));
+  const tab = distintos.size >= 2 ? tabela : []; // uma fatura só repete o próprio contrato; tabela tem vários
+  // 2) uma fatura por página (páginas sem valor e vencimento continuam a anterior)
+  const porPag: ItemLote[] = [];
+  pags.forEach((p, i) => {
+    const f = lerFatura(p, locais, now), ant = porPag[porPag.length - 1];
+    if (f.fatura && (f.local || f.locais || f.numeros.length || !ant)) {
+      const it: ItemLote = {valores: f.valores, local: f.local, locais: f.locais, pagina: i + 1, num: f.numeros[0]};
+      if (ant && chaveItem(ant) === chaveItem(it)) return; // a mesma fatura repetida (canhoto)
+      if (ant && f.valores.fatura && ant.valores.fatura === f.valores.fatura) return;
+      porPag.push(it);
+    } else if (ant) for (const [k, val] of Object.entries(f.valores)) if (ant.valores[k] === undefined && k !== 'local' && k !== '_local') ant.valores[k] = val;
+  });
+  let itens = tab.length >= porPag.length ? tab : porPag;
+  if (itens.length < 2) return itens;
+  // sem duplicar a mesma linha (tabelas repetidas em resumo e detalhe)
+  const vistos = new Set<string>(); itens = itens.filter(it => { const k = chaveItem(it); if (vistos.has(k)) return false; vistos.add(k); return true; });
+  // o que a linha não diz vem do cabeçalho do PDF (mês, vencimento, tipo e fornecedor gerais)
+  for (const it of itens) for (const k of ['mes', 'venc', 'tipo', 'fornecedor']) if (it.valores[k] === undefined && geral.valores[k] !== undefined) it.valores[k] = geral.valores[k];
+  return itens.slice(0, 40);
+}

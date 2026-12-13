@@ -6,8 +6,8 @@
 // continuam na galeria do site (entity_images), como quando são enviadas pelo site.
 // As regras de leitura do texto ficam em lancar.ts e conta.ts (funções puras, testadas).
 import {formulario, lerLancamento, acharEspaco, cabecaDoPedido, ehPedidoDeLancamento, linhasFicha, faltando, registro, geoDoTelegram, ajustar, mostrar, iconeCampo, hojeRecife, type Campo, type Valores, type Espaco} from './lancar.ts';
-import {CAMPOS_CONTA, ICONE_TIPO, montarLocais, histDe, lerConta, lerFatura, completar, ajustarConta, acharLocal, nomeLocal, ehConta, ehContaSemVerbo, registroConta, mesCurto, type Local, type Hist} from './conta.ts';
-import {arquivoDaMsg, baixar, guardarAnexo, textoPdf, type Pend} from './lancar-arquivos.ts';
+import {CAMPOS_CONTA, ICONE_TIPO, montarLocais, histDe, lerConta, lerFatura, lerFaturas, completar, ajustarConta, acharLocal, nomeLocal, ehConta, ehContaSemVerbo, registroConta, mesCurto, valorBR, type Local, type Hist} from './conta.ts';
+import {arquivoDaMsg, baixar, guardarAnexo, paginasPdf, type Pend} from './lancar-arquivos.ts';
 
 type Rec = Record<string, any>;
 export type Ctx = {
@@ -43,6 +43,7 @@ Eu coloco cada informação no campo certo e mostro a ficha. Você toca em <b>�
 🧾 <b>Contas</b> (luz, água, telefone, seguro…), se o seu login vê o controle de contas:
 • <i>lance a conta de luz da escola Ernani, dezembro, 230,10, vence 28/12</i>
 • Ou mande só o <b>PDF da fatura</b>: eu leio, monto a conta e guardo o PDF junto dela.
+• Um PDF com <b>várias faturas</b> também serve: eu separo cada conta e lanço cada uma no seu lugar.
 
 Só aparecem os espaços em que o seu login do site pode cadastrar.`;
 export const AJUDA_CONTA = `🧾 <b>Lançar uma conta</b>
@@ -52,6 +53,7 @@ Escreva do seu jeito, por exemplo:
 • <i>conta de luz do posto de saúde do Centro, novembro, R$ 230,10, já paga</i>
 
 Ou mande o <b>PDF da fatura</b> aqui: eu leio o valor, o vencimento e o mês, acho o local pelo número do contrato e guardo o PDF junto da conta.
+Se o PDF tiver <b>várias faturas</b>, até de lugares diferentes, eu monto a lista com todas para você conferir e salvar de uma vez.
 O que faltar eu completo pelo histórico do próprio local, e você confere antes de salvar. 😉`;
 
 async function espacosLancar(ctx: Ctx, dest: Rec): Promise<Espaco[]> {
@@ -104,7 +106,7 @@ const fichaKb = (campos: Campo[], v: Valores) => ({inline_keyboard: [
 ]});
 
 async function mostrarFicha(ctx: Ctx, chat: string, dest: Rec, st: Rec, msgId: number | null, titulo?: string) {
-  const arqs = rotPend(await arquivosPendentes(ctx, chat));
+  const arqs = st.lanc?.lote !== undefined ? '' : rotPend(await arquivosPendentes(ctx, chat));
   let texto: string, kb: Rec;
   if (ehContaSt(st)) { texto = fichaContaTexto(st, arqs, titulo); kb = fichaContaKb(st); }
   else {
@@ -196,11 +198,17 @@ function fichaContaTexto(st: Rec, arqs: string, titulo = '🧾 <b>Confira a cont
   return `${titulo}\n${esc(L.secName || '')} › <b>${esc(L.gname)}</b>\n\n${linhas.join('\n') || '<i>Nenhum campo preenchido ainda.</i>'}${arqs ? '\n\n📎 ' + arqs : ''}`
     + `${(L.avisos || []).length ? '\n\n⚠️ ' + L.avisos.map(esc).join('\n⚠️ ') : ''}${cand}`
     + (falta.length ? `\n\n✏️ Falta preencher: <b>${falta.map(c => esc(c.rotulo)).join(', ')}</b>.` : '\n\nEstá tudo certo?')
-    + '\n<i>Pode mandar a foto ou o PDF da conta aqui mesmo, que eu guardo junto.</i>';
+    + (L.lote !== undefined ? `\n<i>O PDF já vai junto quando eu salvar a lista.</i>` : '\n<i>Pode mandar a foto ou o PDF da conta aqui mesmo, que eu guardo junto.</i>');
 }
 function fichaContaKb(st: Rec) {
   const L = st.lanc, v = L.valores || {}, rows: Rec[][] = [];
   if (!v._local && L.cand?.length) L.cand.forEach((c: Rec, i: number) => rows.push([btn(`🏢 ${cut(c.nome, 48)}`, `Ll:${i}`)]));
+  if (L.lote !== undefined) {
+    rows.push(faltando(CAMPOS_CONTA, v).length ? [btn('✏️ Preencher o que falta', 'Lc')] : [btn('✅ Pronto, voltar à lista', 'Lok')]);
+    rows.push([btn('✏️ Corrigir', 'Lc'), btn('🗑️ Tirar da lista', `Lq:d:${L.lote}`)]);
+    rows.push([btn('⬅️ Voltar à lista sem mudar', 'Lq:v')]);
+    return {inline_keyboard: rows};
+  }
   rows.push(faltando(CAMPOS_CONTA, v).length ? [btn('✏️ Preencher o que falta', 'Lc')] : [btn('✅ Confirmar e salvar', 'Lok')]);
   rows.push(Number(L.nEsp) > 1 ? [btn('✏️ Corrigir', 'Lc'), btn('🔁 Outro controle', 'Le')] : [btn('✏️ Corrigir', 'Lc')]);
   rows.push([btn('❌ Cancelar', 'Lx')]);
@@ -208,6 +216,8 @@ function fichaContaKb(st: Rec) {
 }
 /** Põe o local escolhido e completa o resto pelo histórico dele (só o que está vazio). */
 async function porLocal(ctx: Ctx, st: Rec, local: Local) {
+  const e = st.lanc.lote !== undefined ? st.lote?.esp?.find((x: Rec) => x.id === local.atividadeId) : null;
+  if (e) { st.lanc.grp = e.id; st.lanc.gname = e.name; st.lanc.secName = e.secName; }
   const d = await dadosConta(ctx, st.lanc.grp);
   st.lanc.valores.local = nomeLocal(local); st.lanc.valores._local = local.id; delete st.lanc.cand;
   st.lanc.avisos = completar(st.lanc.valores, local, d.hist);
@@ -236,6 +246,153 @@ async function salvarConta(ctx: Ctx, chat: string, msgId: number | null, dest: R
   st.lancFeito = {modo: 'conta', id, t: Date.now(), msg: msgId || L.msg || null, grp: L.grp, gname: L.gname};
   delete st.lanc; await ctx.gravarEstado(chat, dest, st);
 }
+// ───────────────── várias contas no mesmo PDF ─────────────────
+const loteAberto = (st: Rec) => !!st.lote?.itens?.length && Date.now() - Number(st.lote.t || 0) < VALE_MIN * 60_000;
+/** Locais e histórico de todos os controles de contas que o login vê (um PDF pode ter contas de lugares diferentes). */
+async function dadosTodos(ctx: Ctx, espacos: Espaco[]) {
+  const ds = await Promise.all(espacos.map(e => dadosConta(ctx, e.id)));
+  return {locais: ds.flatMap(d => d.locais), hist: ds.flatMap(d => d.hist)};
+}
+/** Onde procurar o local: numa conta da lista do PDF, em todos os controles do login; numa conta sozinha, no controle dela. */
+async function dadosDe(ctx: Ctx, dest: Rec, st: Rec) { return st.lanc?.lote !== undefined ? dadosTodos(ctx, await espacosConta(ctx, dest)) : dadosConta(ctx, st.lanc.grp); }
+const pronto = (it: Rec) => !!it.v?._local && !!it.grp && !faltando(CAMPOS_CONTA, it.v).length;
+/** Recalcula o controle de cada conta (pelo local), completa pelo histórico e marca repetidas. */
+function revisarLote(st: Rec, todos: {locais: Local[]; hist: Hist[]}) {
+  const vistos = new Map<string, number>();
+  st.lote.itens.forEach((it: Rec, i: number) => {
+    const local = todos.locais.find(l => l.id === it.v._local);
+    if (!local) { delete it.v._local; delete it.v.local; delete it.grp; it.av = []; return; }
+    it.grp = local.atividadeId; it.v.local = nomeLocal(local); delete it.cand;
+    it.av = completar(it.v, local, todos.hist);
+    const k = `${local.id}|${it.v.tipo || ''}|${it.v.mes || ''}`;
+    if (vistos.has(k)) it.av.push(`Mesmo local e mês da conta ${vistos.get(k)! + 1} desta lista.`); else vistos.set(k, i);
+  });
+}
+const dataBR = (d: unknown) => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+function linhaLote(it: Rec, i: number, esp: Rec[], variosControles: boolean) {
+  const v = it.v || {}, g = esp.find(e => e.id === it.grp);
+  const titulo = v._local ? `🏢 <b>${esc(cut(String(v.local), 60))}</b>${variosControles && g ? ` <i>· ${esc(cut(g.name, 30))}</i>` : ''}`
+    : `🔎 <b>Local não encontrado</b>${it.num ? ` (nº ${esc(it.num)})` : ''}${it.cand?.length ? ' · toque ✏️ para escolher' : ''}`;
+  const det = [v.tipo ? `${ICONE_TIPO[String(v.tipo)] || '🧾'} ${esc(v.tipo)}` : '', v.mes ? `🗓️ ${esc(mesCurto(String(v.mes)))}` : '', v.valor ? `💰 <b>${esc(v.valor)}</b>` : '💰 <i>sem valor</i>', v.venc ? `⏰ ${dataBR(v.venc)}` : '', v.pago === true ? '✅ paga' : ''].filter(Boolean).join(' · ');
+  const falta = v._local ? faltando(CAMPOS_CONTA, v).filter(c => c.chave !== 'local').map(c => c.rotulo.toLowerCase()) : [];
+  const avisos = [...(it.av || []), ...(falta.length ? [`Falta ${falta.join(', ')}.`] : [])];
+  return `<b>${i + 1}.</b> ${titulo}${it.pag ? ` <i>(pág. ${it.pag})</i>` : ''}\n      ${det}${avisos.length ? '\n      ⚠️ ' + avisos.map(esc).join('\n      ⚠️ ') : ''}`;
+}
+async function mostrarLote(ctx: Ctx, chat: string, dest: Rec, st: Rec, msgId: number | null, topo = '') {
+  const L = st.lote, n = L.itens.length, ok = L.itens.filter(pronto);
+  const variosControles = new Set(L.itens.map((it: Rec) => it.grp).filter(Boolean)).size > 1 || L.esp.length > 1;
+  const total = L.itens.reduce((a: number, it: Rec) => a + (Number(String(it.v.valor || '').replace(/[^\d,]/g, '').replace(',', '.')) || 0), 0);
+  let corpo = L.itens.map((it: Rec, i: number) => linhaLote(it, i, L.esp, variosControles)).join('\n\n');
+  if (corpo.length > 3300) corpo = corpo.slice(0, 3300).replace(/\n[^\n]*$/, '') + '\n…';
+  const faltam = n - ok.length;
+  const texto = `${topo}🧾 <b>Encontrei ${n} contas neste PDF</b> 📄\n<i>Confira com calma antes de salvar:</i>\n\n${corpo}\n\n💰 <b>Total: R$ ${valorBR(total)}</b>`
+    + (faltam ? `\n\n✏️ ${faltam === 1 ? 'Uma conta precisa' : `${faltam} contas precisam`} de um ajuste: toque no número dela. Ou escreva, por exemplo: <i>2 valor 230,10</i> ou <i>2 escola Ernani</i>.` : '\n\nEstá tudo certo? 😊')
+    + `\n<i>O PDF fica guardado junto de cada conta, com a página de cada uma.</i>`;
+  const rows: Rec[][] = [];
+  if (ok.length) rows.push([btn(faltam ? `✅ Salvar ${ok.length === 1 ? 'a pronta' : `as ${ok.length} prontas`} (${faltam} fica${faltam > 1 ? 'm' : ''} de fora)` : `✅ Salvar as ${n} contas`, 'Lq:ok')]);
+  const eds = L.itens.slice(0, 40).map((it: Rec, i: number) => btn(`${pronto(it) ? '✏️' : '⚠️'} ${i + 1}`, `Lq:e:${i}`));
+  for (let i = 0; i < eds.length; i += 5) rows.push(eds.slice(i, i + 5));
+  rows.push([btn('❌ Cancelar tudo', 'Lq:x')]);
+  const kb = {inline_keyboard: rows};
+  if (msgId) { await ctx.show(chat, msgId, texto, kb); L.msg = msgId; }
+  else { const r = await ctx.send(chat, texto, kb); L.msg = r?.result?.message_id || null; }
+  await ctx.gravarEstado(chat, dest, st);
+}
+/** PDF com várias contas: monta a lista (cada conta no controle do seu local). false se o PDF tem uma conta só. */
+async function iniciarLote(ctx: Ctx, chat: string, dest: Rec, st: Rec, arq: Pend, paginas: string[], espacos: Espaco[]): Promise<boolean> {
+  if (!paginas.length || !espacos.length) return false;
+  const todos = await dadosTodos(ctx, espacos);
+  const lidos = lerFaturas(paginas, todos.locais);
+  if (lidos.length < 2) return false;
+  st.lote = {t: Date.now(), arq, esp: espacos.map(e => ({id: e.id, name: e.name, secName: e.secName})),
+    itens: lidos.map(it => ({v: it.valores, pag: it.pagina, num: it.num, cand: it.locais?.slice(0, 6).map(l => ({id: l.id, nome: nomeLocal(l)}))}))};
+  revisarLote(st, todos);
+  delete st.lanc; delete st.lancTxt; delete st.lancGeo;
+  await mostrarLote(ctx, chat, dest, st, null);
+  return true;
+}
+/** Abre uma conta da lista na ficha de sempre (corrigir, escolher o local, tirar da lista). */
+async function editarItemLote(ctx: Ctx, chat: string, msgId: number | null, dest: Rec, st: Rec, k: number) {
+  const it = st.lote.itens[k]; if (!it) return mostrarLote(ctx, chat, dest, st, msgId);
+  const g = st.lote.esp.find((e: Rec) => e.id === it.grp) || st.lote.esp[0];
+  st.lanc = {modo: 'conta', lote: k, grp: g.id, gname: g.name, secName: g.secName, nEsp: 1, valores: {...it.v}, avisos: it.av || [], cand: it.cand, t: Date.now()};
+  await mostrarFicha(ctx, chat, dest, st, msgId, `✏️ <b>Conta ${k + 1} de ${st.lote.itens.length}</b>`);
+}
+/** Grava as contas prontas, guarda o PDF uma vez em cada controle e liga a todas (com a página). */
+async function salvarLote(ctx: Ctx, chat: string, msgId: number | null, dest: Rec, st: Rec) {
+  const L = st.lote, esp = await espacosConta(ctx, dest), pode = new Set(esp.map(e => e.id));
+  const todos = await dadosTodos(ctx, esp.filter(e => L.esp.some((x: Rec) => x.id === e.id)));
+  revisarLote(st, todos);
+  const salvar = L.itens.filter((it: Rec) => pronto(it) && pode.has(it.grp));
+  if (!salvar.length) return mostrarLote(ctx, chat, dest, st, msgId, '⚠️ Nenhuma conta está pronta para salvar ainda.\n\n');
+  if (L.salvando && Date.now() - L.salvando < 60_000) return; // toque duplo
+  L.salvando = Date.now(); await ctx.gravarEstado(chat, dest, st);
+  const autor = await autorDe(ctx, dest);
+  const linhas = salvar.map((it: Rec) => ({it, id: crypto.randomUUID(), local: todos.locais.find(l => l.id === it.v._local)!}));
+  const {error} = await ctx.db.from('contas').insert(linhas.map((x: Rec) => ({id: x.id, ...registroConta(x.local, x.it.v, hojeRecife()), updated_by: dest.user_id, updated_by_name: autor})));
+  if (error) { console.error('contas lote', error); delete L.salvando; await ctx.gravarEstado(chat, dest, st); return ctx.send(chat, '😕 Não consegui salvar as contas agora. Nada foi gravado, e a lista continua aqui: toque em ✅ Salvar de novo em instantes.', ctx.menu); }
+  const grps = [...new Set(linhas.map((x: Rec) => String(x.it.grp)))] as string[];
+  grps.forEach(g => cacheConta.delete(g));
+  let guardou = 0;
+  const bytes = L.arq?.file_id ? await baixar(ctx, L.arq.file_id) : null;
+  if (bytes) for (const g of grps) {
+    const links = linhas.filter((x: Rec) => x.it.grp === g).map((x: Rec) => ({entidade: 'conta' as const, id: x.id, pagina: x.it.pag}));
+    if (await guardarAnexo(ctx, g, {bytes, mime: 'application/pdf', nome: L.arq.nome || 'faturas.pdf'}, links, autor)) guardou += links.length;
+  }
+  const fora = L.itens.length - salvar.length, nomeG = (id: string) => L.esp.find((e: Rec) => e.id === id)?.name || '';
+  const total = linhas.reduce((a: number, x: Rec) => a + (parseFloat(String(x.it.v.valor).replace(/[^\d,]/g, '').replace(',', '.')) || 0), 0);
+  let lista = linhas.map((x: Rec, i: number) => linhaLote({...x.it, av: []}, i, L.esp, grps.length > 1)).join('\n\n');
+  if (lista.length > 3200) lista = lista.slice(0, 3200).replace(/\n[^\n]*$/, '') + '\n…';
+  const texto = `✅ <b>${linhas.length === 1 ? 'Conta lançada' : `${linhas.length} contas lançadas`} com sucesso!</b> 🎉\n${grps.map(g => `📂 ${esc(nomeG(g))}`).join('\n')}\n\n${lista}\n\n💰 <b>Total: R$ ${valorBR(total)}</b>`
+    + (guardou === linhas.length ? `\n📄 O PDF ficou guardado ${grps.length > 1 ? 'em cada controle' : 'uma vez só'} e ligado a todas as contas, com a página de cada uma.` : `\n⚠️ Não consegui guardar o PDF junto ${guardou ? 'de todas as contas' : 'das contas'}. Se quiser, mande o PDF de novo nos próximos ${FOTO_DEPOIS_MIN} minutos.`)
+    + (fora ? `\n⚠️ ${fora === 1 ? 'Uma conta ficou' : `${fora} contas ficaram`} de fora porque faltava${fora > 1 ? 'm' : ''} dados.` : '')
+    + `\n\n🕒 ${quando()} · por ${esc(autor.replace(/ · Telegram$/, ''))}`;
+  const kb = {inline_keyboard: [...grps.slice(0, 3).map(g => [{text: `🌐 Abrir ${cut(nomeG(g), 30)} no site`, url: `${ctx.site}#activity/${encodeURIComponent(g)}`}]), [btn('🧾 Lançar outra conta', 'Lnc')]]};
+  if (msgId) await ctx.show(chat, msgId, texto, kb); else await ctx.send(chat, texto, kb);
+  st.lancFeito = {modo: 'lote', ids: linhas.map((x: Rec) => ({id: x.id, grp: x.it.grp, pag: x.it.pag})), t: Date.now(), grp: grps[0], gname: nomeG(grps[0]), id: linhas[0].id};
+  delete st.lote; delete st.lanc; await ctx.gravarEstado(chat, dest, st);
+}
+/** Botões da lista do PDF (Lq:…). */
+async function botaoLote(ctx: Ctx, chat: string, msgId: number | null, dest: Rec, st: Rec, d: string) {
+  if (d === 'Lq:x') { delete st.lote; delete st.lanc; await ctx.gravarEstado(chat, dest, st); await ctx.show(chat, msgId, '❌ Tudo cancelado. Nenhuma conta foi salva.', {inline_keyboard: []}); return; }
+  if (!loteAberto(st)) { await ctx.show(chat, msgId, 'Essa lista expirou e não foi salva. Mande o PDF de novo, por favor. 🙏', {inline_keyboard: []}); return; }
+  st.lote.t = Date.now();
+  const [, acao, k] = d.split(':');
+  if (acao === 'ok') return salvarLote(ctx, chat, msgId, dest, st);
+  if (acao === 'e') { delete st.lanc; return editarItemLote(ctx, chat, msgId, dest, st, Number(k)); }
+  if (acao === 'v') { delete st.lanc; return mostrarLote(ctx, chat, dest, st, msgId); }
+  if (acao === 'd') {
+    st.lote.itens.splice(Number(k), 1); delete st.lanc;
+    if (!st.lote.itens.length) { delete st.lote; await ctx.gravarEstado(chat, dest, st); await ctx.show(chat, msgId, 'A lista ficou vazia. Nenhuma conta foi salva.', {inline_keyboard: []}); return; }
+    revisarLote(st, await dadosTodos(ctx, await espacosConta(ctx, dest)));
+    return mostrarLote(ctx, chat, dest, st, msgId, '🗑️ Tirei da lista.\n\n');
+  }
+}
+/** "Pronto" na ficha de uma conta da lista: guarda as mudanças e volta à lista. */
+async function voltarLote(ctx: Ctx, chat: string, msgId: number | null, dest: Rec, st: Rec) {
+  const it = st.lote?.itens?.[st.lanc.lote];
+  if (it) { it.v = st.lanc.valores; it.cand = st.lanc.cand; }
+  delete st.lanc;
+  revisarLote(st, await dadosTodos(ctx, await espacosConta(ctx, dest)));
+  await mostrarLote(ctx, chat, dest, st, msgId);
+}
+/** "2 valor 230,10" ou "2 escola Ernani" com a lista aberta. */
+async function corrigirLotePorTexto(ctx: Ctx, chat: string, dest: Rec, st: Rec, txt: string): Promise<boolean> {
+  const m = txt.match(/^\s*(?:conta\s*)?(\d{1,2})\s*[-.:)ºª]?\s+(.+)$/i); if (!m) return false;
+  const k = Number(m[1]) - 1, it = st.lote.itens[k]; if (!it) return false;
+  const todos = await dadosTodos(ctx, await espacosConta(ctx, dest));
+  const l = lerConta(m[2], todos.locais, {corrigindo: true});
+  const novos = Object.entries(l.valores).filter(([kk, v]) => kk !== 'local' && kk !== '_local' && v !== '' && v !== null && v !== undefined);
+  for (const [kk, v] of novos) it.v[kk] = v;
+  if (l.local) { it.v._local = l.local.id; it.v.local = nomeLocal(l.local); }
+  else if (l.locais?.length) it.cand = l.locais.slice(0, 6).map(x => ({id: x.id, nome: nomeLocal(x)}));
+  if (!novos.length && !l.local && !l.locais?.length) { await ctx.send(chat, `Não entendi o que mudar na conta ${k + 1}. Tente, por exemplo: <i>${k + 1} valor 230,10</i>, <i>${k + 1} vence 28/12</i> ou <i>${k + 1} escola Ernani</i>.`); return true; }
+  st.lote.t = Date.now(); revisarLote(st, todos);
+  if (!l.local && l.locais?.length) return editarItemLote(ctx, chat, null, dest, st, k).then(() => true);
+  await mostrarLote(ctx, chat, dest, st, null, `✏️ Conta ${k + 1} corrigida.\n\n`);
+  return true;
+}
+
 /** Decide se o pedido é de conta ou de lançamento comum. */
 async function pedido(ctx: Ctx, chat: string, dest: Rec, st: Rec, txt: string, pdf?: string) {
   if (ehConta(txt) && await iniciarConta(ctx, chat, dest, st, txt, {pdf})) return;
@@ -361,7 +518,7 @@ export async function anexoRecebido(ctx: Ctx, chat: string, dest: Rec, st: Rec, 
   if (loc) {
     const geo = geoDoTelegram(loc);
     if (!geo) return true;
-    if ((aberto(st) && ehContaSt(st)) || (!aberto(st) && recente(st) && st.lancFeito.modo === 'conta')) { await ctx.send(chat, '📍 A conta não guarda localização, então deixei essa de lado.', ctx.menu); return true; }
+    if ((aberto(st) && ehContaSt(st)) || (!aberto(st) && recente(st) && ['conta', 'lote'].includes(st.lancFeito.modo))) { await ctx.send(chat, '📍 A conta não guarda localização, então deixei essa de lado.', ctx.menu); return true; }
     if (aberto(st)) {
       st.lanc.geo = geo; st.lanc.t = Date.now(); await ctx.gravarEstado(chat, dest, st);
       await ctx.send(chat, '📍 Localização anexada à ficha.', ctx.menu);
@@ -387,16 +544,22 @@ export async function anexoRecebido(ctx: Ctx, chat: string, dest: Rec, st: Rec, 
   if (!aberto(st) && recente(st) && !pedeConta && !pedeItem) {
     const F = st.lancFeito, autor = await autorDe(ctx, dest);
     let ok = false;
-    if (F.modo === 'conta' || reg.tipo === 'pdf') ok = (await anexar(ctx, F.grp, F.modo === 'conta' ? 'conta' : 'item', F.id, [reg], autor)) > 0;
+    if (F.modo === 'lote') { // várias contas salvas do mesmo PDF: o arquivo vai para todas
+      const b = await baixar(ctx, reg.file_id);
+      if (b) for (const g of [...new Set((F.ids || []).map((x: Rec) => String(x.grp)))] as string[]) ok = (await guardarAnexo(ctx, g, {bytes: b, mime: reg.mime, nome: reg.nome}, F.ids.filter((x: Rec) => x.grp === g).map((x: Rec) => ({entidade: 'conta' as const, id: x.id})), autor)) || ok;
+    } else if (F.modo === 'conta' || reg.tipo === 'pdf') ok = (await anexar(ctx, F.grp, F.modo === 'conta' ? 'conta' : 'item', F.id, [reg], autor)) > 0;
     else { const {count} = await ctx.db.from('entity_images').select('id', {count: 'exact', head: true}).eq('entity_type', 'item').eq('entity_id', F.id); ok = (await gravarFotos(ctx, dest, F.id, [reg], null, autor, Number(count) || 0)) > 0; }
     if (ok) await reagir(ctx, chat, msg.message_id); else await ctx.send(chat, '😕 Não consegui guardar esse arquivo. Tente mandar de novo.', ctx.menu);
     return true;
   }
   // PDF: leio o texto para ver se é uma fatura (só quando pode virar conta)
-  let texto = '';
-  if (reg.tipo === 'pdf' && contas.length && (aberto(st) ? ehContaSt(st) : !pedeItem || pedeConta)) { const b = await baixar(ctx, reg.file_id); if (b) texto = await textoPdf(b); }
-  await ctx.db.from('telegram_bot_state').upsert({chat_id: chaveFoto(chat) + A.f.file_unique_id, recipient_id: dest.id, data: reg, updated_at: new Date().toISOString()});
+  let paginas: string[] = [];
+  if (reg.tipo === 'pdf' && contas.length && (aberto(st) ? ehContaSt(st) : !pedeItem || pedeConta)) { const b = await baixar(ctx, reg.file_id); if (b) paginas = await paginasPdf(b); }
+  const texto = paginas.join('\n').slice(0, 20000);
   await reagir(ctx, chat, msg.message_id);
+  // PDF com várias contas (até de lugares diferentes): lista para conferir, cada uma no controle do seu local
+  if (paginas.length && !aberto(st) && await iniciarLote(ctx, chat, dest, st, reg, paginas, contas)) return true;
+  await ctx.db.from('telegram_bot_state').upsert({chat_id: chaveFoto(chat) + A.f.file_unique_id, recipient_id: dest.id, data: reg, updated_at: new Date().toISOString()});
   if (pedeConta && await iniciarConta(ctx, chat, dest, st, legenda, {pdf: texto || undefined, espacos: contas})) return true;
   if (pedeItem) { await iniciar(ctx, chat, dest, st, legenda); return true; }
   if (aberto(st)) {
@@ -435,6 +598,8 @@ export async function textoRecebido(ctx: Ctx, chat: string, dest: Rec, st: Rec, 
     await ctx.send(chat, AJUDA_CONTA, ctx.menu); return true;
   }
   if (txt.startsWith('/')) return false;
+  // lista de contas do PDF aberta: "2 valor 230,10"
+  if (!aberto(st) && loteAberto(st) && await corrigirLotePorTexto(ctx, chat, dest, st, txt)) return true;
   // valor de um campo que a pessoa escolheu corrigir
   if (aberto(st) && st.lanc.aguarda !== undefined && st.lanc.aguarda !== null) {
     const i = Number(st.lanc.aguarda), campos = await camposDe(ctx, st), f = campos?.[i];
@@ -443,7 +608,7 @@ export async function textoRecebido(ctx: Ctx, chat: string, dest: Rec, st: Rec, 
     if (f) {
       if (/^[-–]$|^(apagar|limpar|vazio|nada)$/i.test(txt)) { delete st.lanc.valores[f.chave]; if (f.chave === 'local' && ehContaSt(st)) delete st.lanc.valores._local; }
       else if (ehContaSt(st) && f.chave === 'local') {
-        const d = await dadosConta(ctx, st.lanc.grp), r = acharLocal(txt, d.locais);
+        const d = await dadosDe(ctx, dest, st), r = acharLocal(txt, d.locais);
         if (r.um) await porLocal(ctx, st, r.um);
         else if (r.varios) { delete st.lanc.valores.local; delete st.lanc.valores._local; st.lanc.cand = r.varios.slice(0, 6).map(l => ({id: l.id, nome: nomeLocal(l)})); }
         else return deNovo(`🔎 Não achei esse local em <b>${esc(st.lanc.gname)}</b>. Tente outra parte do nome ou o número do contrato, da inscrição ou da matrícula.`);
@@ -469,7 +634,7 @@ export async function textoRecebido(ctx: Ctx, chat: string, dest: Rec, st: Rec, 
   if (!aberto(st) && ((/^\s*(nova|outra|mais uma)\s+(conta|fatura)\b/i.test(txt) && ehConta(txt)) || ehContaSemVerbo(txt)) && await iniciarConta(ctx, chat, dest, st, txt)) return true;
   // ficha aberta: o que a pessoa escreve corrige os campos
   if (aberto(st) && ehContaSt(st)) {
-    const d = await dadosConta(ctx, st.lanc.grp), l = lerConta(txt, d.locais, {corrigindo: true});
+    const d = await dadosDe(ctx, dest, st), l = lerConta(txt, d.locais, {corrigindo: true});
     const novos = Object.entries(l.valores).filter(([k, v]) => k !== 'local' && k !== '_local' && v !== '' && v !== null && v !== undefined);
     if (novos.length || l.local) {
       for (const [k, v] of novos) st.lanc.valores[k] = v;
@@ -491,7 +656,8 @@ export async function textoRecebido(ctx: Ctx, chat: string, dest: Rec, st: Rec, 
 
 /** Botões da ficha (dados que começam com L). Devolve true se tratou. */
 export async function botao(ctx: Ctx, chat: string, msgId: number | null, dest: Rec, st: Rec, d: string): Promise<boolean> {
-  if (!/^L(ok|c|v|x|e|n|geo|f:|o:|g:|l:)/.test(d)) return false;
+  if (!/^L(ok|c|v|x|e|n|geo|f:|o:|g:|l:|q:)/.test(d)) return false;
+  if (d.startsWith('Lq:')) { await botaoLote(ctx, chat, msgId, dest, st, d); return true; }
   if (d === 'Ln') { await ctx.send(chat, AJUDA_LANCAR, ctx.menu); return true; }
   if (d === 'Lnc') { await ctx.send(chat, AJUDA_CONTA, ctx.menu); return true; }
   if (d.startsWith('Lg:')) {
@@ -516,16 +682,18 @@ export async function botao(ctx: Ctx, chat: string, msgId: number | null, dest: 
     if (msgId) await ctx.show(chat, msgId, '👍 Certo.', {inline_keyboard: []});
     await iniciar(ctx, chat, dest, st, base, id); return true;
   }
+  if (d === 'Lx' && st.lanc?.lote !== undefined && loteAberto(st)) { delete st.lanc; await mostrarLote(ctx, chat, dest, st, msgId); return true; }
   if (d === 'Lx') { delete st.lanc; delete st.lancTxt; await limparFotos(ctx, chat); await ctx.gravarEstado(chat, dest, st); await ctx.show(chat, msgId, '❌ Lançamento cancelado. Nada foi salvo.', {inline_keyboard: []}); return true; }
   if (!aberto(st)) { await ctx.show(chat, msgId, 'Essa ficha expirou e não foi salva. Escreva o lançamento de novo, por favor.', {inline_keyboard: []}); return true; }
   st.lanc.t = Date.now();
   const conta = ehContaSt(st);
+  if (d === 'Lok' && conta && st.lanc.lote !== undefined) { if (!loteAberto(st)) { delete st.lanc; await ctx.show(chat, msgId, 'Essa lista expirou e não foi salva. Mande o PDF de novo, por favor. 🙏', {inline_keyboard: []}); return true; } if (faltando(CAMPOS_CONTA, st.lanc.valores).length || !st.lanc.valores._local) { await mostrarFicha(ctx, chat, dest, st, msgId); return true; } await voltarLote(ctx, chat, msgId, dest, st); return true; }
   if (d === 'Lok') { await (conta ? salvarConta : salvar)(ctx, chat, msgId, dest, st); return true; }
   if (d === 'Lv') { await mostrarFicha(ctx, chat, dest, st, msgId); return true; }
   if (d === 'Lc') { await ctx.gravarEstado(chat, dest, st); await menuCorrigir(ctx, chat, msgId, dest, st); return true; }
   if (d.startsWith('Ll:')) {
     const c = st.lanc.cand?.[Number(d.slice(3))]; if (!c) return true;
-    const local = (await dadosConta(ctx, st.lanc.grp)).locais.find(l => l.id === c.id);
+    const local = (await dadosDe(ctx, dest, st)).locais.find(l => l.id === c.id);
     if (local) await porLocal(ctx, st, local);
     await mostrarFicha(ctx, chat, dest, st, msgId); return true;
   }
@@ -567,7 +735,7 @@ export async function botao(ctx: Ctx, chat: string, msgId: number | null, dest: 
       if (f.tipo === 'multi') { const cur = Array.isArray(st.lanc.valores[f.chave]) ? [...st.lanc.valores[f.chave] as string[]] : []; st.lanc.valores[f.chave] = cur.includes(o) ? cur.filter(x => x !== o) : [...cur, o]; }
       else st.lanc.valores[f.chave] = f.tipo === 'sim' ? o === 'Sim' : o;
     }
-    if (conta && f.chave === 'tipo' && st.lanc.valores._local) { const loc = (await dadosConta(ctx, st.lanc.grp)).locais.find(l => l.id === st.lanc.valores._local); if (loc) st.lanc.avisos = completar(st.lanc.valores, loc, (await dadosConta(ctx, st.lanc.grp)).hist); }
+    if (conta && f.chave === 'tipo' && st.lanc.valores._local) { const dd = await dadosDe(ctx, dest, st), loc = dd.locais.find(l => l.id === st.lanc.valores._local); if (loc) st.lanc.avisos = completar(st.lanc.valores, loc, dd.hist); }
     if (f.tipo === 'multi') { await ctx.gravarEstado(chat, dest, st); await opcoes(ctx, chat, msgId, st, campos, i); return true; }
     await mostrarFicha(ctx, chat, dest, st, msgId); return true;
   }

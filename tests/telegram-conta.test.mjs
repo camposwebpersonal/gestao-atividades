@@ -71,17 +71,29 @@ const reg = C.registroConta(porId('S1'), {tipo: 'Luz', mes: '11/2026', valor: 'R
 assert.equal(reg.atividade_id, G); assert.equal(reg.valor, 1234.56);
 assert.deepEqual({i: reg.extra_fields.item_id, s: reg.extra_fields.subitem_id, m: reg.extra_fields.mes_ano, k: reg.extra_fields.consumo_kwh, p: reg.extra_fields.pago, dp: reg.extra_fields.data_pagamento}, {i: 'I1', s: 'S1', m: '11/2026', k: '450', p: false, dp: ''});
 
+// PDF com várias contas: tabela (uma linha por contrato) e uma fatura por página
+const tabelaPdf = ['SISAR - RELACAO DE FATURAS\nReferencia: 12/2026\nInscricao  Unidade  Vencimento  Valor (R$)\n0006363.4  PONTO DE APOIO  28/12/2026  15,15\n3191088114  ESCOLA ERNANI  05/01/2027  1.234,56\n0077777.1  SEM CADASTRO  28/12/2026  9,99\nTOTAL  1.259,70'];
+let lote = C.lerFaturas(tabelaPdf, L, NOW);
+assert.deepEqual(lote.map(i => i.local?.id || '-'), ['S2', 'S1', '-']);
+assert.deepEqual(lote.map(i => i.valores.valor), ['R$ 15,15', 'R$ 1.234,56', 'R$ 9,99']);
+assert.equal(lote[1].valores.venc, '2027-01-05'); assert.equal(lote[0].valores.mes, '12/2026'); assert.equal(lote[2].num, '0077777.1'); assert.equal(lote[0].pagina, 1);
+const pag = (cc, v) => `NEOENERGIA\nConta contrato: ${cc}\nReferencia 12/2026\nVencimento 28/12/2026\nTotal a pagar R$ ${v}`;
+lote = C.lerFaturas([pag('3191088114', '230,10'), 'Informações ao consumidor', pag('0006363.4', '99,00')], L, NOW);
+assert.deepEqual(lote.map(i => [i.local?.id, i.pagina, i.valores.valor]), [['S1', 1, 'R$ 230,10'], ['S2', 3, 'R$ 99,00']]);
+assert.equal(C.lerFaturas([pag('3191088114', '230,10')], L, NOW).length, 1); // uma fatura só: caminho normal
+assert.equal(C.lerFaturas([pag('3191088114', '230,10') + '\nCanhoto: conta contrato 3191088114 total 230,10 ICMS 12,00'], L, NOW).length, 1);
+
 // ── conversa (banco e Telegram de mentira) ──
 const {textoRecebido, botao, anexoRecebido} = await import('../supabase/functions/telegram-bot/lancar-fluxo.ts');
 const tabelas = {users: [{id: 'u1', display_name: 'RICARDO ABREU'}], entity_images: [], telegram_bot_state: [], anexos: [], anexo_links: [],
-  items: [...cats.map(c => ({...c, atividade_id: G})), {...cads[0], atividade_id: 'cad'}], subitems: subs,
+  items: [...cats.map(c => ({...c, atividade_id: G})), {...cads[0], atividade_id: 'cad'}, {id: 'I9', description: 'VEÍCULOS', atividade_id: 'SEG'}], subitems: [...subs, {id: 'S9', item_id: 'I9', atividade_id: 'SEG', description: 'AMBULÂNCIA', extra_fields: {Contrato: '5551234'}}],
   contas: [{id: 'h1', atividade_id: G, valor: 14.9, extra_fields: {subitem_id: 'S2', tipo: 'Água', mes_ano: '11/2026', data_vencimento: '2026-11-28', inscricao: '0006363.4', fornecedor: 'SISAR'}}]};
 function q(t) { const rows = tabelas[t] || [], filt = []; let head = false, rng = null; const api = {
   select(_c, o) { head = !!o?.head; return api; }, eq(k, v) { filt.push(x => x[k] === v); return api; }, in(k, v) { filt.push(x => v.includes(x[k])); return api; },
   like(k, v) { const p = v.replace('%', ''); filt.push(x => String(x[k]).startsWith(p)); return api; }, order() { return api; }, limit() { return api; }, range(a, b) { rng = [a, b]; return api; },
   maybeSingle() { return Promise.resolve({data: rows.filter(x => filt.every(fn => fn(x)))[0] || null}); },
   then(ok, no) { let d = rows.filter(x => filt.every(fn => fn(x))); if (rng) d = d.slice(rng[0], rng[1] + 1); return Promise.resolve(head ? {count: d.length} : {data: d}).then(ok, no); },
-  insert(x) { const row = {id: x.id || 'A' + (rows.length + 1), ...x}; rows.push(row); const p = Promise.resolve({error: null}); p.select = () => ({maybeSingle: async () => ({data: {id: row.id}, error: null})}); return p; },
+  insert(x) { const lista = [].concat(x).map(y => ({id: y.id || 'A' + (rows.length + 1), ...y})); rows.push(...lista); const row = lista[0]; const p = Promise.resolve({error: null}); p.select = () => ({maybeSingle: async () => ({data: {id: row.id}, error: null})}); return p; },
   upsert(x) { for (const y of [].concat(x)) { if (t === 'telegram_bot_state') tabelas[t] = tabelas[t].filter(z => z.chat_id !== y.chat_id); tabelas[t].push(y); } return Promise.resolve({error: null}); },
   delete() { return {like(k, v) { const p = v.replace('%', ''); tabelas[t] = tabelas[t].filter(x => !String(x[k]).startsWith(p)); return Promise.resolve({}); }}; },
 }; return api; }
@@ -93,7 +105,10 @@ const ctx = {db: {from: q, rpc: async () => ({data: []}), storage: {from: b => (
   gravarEstado: async () => {}, meus: async () => [{id: G, name: 'CONTROLE DE CONTAS', secName: 'ADMINISTRAÇÃO', tipo: 'contas'}, {id: 'SEG', name: 'SEGUROS', secName: 'ADMINISTRAÇÃO', tipo: 'contas'}],
   menu: {}, site: 'https://site/', token: 'T'};
 globalThis.fetch = async () => ({ok: true, arrayBuffer: async () => new TextEncoder().encode('%PDF-1.4 teste').buffer});
-const erro = console.error; console.error = () => {}; // o leitor de PDF só existe no servidor (npm:unpdf)
+// leitor de PDF de mentira: o npm:unpdf só existe no servidor; aqui devolve as páginas de globalThis.__pdf (ou falha)
+const {register} = await import('node:module');
+register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, n) { return s.startsWith('npm:unpdf') ? {url: 'data:text/javascript,' + encodeURIComponent('export const getDocumentProxy = async () => { if (!globalThis.__pdf) throw new Error("sem texto"); return {}; }; export const extractText = async () => ({text: globalThis.__pdf});'), shortCircuit: true} : n(s, c); }`));
+const erro = console.error; console.error = () => {};
 const dest = {id: 'r1', user_id: 'u1', nome: 'Ricardo'}, st = {};
 await anexoRecebido(ctx, 'c', dest, st, {message_id: 5, document: {file_id: 'P1', file_unique_id: 'UP1', file_name: 'fatura.pdf', mime_type: 'application/pdf', file_size: 5000}});
 assert.match(msgs.at(-1)[0], /Recebi/);
@@ -120,5 +135,34 @@ await anexoRecebido(ctx, 'c', dest, st, {message_id: 9, document: {file_id: 'D',
 assert.match(msgs.at(-1)[0], /JPG, PNG ou WEBP\) e PDF/);
 await anexoRecebido(ctx, 'c', dest, st, {message_id: 10, document: {file_id: 'G', file_unique_id: 'UG', file_name: 'grande.pdf', mime_type: 'application/pdf', file_size: 11 * 1024 * 1024}});
 assert.match(msgs.at(-1)[0], /10 MB/);
+// PDF com várias faturas, de controles diferentes: lista para conferir → tirar uma → salvar todas com o PDF ligado a cada uma
+delete st.lanc; delete st.lancFeito;
+globalThis.__pdf = ['SISAR - RELACAO DE FATURAS\nReferencia: 12/2026\n0006363.4  PONTO DE APOIO  28/12/2026  15,15\n3191088114  ESCOLA ERNANI  05/01/2027  1.234,56\n5551234  AMBULANCIA  10/01/2027  300,00\n0077777.1  SEM CADASTRO  28/12/2026  9,99'];
+const nContas = tabelas.contas.length, nLinks = tabelas.anexo_links.length;
+await anexoRecebido(ctx, 'c', dest, st, {message_id: 11, document: {file_id: 'P2', file_unique_id: 'UP2', file_name: 'faturas-dezembro.pdf', mime_type: 'application/pdf', file_size: 9000}});
+assert.equal(st.lote.itens.length, 4);
+assert.deepEqual(st.lote.itens.map(i => i.grp || '-'), [G, G, 'SEG', '-']);
+assert.match(msgs.at(-1)[0], /Encontrei 4 contas[\s\S]*PONTO DE APOIO[\s\S]*AMBULÂNCIA[\s\S]*Local não encontrado[\s\S]*Total: R\$ 1\.559,70/);
+assert.match(msgs.at(-1)[1], /Salvar as 3 prontas[\s\S]*Lq:e:3/);
+assert.equal(tabelas.telegram_bot_state.length, 0); // o PDF vai com a lista, não fica pendurado
+// corrigir uma pela ficha e voltar
+await botao(ctx, 'c', 120, dest, st, 'Lq:e:0');
+assert.match(msgs.at(-1)[0], /Conta 1 de 4/); assert.match(msgs.at(-1)[1], /Pronto, voltar à lista/);
+assert.ok(await textoRecebido(ctx, 'c', dest, st, 'valor 16,00'));
+await botao(ctx, 'c', 120, dest, st, 'Lok');
+assert.ok(!st.lanc); assert.equal(st.lote.itens[0].v.valor, 'R$ 16,00');
+// corrigir por texto e tirar a que não tem local
+assert.ok(await textoRecebido(ctx, 'c', dest, st, '2 vence 06/01/2027'));
+assert.equal(st.lote.itens[1].v.venc, '2027-01-06');
+await botao(ctx, 'c', 120, dest, st, 'Lq:d:3');
+assert.equal(st.lote.itens.length, 3); assert.match(msgs.at(-1)[1], /Salvar as 3 contas/);
+await botao(ctx, 'c', 120, dest, st, 'Lq:ok');
+assert.equal(tabelas.contas.length, nContas + 3);
+assert.deepEqual(tabelas.contas.slice(-3).map(c => [c.atividade_id, c.valor, c.extra_fields.subitem_id]), [[G, 16, 'S2'], [G, 1234.56, 'S1'], ['SEG', 300, 'S9']]);
+assert.equal(tabelas.anexos.filter(a => a.atividade_id === 'SEG').length, 1);
+const novos = tabelas.anexo_links.slice(nLinks);
+assert.equal(novos.length, 3); assert.ok(novos.every(l => l.entidade === 'conta' && l.pagina === 1));
+assert.match(msgs.at(-1)[0], /3 contas lançadas com sucesso[\s\S]*CONTROLE DE CONTAS[\s\S]*SEGUROS[\s\S]*PDF ficou guardado em cada controle/);
+assert.ok(!st.lote); assert.equal(st.lancFeito.modo, 'lote');
 console.error = erro;
 console.log('telegram-conta: ok');
