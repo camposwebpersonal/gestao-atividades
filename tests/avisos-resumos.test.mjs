@@ -1,7 +1,7 @@
 // Resumos diário, semanal e mensal do Telegram: alcance por pessoa e texto montado.
 // Roda com o Node 22 (lê o .ts da função direto, sem compilar).
 import assert from 'node:assert/strict';
-import {montarResumo, noAlcance, alcanceTexto, paraTelegram, paraTexto, partes, cabecalho, nomeBonito} from '../supabase/functions/avisos-resumos/resumo.ts';
+import {montarResumo, noAlcance, protegido, alcanceTexto, paraTelegram, paraTexto, partes, cabecalho, nomeBonito} from '../supabase/functions/avisos-resumos/resumo.ts';
 
 const SITE = 'https://camposwebpersonal.github.io/gestao-atividades/';
 const reg = (o) => ({t: 'items', id: 'i' + Math.random().toString(36).slice(2, 7), d: 'Pedido', g: 'g1', gn: 'SANEAMENTO BÁSICO', s: 's1', sn: 'INFRAESTRUTURA', m: 'atendimentos', novo: true, atualizado: false, concluido: false, autor: 'CLAUDIA', em: '2026-12-12T13:00:00Z', ...o});
@@ -71,3 +71,20 @@ assert.equal(partes('a\n'.repeat(3000) + 'b', 3900).every(p => p.length <= 3900)
 
 console.log('avisos-resumos: ok');
 if (process.env.SHOW) console.log('\n' + todos.texto + '\n\n' + saude.texto + '\n\n' + semana.texto);
+
+// ---- login ligado (13/12/2026): só o que o login vê no site; Mulher e cadastros sem nome no resumo automático
+assert.equal(noAlcance({escopo: 'todos', permitidos: ['g1']}, 's1', 'g2'), false, 'login ligado não vê grupo fora do acesso do site');
+assert.equal(noAlcance({escopo: 'todos', permitidos: ['g1']}, 's1', 'g1'), true);
+assert.equal(noAlcance({escopo: 'grupo', escopo_id: 'g2', permitidos: ['g1']}, 's1', 'g1'), false, 'e o alcance dos avisos continua valendo');
+{
+  const mulher = reg({d: 'Maria da Silva acompanhada', g: 'gm', gn: 'MULHERES CADASTRADAS', s: 's3', sn: 'SECRETARIA DA MULHER'});
+  const cad = reg({d: 'José Souza', g: 'cad-pessoas', gn: 'PESSOAS', s: null, sn: null, m: 'cadastros'});
+  assert.ok(protegido(mulher) && protegido(cad) && !protegido(registros[0]));
+  const r = montarResumo({...base, registros: [...registros, mulher, cad], dest: {escopo: 'todos'}});
+  assert.ok(!r.texto.includes('Maria') && !r.texto.includes('José Souza'), 'nomes protegidos não aparecem');
+  assert.match(r.texto, /🔒 Registro protegido _\(Mulheres Cadastradas\)_/);
+  const so = montarResumo({...base, registros: [...registros, mulher], dest: {escopo: 'todos', permitidos: ['g1', 'g2']}});
+  assert.ok(!so.texto.includes('Mulheres Cadastradas') && !so.texto.includes('Consulta marcada'), 'fora do acesso do login: nem conta');
+}
+console.log('avisos-resumos login: ok');
+

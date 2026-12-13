@@ -5,7 +5,9 @@ export type Rec = Record<string, any>;
 export type Tipo = 'diario' | 'semanal' | 'mensal';
 export interface Registro { t: string; id: string; d: string; g: string | null; gn: string | null; s: string | null; sn: string | null; m: string | null; novo: boolean; atualizado: boolean; concluido: boolean; autor: string | null; em: string | null }
 export interface Contagem { g: string | null; s: string | null; n: number }
-export interface Destinatario { nome?: string; escopo?: string; escopo_id?: string | null; secretaria_ids?: string[] | null; grupo_ids?: string[] | null }
+export interface Destinatario { nome?: string; escopo?: string; escopo_id?: string | null; secretaria_ids?: string[] | null; grupo_ids?: string[] | null;
+  /** Grupos que o login ligado vê no site (pms_bot_grupos). Sem login ligado: undefined, vale só o alcance dos avisos. */
+  permitidos?: string[] | null }
 export interface Entrada {
   tipo: Tipo; inicio: string; fim: string; agora?: number;
   registros: Registro[]; atrasados: Contagem[]; anteriores: Contagem[];
@@ -35,8 +37,14 @@ const cut = (s: unknown, n: number) => { const t = String(s ?? '').replace(/\s+/
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 const lista = (v: unknown): string[] => Array.isArray(v) ? v.filter(Boolean).map(String) : [];
 
+const semAcento = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Dado protegido: Secretaria da Mulher ou cadastros. */
+export const protegido = (r: Pick<Registro, 'g' | 'gn' | 'sn' | 'm'>) => /mulher/.test(semAcento(`${r.sn || ''} ${r.gn || ''}`)) || r.m === 'cadastros' || String(r.g || '').startsWith('cad-');
+
 /** O lançamento (secretaria + grupo) está no alcance da pessoa? Mesma regra de pms_aviso_no_alcance. */
 export function noAlcance(dest: Destinatario, s: string | null, g: string | null): boolean {
+  // Login ligado (13/12/2026): além do alcance dos avisos, só o que esse login vê no site.
+  if (Array.isArray(dest.permitidos) && !(g && dest.permitidos.includes(g))) return false;
   const ss = lista(dest.secretaria_ids), gs = lista(dest.grupo_ids);
   if (ss.length || gs.length) return (!!s && ss.includes(s)) || (!!g && gs.includes(g));
   if (!dest.escopo || dest.escopo === 'todos') return true;
@@ -128,7 +136,8 @@ export function montarResumo(e: Entrada, enviarSemMovimento = true): {titulo: st
 
     // Lista dos lançamentos (o do dia mostra cada um; semana e mês só os concluídos mais recentes).
     const link = (r: Registro) => `[abrir](${e.site}#foco/${r.t}/${encodeURIComponent(r.id)})`;
-    const item = (r: Registro) => `• ${cut(r.d || 'Sem nome', 70)} _(${cut(nomeBonito(r.gn || area(r)), 40)})_ ${link(r)}`;
+    // Secretaria da Mulher e cadastros: o resumo automático conta, mas não mostra o nome (só no site ou se a pessoa pedir ao bot).
+    const item = (r: Registro) => `• ${protegido(r) ? '🔒 Registro protegido' : cut(r.d || 'Sem nome', 70)} _(${cut(nomeBonito(r.gn || area(r)), 40)})_ ${link(r)}`;
     const novos = regs.filter(r => r.novo);
     if (e.tipo === 'diario' && novos.length) {
       L.push('', `🆕 *NOVOS HOJE*`);

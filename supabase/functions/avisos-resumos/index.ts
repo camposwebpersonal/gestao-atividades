@@ -10,7 +10,14 @@ const CORS = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers'
 const TG_TOKEN = Deno.env.get('TELEGRAM_BOT_TOKEN') || '';
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {auth: {persistSession: false}});
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers: {...CORS, 'Content-Type': 'application/json'}});
-const COLS = 'id,nome,telefone,escopo,escopo_id,ativo,modo,resumo_diario,resumo_semanal,resumo_mensal,secretaria_ids,grupo_ids,telegram_chat_id';
+const COLS = 'id,nome,telefone,escopo,escopo_id,ativo,modo,resumo_diario,resumo_semanal,resumo_mensal,secretaria_ids,grupo_ids,telegram_chat_id,user_id';
+/** Login ligado: o resumo respeita o que esse login vê no site (mesma regra do bot). */
+async function comAcesso(dest: Rec): Promise<Rec> {
+  if (!dest?.user_id) return dest;
+  const {data, error} = await db.rpc('pms_bot_grupos', {p_user: String(dest.user_id)});
+  if (error) throw new Error('Não consegui conferir o acesso de ' + (dest.nome || 'um destinatário'));
+  return {...dest, permitidos: (data || []).map((g: Rec) => String(g.id))};
+}
 
 async function sendTelegram(chatId: string, texto: string): Promise<{ok: boolean; detail: string}> {
   if (!TG_TOKEN) return {ok: false, detail: 'Telegram: falta o segredo TELEGRAM_BOT_TOKEN no Supabase.'};
@@ -64,7 +71,9 @@ async function rodar() {
     let enviados = 0, falhas = 0, pulados = 0;
     for (const dest of dests || []) {
       if (!dest.telegram_chat_id) { falhas++; await db.from('whatsapp_log').insert({recipient_id: dest.id, nome: dest.nome, telefone: dest.telefone, titulo: `Resumo ${tipo}`, mensagem: '', status: 'erro', detalhe: 'Telegram ainda não ligado para esta pessoa.'}); continue; }
-      const r = texto(tipo, d, dest);
+      const dd = await comAcesso(dest).catch(() => null);
+      if (!dd) { falhas++; continue; }
+      const r = texto(tipo, d, dd);
       if (r.pular) { pulados++; continue; }
       const out = await enviar(dest, r).catch(e => ({ok: false, detail: String(e)}));
       out.ok ? enviados++ : falhas++;
@@ -96,7 +105,8 @@ Deno.serve(async req => {
       if (body.action !== 'preview' && body.action !== 'test') return json(await rodar());
     } else if (!await adminFrom(req)) return json({error: 'Somente administradores.'}, 401);
     const tipo: Tipo = TIPOS.includes(body.tipo) ? body.tipo : 'diario';
-    const {data: dest} = body.recipient_id ? await db.from('whatsapp_recipients').select(COLS).eq('id', body.recipient_id).maybeSingle() : {data: {nome: 'Prévia', escopo: 'todos'}};
+    const {data: dest0} = body.recipient_id ? await db.from('whatsapp_recipients').select(COLS).eq('id', body.recipient_id).maybeSingle() : {data: {nome: 'Prévia', escopo: 'todos'}};
+    const dest = dest0 ? await comAcesso(dest0) : null;
     if (!dest) return json({ok: false, detail: 'Destinatário não encontrado.'}, 404);
     const d = await dados(tipo, false);
     if (!d) return json({ok: false, detail: 'Não foi possível montar o resumo.'}, 500);
