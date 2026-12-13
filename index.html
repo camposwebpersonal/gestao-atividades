@@ -589,7 +589,7 @@ import {normalizeUsername,userEmail,usernameFromEmail} from './js/usuario-login.
 import {attendanceFields,readAttendance,recordExtra} from './js/atendimento-meta.js';
 import {isAttendanceSection,initAttendanceUI} from './js/atendimento-fluxo.js?v=96e12139';
 import {initAuditUI,adminAuditFields,readAdminAudit} from './js/autoria.js?v=daa63d76';
-import {generateDemandPdf} from './js/demand-pdf.js?v=fe353bdf';
+import {generateDemandPdf} from './js/demand-pdf.js?v=2d387e9c';
 import {reportDateTime} from './js/demand-report.js?v=cc16a0b3';
 import {customFields,controlFields,commonValues,isSystemKey} from './js/record-fields.js?v=5c92756d';
 import {drawRecordsTable,drawCommonBox,drawCompactHeader} from './js/pdf-records.js?v=71d7bd18';
@@ -601,13 +601,13 @@ import './js/mass-select.js?v=aec6c75f';
 import './js/mail-settings.js?v=cc25a98b';
 import './js/pwned-check.js?v=e0db86b9';
 import './js/whatsapp-avisos.js?v=96e5840c';
-import './js/plano-anual.js?v=dc64f20b';
+import './js/plano-anual.js?v=59f0b361';
 import './js/telegram-vincular.js?v=b79eb098';
 import {recordSecretary,secretaryIsFixed} from './js/record-context.js';
 import './js/field-labels.js?v=b924ccca';
 import './js/bulk-entry.js?v=cc9ce45d';
 import {activityLane,completedArchiveEntries,renderCompletedArchive,completionLaneTabs,recordIsCompleted} from './js/completed-archive.js?v=bb2eac18';
-import './js/report-agrupado.js?v=acd002fb';
+import './js/report-agrupado.js?v=63681321';
 import './js/pdf-picker.js?v=bc05b6b4';
 import {fieldTypeHasOptions,customFieldControl,collectCustomFieldValues,formatCustomFieldValue} from './js/custom-fields.js?v=37ee1695';
 import {normalizeSearchText,flattenSearchValues,searchText,searchRecord,rankSearch,highlightSearchText} from './js/search-engine.js?v=b4129240';
@@ -5460,7 +5460,10 @@ function executarBusca(){
   window._buscaRes={results,query:q,campo,secId,sumData,qtFields,filterField,filterVal};
   document.getElementById('busca-resultados').innerHTML=html;
 }
-function _pdfBuscaSubRows(subsToRender,efFields,_cp,chkImgSubResp,rowPrefix){
+// helpers deste script (não é módulo: as funções do módulo principal não chegam aqui)
+const _bFmtV=v=>Array.isArray(v)?v.join(', '):String(v??'');
+const _bFmtD=d=>{const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]+'/'+m[1]:(window.fmtD?window.fmtD(d):String(d||''));};
+function _pdfBuscaSubRows(subsToRender,efFields,_cp,chkImgSubResp,rowPrefix,tabela){
   const idToSub={};subsToRender.forEach(s=>idToSub[s.id]=s);
   const getLevel=s=>{if(s.parent_type!=='subitem')return 0;const p=idToSub[s.parent_id];return p?getLevel(p)+1:1;};
   const lvlTextColors=[[80,100,140],[60,120,60],[120,100,40],[100,60,140],[140,60,100]];
@@ -5468,11 +5471,22 @@ function _pdfBuscaSubRows(subsToRender,efFields,_cp,chkImgSubResp,rowPrefix){
   subsToRender.forEach((s,si)=>{
     const sD=s.concluded==1;
     const lvl=getLevel(s);
+    if(tabela){
+      // Modo tabela: cada informação na sua coluna (nada de "Resp:" colado no título do subitem).
+      const fill=[248,250,252],txt=lvlTextColors[Math.min(lvl,4)],st={fontSize:7.5,textColor:txt,fillColor:fill};
+      const ef=s.extra_fields||{};
+      const sL=!sD&&s.deadline_date&&new Date(s.deadline_date)<new Date();
+      rows.push([{content:'',styles:st},{content:(rowPrefix?rowPrefix+'.':'')+(si+1),styles:{...st,halign:'center'}},{content:'   '.repeat(lvl)+'\u203a '+(s.description||''),styles:st},{content:s.responsaveis||'',styles:st},{content:s.observacao||'',styles:{...st,fontSize:7}},
+        ...(efFields||[]).map(fn=>({content:ef[fn]?_bFmtV(ef[fn]):'',styles:st})),
+        ...(_cp?[{content:sD?'100%':'0%',styles:{...st,halign:'center',textColor:sD?[16,185,129]:txt}},{content:sD?(s.conclusion_date?'\u2713 Conclu\u00eddo em '+_bFmtD(s.conclusion_date):'\u2713 Conclu\u00eddo'):sL?'\u26a0 Atrasado':'Pendente',styles:{...st,textColor:sD?[16,185,129]:txt}}]:[])]);
+      imgs.push({cu:null,ru:chkImgSubResp?s.resp_url:null});
+      return;
+    }
     const indent='  '.repeat(lvl);
     const branch=lvl===0?'> ':lvl===1?'  > ':lvl===2?'    > ':lvl===3?'      > ':'        > ';
     let sc=indent+branch+(rowPrefix?rowPrefix+'.':'')+(si+1)+'. '+s.description;
     if(s.responsaveis)sc+='\n'+indent+'  Resp: '+s.responsaveis;
-    if(efFields&&efFields.length){const ef=s.extra_fields||{};efFields.forEach(fn=>{if(ef[fn])sc+='\n'+indent+'  '+fn+': '+formatCustomFieldValue(ef[fn]);});}
+    if(efFields&&efFields.length){const ef=s.extra_fields||{};efFields.forEach(fn=>{if(ef[fn])sc+='\n'+indent+'  '+fn+': '+_bFmtV(ef[fn]);});}
     const fill=[255,255,255];
     const txt=lvlTextColors[Math.min(lvl,4)];
     const txtStyles={fontSize:7.5,textColor:txt,fillColor:fill,overflow:'linebreak',cellPadding:{top:2,right:3,bottom:2,left:3}};
@@ -5563,17 +5577,20 @@ async function gerarPdfBusca(){
       const isDone=item.concluded==1;
       const pr=S.subitems.filter(s=>s.item_id===item.id);
       const pct=pr.length>0?Math.round(pr.filter(s=>s.concluded==1).length/pr.length*100):(isDone?100:0);
-      let itemContent=item.description||'';
-      if(item.responsaveis)itemContent+='\nResp: '+item.responsaveis;
-      if(item.observacao)itemContent+='\nObs: '+item.observacao;
-      if(efFields.length){const ef=item.extra_fields||{};efFields.forEach(fn=>{if(ef[fn])itemContent+='\n'+fn+': '+formatCustomFieldValue(ef[fn]);});}
-      if(_cp)itemContent+='\nProg: '+pct+'%  |  '+(isDone?'\u2713 Conclu\u00eddo':'Pendente');
+      // Cada informação na sua coluna (antes, Resp/Obs/Prog vinham colados no nome do item).
+      const ief=item.extra_fields||{},iSt={fillColor:[255,255,255],textColor:[13,34,64],fontSize:7.5};
+      const n=String(c++);
       tblB.push([
-        {content:String(c++),styles:{fontSize:7.5,textColor:[26,32,44],halign:'center'}},
-        {content:itemContent,colSpan:totalCols-1,styles:{fillColor:[255,255,255],textColor:[13,34,64],fontStyle:'bold',fontSize:7.5}}
+        {content:n,styles:{...iSt,textColor:[26,32,44],halign:'center',fontStyle:'bold'}},
+        {content:n,styles:{...iSt,halign:'center'}},
+        {content:item.description||'',styles:{...iSt,fontStyle:'bold'}},
+        {content:item.responsaveis||'',styles:iSt},
+        {content:item.observacao||'',styles:{...iSt,fontSize:7}},
+        ...efFields.map(fn=>({content:ief[fn]?_bFmtV(ief[fn]):'',styles:iSt})),
+        ...(_cp?[{content:pct+'%',styles:{...iSt,halign:'center'}},{content:isDone?(item.conclusion_date?'\u2713 Conclu\u00eddo em '+_bFmtD(item.conclusion_date):'\u2713 Conclu\u00eddo'):'Pendente',styles:{...iSt,textColor:isDone?[16,185,129]:[13,34,64]}}]:[])
       ]);
       tblE.push({cu:chkImgItemCov?item.cover_url:null,ru:chkImgItemResp?item.resp_url:null});
-      const busR=_pdfBuscaSubRows(subsToRender,efFields,_cp,chkImgSubResp,String(c-1));busR.rows.forEach(r=>tblB.push(r));busR.imgs.forEach(e=>tblE.push(e));
+      const busR=_pdfBuscaSubRows(subsToRender,efFields,_cp,chkImgSubResp,n,true);busR.rows.forEach(r=>tblB.push(r));busR.imgs.forEach(e=>tblE.push(e));
       tblB.push([
         {content:'',styles:{fontSize:7.5}},
         {content:'\u2211 Subtotal: '+subsToRender.length+' sub-item(ns)',colSpan:totalCols-1,styles:{fontStyle:'bold',fontSize:7.5,fillColor:[230,245,230],textColor:[20,82,20]}}
@@ -5595,7 +5612,7 @@ async function gerarPdfBusca(){
       const pr=S.subitems.filter(s=>s.item_id===item.id);
       const pct=pr.length>0?Math.round(pr.filter(s=>s.concluded==1).length/pr.length*100):(isDone?100:0);
       let cell1=item.description||'';if(item.responsaveis)cell1+='\nResp: '+item.responsaveis;
-      if(efFields.length){const ef=item.extra_fields||{};efFields.forEach(fn=>{if(ef[fn])cell1+='\n'+fn+': '+formatCustomFieldValue(ef[fn]);});}
+      if(efFields.length){const ef=item.extra_fields||{};efFields.forEach(fn=>{if(ef[fn])cell1+='\n'+fn+': '+_bFmtV(ef[fn]);});}
       if(_cp){
         tblB.push([{content:String(c++),styles:{halign:'center',fontStyle:'bold',fillColor:[255,255,255],textColor:[13,34,64]}},{content:cell1,styles:{fontStyle:'bold',fillColor:[255,255,255],textColor:[13,34,64]}},{content:pct+'%',styles:{halign:'center',fillColor:[255,255,255],textColor:[13,34,64]}},{content:isDone?'\u2713 Conclu\u00eddo':'Pendente',styles:{fillColor:[255,255,255],textColor:isDone?[16,110,80]:[13,34,64]}},{content:item.observacao||'',styles:{fillColor:[255,255,255],textColor:[13,34,64],fontSize:7.5}}]);
       }else{

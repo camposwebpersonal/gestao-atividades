@@ -4,7 +4,7 @@
 // nenhuma coluna vazia. Respeita a mesma escolha da janela (período, "só onde", situação, um a um).
 import {recordIsCompleted} from './completed-archive.js?v=bb2eac18';
 import {fieldValues, recordDay, br, norm} from './report-filters.js?v=756b6add';
-import {tabelaCompacta} from './pdf-tabela.js?v=114a992e';
+import {tabelaCompacta} from './pdf-tabela.js?v=a899e466';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const VAZIO = '(Não informado)';
@@ -168,7 +168,7 @@ export async function gerarPdfRelatorio(secId, campo, opts = {}) {
       font(9, true, C.ink); ccn.fitText(doc, g.value, mx + 4, y + 4.8, cw - 60, 9, 7);
       font(7.8, true, C.green); doc.text(`${plural(g.recs.length, unitTxt[0], unitTxt[1])} · ${pct(g.recs.length, total)}`, mx + cw - 3, y + 4.8, {align: 'right'});
       y += 8.5;
-      const cols = [{h: 'Nº', right: true, fixed: true, keep: true}, {h: unit === 'sub' ? 'Subitem' : 'Lançamento', bold: true, keep: true, maxLinhas: 4},
+      const cols = [{h: 'Nº', right: true, fixed: true, keep: true}, {h: unit === 'sub' ? 'Subitem' : 'Lançamento', bold: true, keep: true, maxLinhas: 7},
         ...(showParent ? [{h: 'Item'}] : []), {h: 'Aberto em', fixed: true}, {h: 'Situação', pill: true, fixed: true, keep: true},
         ...(campo === 'responsaveis' ? [] : [{h: 'Responsável'}]), ...rotulos.map(h => ({h}))];
       const rows = g.recs.map((r, i) => {

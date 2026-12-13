@@ -93,7 +93,7 @@ export function tabelaCompacta(doc, o) {
       const c = cols[i];
       doc.setFont('helvetica', (c.bold && !row.sub) || c.pill ? 'bold' : 'normal'); doc.setFontSize(row.sub ? FS - 0.4 : FS);
       const l = doc.splitTextToSize(pdfSafe(v) || '—', ws[i] - PAD * 2 - (c.pill ? 2.4 : 0) - (i === 1 && row.sub ? 2.5 : 0));
-      const ml = c.maxLinhas || MAXL;
+      const ml = c.maxLinhas || (c.bold ? MAXL + 3 : MAXL + 1); // o nome quase nunca é cortado com …
       if (l.length > ml) { l.length = ml; l[ml - 1] = String(l[ml - 1]).replace(/.{0,2}$/, '') + '…'; }
       return l;
     });
