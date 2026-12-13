@@ -1,8 +1,13 @@
 // Conversa de lançamento pelo bot do Telegram: pedido escrito → ficha com cada campo → Confirmar ou Corrigir →
 // gravado no site com autor, fotos (bucket gestao-imagens + entity_images) e localização (extra_fields.geo_location).
 // Só nos espaços em que o login do site ligado a este Telegram pode cadastrar (pms_bot_grupos_lancar).
-// As regras de leitura do texto ficam em lancar.ts (funções puras, testadas).
+// Contas (luz, água, seguro…): pelo pedido escrito ou pelo PDF da fatura, nos espaços de contas que o login vê (como no site).
+// PDFs e os arquivos das contas vão para o lugar comum de anexos do site (lancar-arquivos.ts); as fotos dos lançamentos
+// continuam na galeria do site (entity_images), como quando são enviadas pelo site.
+// As regras de leitura do texto ficam em lancar.ts e conta.ts (funções puras, testadas).
 import {formulario, lerLancamento, acharEspaco, cabecaDoPedido, ehPedidoDeLancamento, linhasFicha, faltando, registro, geoDoTelegram, ajustar, mostrar, iconeCampo, hojeRecife, type Campo, type Valores, type Espaco} from './lancar.ts';
+import {CAMPOS_CONTA, ICONE_TIPO, montarLocais, histDe, lerConta, lerFatura, completar, ajustarConta, acharLocal, nomeLocal, ehConta, ehContaSemVerbo, registroConta, mesCurto, type Local, type Hist} from './conta.ts';
+import {arquivoDaMsg, baixar, guardarAnexo, textoPdf, type Pend} from './lancar-arquivos.ts';
 
 type Rec = Record<string, any>;
 export type Ctx = {
@@ -18,6 +23,12 @@ const FOTO_DEPOIS_MIN = 15; // foto ou localização enviada logo depois de salv
 const aberto = (st: Rec) => st.lanc?.grp && Date.now() - Number(st.lanc.t || 0) < VALE_MIN * 60_000;
 const recente = (st: Rec) => st.lancFeito?.id && Date.now() - Number(st.lancFeito.t || 0) < FOTO_DEPOIS_MIN * 60_000;
 const chaveFoto = (chat: string) => `lf:${chat}:`;
+const ehContaSt = (st: Rec) => st.lanc?.modo === 'conta';
+const rotArq = (f: number, d: number) => [f ? `📷 ${f} foto${f > 1 ? 's' : ''}` : '', d ? `📄 ${d} PDF${d > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
+const rotPend = (p: Pend[]) => rotArq(p.filter(x => x.tipo !== 'pdf').length, p.filter(x => x.tipo === 'pdf').length);
+const quando = () => new Date().toLocaleString('pt-BR', {timeZone: 'America/Recife', dateStyle: 'short', timeStyle: 'short'});
+const pedirVinculo = (ctx: Ctx, chat: string) => ctx.send(chat, '🔐 Para lançar pelo Telegram, ligue antes este Telegram ao seu login do site. Assim o lançamento sai com o seu nome e só nos espaços em que você pode cadastrar.', {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]});
+async function autorDe(ctx: Ctx, dest: Rec) { const {data: u} = await ctx.db.from('users').select('display_name').eq('id', dest.user_id).maybeSingle(); return `${String(u?.display_name || dest.nome || 'Telegram').trim()} · Telegram`; }
 
 export const AJUDA_LANCAR = `📝 <b>Como lançar pelo Telegram</b>
 
@@ -27,8 +38,21 @@ Escreva do seu jeito, começando com <b>cadastre</b>, <b>lance</b> ou <b>registr
 • <i>registre em saneamento: desobstrução de esgoto na rua das Flores 45, bairro Centro, urgente</i>
 
 Eu coloco cada informação no campo certo e mostro a ficha. Você toca em <b>✅ Confirmar e salvar</b> ou em <b>✏️ Corrigir</b>.
-📷 Fotos e 📍 localização: envie aqui mesmo, antes ou depois de confirmar.
+📷 Fotos, 📄 PDFs e 📍 localização: envie aqui mesmo, antes ou depois de confirmar.
+
+🧾 <b>Contas</b> (luz, água, telefone, seguro…), se o seu login vê o controle de contas:
+• <i>lance a conta de luz da escola Ernani, dezembro, 230,10, vence 28/12</i>
+• Ou mande só o <b>PDF da fatura</b>: eu leio, monto a conta e guardo o PDF junto dela.
+
 Só aparecem os espaços em que o seu login do site pode cadastrar.`;
+export const AJUDA_CONTA = `🧾 <b>Lançar uma conta</b>
+
+Escreva do seu jeito, por exemplo:
+• <i>lance a conta de água da escola Ernani de dezembro, 15,15, vence 28/12</i>
+• <i>conta de luz do posto de saúde do Centro, novembro, R$ 230,10, já paga</i>
+
+Ou mande o <b>PDF da fatura</b> aqui: eu leio o valor, o vencimento e o mês, acho o local pelo número do contrato e guardo o PDF junto da conta.
+O que faltar eu completo pelo histórico do próprio local, e você confere antes de salvar. 😉`;
 
 async function espacosLancar(ctx: Ctx, dest: Rec): Promise<Espaco[]> {
   const {data} = await ctx.db.rpc('pms_bot_grupos_lancar', {p_user: dest.user_id});
@@ -47,21 +71,31 @@ async function carregar(ctx: Ctx, grpId: string) {
   return {g, campos: formulario(g, t || [], atend)};
 }
 
-async function fotosPendentes(ctx: Ctx, chat: string): Promise<Rec[]> {
+/** Arquivos enviados antes de salvar (ficam guardados por até 1 hora). */
+async function arquivosPendentes(ctx: Ctx, chat: string): Promise<Pend[]> {
   const {data} = await ctx.db.from('telegram_bot_state').select('chat_id, data').like('chat_id', chaveFoto(chat) + '%');
   const vivos = (data || []).filter((r: Rec) => Date.now() - Number(r.data?.t || 0) < VALE_MIN * 60_000);
-  return vivos.sort((a: Rec, b: Rec) => Number(a.data.t) - Number(b.data.t));
+  return vivos.sort((a: Rec, b: Rec) => Number(a.data.t) - Number(b.data.t)).map((r: Rec) => ({tipo: 'foto', mime: 'image/jpeg', nome: 'foto.jpg', tam: 0, caption: '', ...r.data}) as Pend);
+}
+/** Guarda arquivos no lugar comum de anexos, ligados ao lançamento. Devolve quantos guardou. */
+async function anexar(ctx: Ctx, grp: string, entidade: 'conta' | 'item', id: string, arqs: Pend[], autor: string) {
+  let n = 0;
+  for (const a of arqs.slice(0, 10)) {
+    const bytes = await baixar(ctx, a.file_id); if (!bytes) continue;
+    if (await guardarAnexo(ctx, grp, {bytes, mime: a.mime || 'image/jpeg', nome: a.nome || 'arquivo'}, [{entidade, id}], autor)) n++;
+  }
+  return n;
 }
 async function limparFotos(ctx: Ctx, chat: string) { await ctx.db.from('telegram_bot_state').delete().like('chat_id', chaveFoto(chat) + '%'); }
 
-function fichaTexto(st: Rec, campos: Campo[], nFotos: number, titulo = '📝 <b>Confira o lançamento</b>') {
+function fichaTexto(st: Rec, campos: Campo[], arqs: string, titulo = '📝 <b>Confira o lançamento</b>') {
   const L = st.lanc, linhas = linhasFicha(campos, L.valores || {});
-  const anexos = [nFotos ? `📷 ${nFotos} foto${nFotos > 1 ? 's' : ''}` : '', L.geo ? `📍 <a href="${esc(L.geo.maps_url)}">localização no mapa</a>` : ''].filter(Boolean).join(' · ');
+  const anexos = [arqs, L.geo ? `📍 <a href="${esc(L.geo.maps_url)}">localização no mapa</a>` : ''].filter(Boolean).join(' · ');
   const falta = faltando(campos, L.valores || {});
   return `${titulo}\n${esc(L.secName || '')} › <b>${esc(L.gname)}</b>\n\n${linhas.join('\n') || '<i>Nenhum campo preenchido ainda.</i>'}${anexos ? '\n\n' + anexos : ''}`
     + `${(L.avisos || []).length ? '\n\n⚠️ ' + L.avisos.map(esc).join('\n⚠️ ') : ''}`
     + (falta.length ? `\n\n✏️ Falta preencher: <b>${falta.map(c => esc(c.rotulo)).join(', ')}</b>.` : '\n\nEstá tudo certo?')
-    + '\n<i>Pode mandar fotos e a localização aqui mesmo.</i>';
+    + '\n<i>Pode mandar fotos, PDFs e a localização aqui mesmo.</i>';
 }
 const fichaKb = (campos: Campo[], v: Valores) => ({inline_keyboard: [
   faltando(campos, v).length ? [btn('✏️ Preencher o que falta', 'Lc')] : [btn('✅ Confirmar e salvar', 'Lok')],
@@ -69,18 +103,148 @@ const fichaKb = (campos: Campo[], v: Valores) => ({inline_keyboard: [
   [btn('🔁 Outro espaço', 'Le'), btn('❌ Cancelar', 'Lx')],
 ]});
 
-async function mostrarFicha(ctx: Ctx, chat: string, dest: Rec, st: Rec, msgId: number | null) {
-  const c = await carregar(ctx, st.lanc.grp);
-  if (!c) { delete st.lanc; await ctx.gravarEstado(chat, dest, st); return ctx.send(chat, 'Esse espaço não existe mais no site. Comece de novo, por favor.', ctx.menu); }
-  const n = (await fotosPendentes(ctx, chat)).length;
-  if (msgId) { await ctx.show(chat, msgId, fichaTexto(st, c.campos, n), fichaKb(c.campos, st.lanc.valores)); st.lanc.msg = msgId; }
-  else { const r = await ctx.send(chat, fichaTexto(st, c.campos, n), fichaKb(c.campos, st.lanc.valores)); st.lanc.msg = r?.result?.message_id || null; }
+async function mostrarFicha(ctx: Ctx, chat: string, dest: Rec, st: Rec, msgId: number | null, titulo?: string) {
+  const arqs = rotPend(await arquivosPendentes(ctx, chat));
+  let texto: string, kb: Rec;
+  if (ehContaSt(st)) { texto = fichaContaTexto(st, arqs, titulo); kb = fichaContaKb(st); }
+  else {
+    const c = await carregar(ctx, st.lanc.grp);
+    if (!c) { delete st.lanc; await ctx.gravarEstado(chat, dest, st); return ctx.send(chat, 'Esse espaço não existe mais no site. Comece de novo, por favor.', ctx.menu); }
+    texto = fichaTexto(st, c.campos, arqs, titulo); kb = fichaKb(c.campos, st.lanc.valores);
+  }
+  if (msgId) { await ctx.show(chat, msgId, texto, kb); st.lanc.msg = msgId; }
+  else { const r = await ctx.send(chat, texto, kb); st.lanc.msg = r?.result?.message_id || null; }
   await ctx.gravarEstado(chat, dest, st);
+}
+
+/** Campos da ficha aberta (conta ou lançamento do espaço). */
+async function camposDe(ctx: Ctx, st: Rec): Promise<Campo[] | null> { return ehContaSt(st) ? CAMPOS_CONTA : (await carregar(ctx, st.lanc.grp))?.campos || null; }
+
+// ───────────────────────── contas ─────────────────────────
+/** Espaços de contas que o login vê (no site, quem vê o controle de contas também lança nele). */
+async function espacosConta(ctx: Ctx, dest: Rec): Promise<Espaco[]> {
+  if (!dest.user_id) return [];
+  return (await ctx.meus(dest)).filter((g: Rec) => g.tipo === 'contas').map((g: Rec) => ({id: g.id, name: g.name, secId: g.secId, secName: g.secName}));
+}
+const efDe = (v: unknown): Rec => { try { let x = v; for (let i = 0; i < 2 && typeof x === 'string'; i++) x = JSON.parse(x); return x && typeof x === 'object' ? x as Rec : {}; } catch { return {}; } };
+const cacheConta = new Map<string, {t: number; locais: Local[]; hist: Hist[]}>();
+/** Locais (com o nome do cadastro e os números de contrato) e o histórico de contas do espaço. */
+async function dadosConta(ctx: Ctx, grp: string) {
+  const c = cacheConta.get(grp); if (c && Date.now() - c.t < 60_000) return c;
+  const [{data: cats}, {data: subs}] = await Promise.all([
+    ctx.db.from('items').select('id, description').eq('atividade_id', grp).limit(1000),
+    ctx.db.from('subitems').select('id, item_id, atividade_id, description, parent_type, extra_fields').eq('atividade_id', grp).limit(3000),
+  ]);
+  const ids = [...new Set((subs || []).map((x: Rec) => efDe(x.extra_fields).cadastro_id).filter(Boolean).map(String))] as string[];
+  const cads: Rec[] = [];
+  for (let i = 0; i < ids.length; i += 150) { const {data} = await ctx.db.from('items').select('id, description, extra_fields').in('id', ids.slice(i, i + 150)); cads.push(...(data || [])); }
+  const hist: Hist[] = [];
+  for (let i = 0; i < 6; i++) {
+    const {data, error} = await ctx.db.from('contas').select('id, valor, extra_fields').eq('atividade_id', grp).order('created_at', {ascending: false}).range(i * 1000, i * 1000 + 999);
+    if (error || !data?.length) break; hist.push(...data.map(histDe)); if (data.length < 1000) break;
+  }
+  const d = {t: Date.now(), locais: montarLocais(subs || [], cads, cats || [], hist), hist};
+  cacheConta.set(grp, d); return d;
+}
+const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Espaço pela palavra do pedido (seguro, veículo/placa); sem pista, decide pelo local encontrado. */
+function espacoPorPalavra(txt: string, espacos: Espaco[]) {
+  if (espacos.length === 1) return espacos[0];
+  const n = semAcento(txt), nome = (e: Espaco) => semAcento(e.name);
+  if (/\b(seguro|seguros|apolice)\b/.test(n)) { const e = espacos.filter(x => /seguro/.test(nome(x))); if (e.length === 1) return e[0]; }
+  if (/\b(veiculo|veiculos|placa|carro|moto|onibus|ambulancia|caminhao)\b/.test(n) || /\b[a-z]{3}-?\d[a-z0-9]\d{2}\b/.test(n)) { const e = espacos.filter(x => /veicul/.test(nome(x))); if (e.length === 1) return e[0]; }
+  return acharEspaco(cabecaDoPedido(txt), espacos).um;
+}
+type Leitura = {valores: Valores; avisos: string[]; local?: Local; cand?: Local[]};
+/** Junta o PDF (base) com o texto da pessoa (manda mais) e acha o local. */
+function lerTudo(txt: string, pdf: string | undefined, locais: Local[]): Leitura {
+  const base = pdf ? lerFatura(pdf, locais) : null, l = lerConta(txt || '', locais);
+  const valores: Valores = {...(base?.valores || {}), ...l.valores};
+  const local = l.local || base?.local;
+  delete valores.local; delete valores._local;
+  if (local) { valores.local = nomeLocal(local); valores._local = local.id; }
+  return {valores, avisos: l.avisos, local, cand: local ? undefined : (l.locais || base?.locais)};
+}
+/** Começa a ficha de uma conta. Devolve false se o login não vê nenhum espaço de contas. */
+async function iniciarConta(ctx: Ctx, chat: string, dest: Rec, st: Rec, txt: string, opts: {grpId?: string; pdf?: string; titulo?: string; espacos?: Espaco[]; msgId?: number | null} = {}): Promise<boolean> {
+  if (!dest.user_id) { await pedirVinculo(ctx, chat); return true; }
+  const espacos = opts.espacos || await espacosConta(ctx, dest);
+  if (!espacos.length) return false;
+  let g = opts.grpId ? espacos.find(e => e.id === opts.grpId) : espacoPorPalavra(txt, espacos);
+  let dados: Awaited<ReturnType<typeof dadosConta>> | undefined, lt: Leitura | undefined;
+  if (!g) for (const e of espacos) { const d = await dadosConta(ctx, e.id), r = lerTudo(txt, opts.pdf, d.locais); if (r.local) { g = e; dados = d; lt = r; break; } }
+  if (!g) { const e = espacos.filter(x => /contas/i.test(semAcento(x.name))); if (e.length === 1) g = e[0]; }
+  if (!g) {
+    st.lancTxt = {txt, t: Date.now(), modo: 'conta', pdf: opts.pdf?.slice(0, 8000)}; delete st.lanc; await ctx.gravarEstado(chat, dest, st);
+    await ctx.send(chat, '🧾 Em qual controle de contas eu lanço?', {inline_keyboard: [...espacos.map(e => [btn(cut(e.name, 50), `Lg:${e.id}`)]), [btn('❌ Cancelar', 'Lx')]]});
+    return true;
+  }
+  dados ||= await dadosConta(ctx, g.id); lt ||= lerTudo(txt, opts.pdf, dados.locais);
+  const avisos = [...lt.avisos, ...completar(lt.valores, lt.local || null, dados.hist)];
+  st.lanc = {modo: 'conta', grp: g.id, gname: g.name, secName: g.secName, nEsp: espacos.length, txt: String(txt || '').slice(0, 1500), pdf: opts.pdf?.slice(0, 8000), valores: lt.valores, avisos, t: Date.now(),
+    cand: lt.cand?.slice(0, 6).map(l => ({id: l.id, nome: nomeLocal(l)}))};
+  delete st.lancTxt; delete st.lancGeo;
+  await mostrarFicha(ctx, chat, dest, st, opts.msgId || null, opts.titulo);
+  return true;
+}
+/** Valores para mostrar: mês por extenso curto e tipo com o desenho. */
+const verConta = (v: Valores): Valores => ({...v, ...(v.mes ? {mes: mesCurto(String(v.mes))} : {}), ...(v.tipo ? {tipo: `${ICONE_TIPO[String(v.tipo)] || ''} ${v.tipo}`.trim()} : {})});
+function fichaContaTexto(st: Rec, arqs: string, titulo = '🧾 <b>Confira a conta</b>') {
+  const L = st.lanc, v = L.valores || {}, falta = faltando(CAMPOS_CONTA, v);
+  const linhas = linhasFicha(CAMPOS_CONTA, verConta(v));
+  const cand = !v._local && L.cand?.length ? '\n\n🏢 Achei mais de um local parecido. Toque no certo aqui embaixo.' : '';
+  return `${titulo}\n${esc(L.secName || '')} › <b>${esc(L.gname)}</b>\n\n${linhas.join('\n') || '<i>Nenhum campo preenchido ainda.</i>'}${arqs ? '\n\n📎 ' + arqs : ''}`
+    + `${(L.avisos || []).length ? '\n\n⚠️ ' + L.avisos.map(esc).join('\n⚠️ ') : ''}${cand}`
+    + (falta.length ? `\n\n✏️ Falta preencher: <b>${falta.map(c => esc(c.rotulo)).join(', ')}</b>.` : '\n\nEstá tudo certo?')
+    + '\n<i>Pode mandar a foto ou o PDF da conta aqui mesmo, que eu guardo junto.</i>';
+}
+function fichaContaKb(st: Rec) {
+  const L = st.lanc, v = L.valores || {}, rows: Rec[][] = [];
+  if (!v._local && L.cand?.length) L.cand.forEach((c: Rec, i: number) => rows.push([btn(`🏢 ${cut(c.nome, 48)}`, `Ll:${i}`)]));
+  rows.push(faltando(CAMPOS_CONTA, v).length ? [btn('✏️ Preencher o que falta', 'Lc')] : [btn('✅ Confirmar e salvar', 'Lok')]);
+  rows.push(Number(L.nEsp) > 1 ? [btn('✏️ Corrigir', 'Lc'), btn('🔁 Outro controle', 'Le')] : [btn('✏️ Corrigir', 'Lc')]);
+  rows.push([btn('❌ Cancelar', 'Lx')]);
+  return {inline_keyboard: rows};
+}
+/** Põe o local escolhido e completa o resto pelo histórico dele (só o que está vazio). */
+async function porLocal(ctx: Ctx, st: Rec, local: Local) {
+  const d = await dadosConta(ctx, st.lanc.grp);
+  st.lanc.valores.local = nomeLocal(local); st.lanc.valores._local = local.id; delete st.lanc.cand;
+  st.lanc.avisos = completar(st.lanc.valores, local, d.hist);
+}
+async function salvarConta(ctx: Ctx, chat: string, msgId: number | null, dest: Rec, st: Rec) {
+  const L = st.lanc;
+  if (!(await espacosConta(ctx, dest)).some(e => e.id === L.grp)) { delete st.lanc; await ctx.gravarEstado(chat, dest, st); return ctx.show(chat, msgId, '🔒 O seu login não vê mais esse controle de contas. Nada foi salvo.', {inline_keyboard: []}); }
+  if (faltando(CAMPOS_CONTA, L.valores).length) return mostrarFicha(ctx, chat, dest, st, msgId);
+  const local = (await dadosConta(ctx, L.grp)).locais.find(l => l.id === L.valores._local);
+  if (!local) { delete L.valores.local; delete L.valores._local; return mostrarFicha(ctx, chat, dest, st, msgId); }
+  if (L.salvando && Date.now() - L.salvando < 60_000) return; // toque duplo
+  L.salvando = Date.now(); await ctx.gravarEstado(chat, dest, st);
+  const autor = await autorDe(ctx, dest), id = crypto.randomUUID();
+  const {error} = await ctx.db.from('contas').insert({id, ...registroConta(local, L.valores, hojeRecife()), updated_by: dest.user_id, updated_by_name: autor});
+  if (error) { console.error('conta', error); delete L.salvando; await ctx.gravarEstado(chat, dest, st); return ctx.send(chat, '😕 Não consegui salvar a conta agora. A ficha continua aqui: toque em ✅ Confirmar de novo em instantes.', ctx.menu); }
+  cacheConta.delete(L.grp);
+  const pend = await arquivosPendentes(ctx, chat);
+  const n = await anexar(ctx, L.grp, 'conta', id, pend, autor);
+  await limparFotos(ctx, chat);
+  const texto = `✅ <b>Conta lançada com sucesso!</b>\n${esc(L.secName || '')} › <b>${esc(L.gname)}</b>\n\n${linhasFicha(CAMPOS_CONTA, verConta(L.valores)).join('\n')}`
+    + (n ? `\n\n📎 ${n === 1 ? '1 arquivo guardado' : `${n} arquivos guardados`} junto da conta.` : '')
+    + (pend.length > n ? `\n⚠️ ${pend.length - n === 1 ? 'Um arquivo' : `${pend.length - n} arquivos`} não deu para guardar. Mande de novo, por favor.` : '')
+    + `\n\n🕒 ${quando()} · por ${esc(autor.replace(/ · Telegram$/, ''))}\n<i>Quer guardar a foto ou o PDF da conta? Envie nos próximos ${FOTO_DEPOIS_MIN} minutos que eu anexo nela.</i>`;
+  const kb = {inline_keyboard: [[{text: '🌐 Abrir no site', url: `${ctx.site}#activity/${encodeURIComponent(L.grp)}`}], [btn('🧾 Lançar outra conta', 'Lnc')]]};
+  if (msgId) await ctx.show(chat, msgId, texto, kb); else await ctx.send(chat, texto, kb);
+  st.lancFeito = {modo: 'conta', id, t: Date.now(), msg: msgId || L.msg || null, grp: L.grp, gname: L.gname};
+  delete st.lanc; await ctx.gravarEstado(chat, dest, st);
+}
+/** Decide se o pedido é de conta ou de lançamento comum. */
+async function pedido(ctx: Ctx, chat: string, dest: Rec, st: Rec, txt: string, pdf?: string) {
+  if (ehConta(txt) && await iniciarConta(ctx, chat, dest, st, txt, {pdf})) return;
+  return iniciar(ctx, chat, dest, st, txt);
 }
 
 /** Começa um lançamento a partir do texto (o espaço vem do próprio texto ou de um toque). */
 async function iniciar(ctx: Ctx, chat: string, dest: Rec, st: Rec, txt: string, grpId?: string) {
-  if (!dest.user_id) return ctx.send(chat, '🔐 Para lançar pelo Telegram, ligue antes este Telegram ao seu login do site. Assim o lançamento sai com o seu nome e só nos espaços em que você pode cadastrar.', {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]});
+  if (!dest.user_id) return pedirVinculo(ctx, chat);
   const espacos = await espacosLancar(ctx, dest);
   if (!espacos.length) return ctx.send(chat, '🔒 O seu login do site não tem nenhum espaço em que possa cadastrar. Quem administra o site pode liberar isso no seu usuário.', ctx.menu);
   let g = grpId ? espacos.find(e => e.id === grpId) : undefined;
@@ -107,11 +271,12 @@ async function iniciar(ctx: Ctx, chat: string, dest: Rec, st: Rec, txt: string, 
 
 /** Lista os campos para corrigir. */
 async function menuCorrigir(ctx: Ctx, chat: string, msgId: number | null, dest: Rec, st: Rec) {
-  const c = await carregar(ctx, st.lanc.grp); if (!c) return;
+  const campos = await camposDe(ctx, st); if (!campos) return;
   const rows: Rec[][] = [];
-  c.campos.forEach((f, i) => { const v = mostrar(f, st.lanc.valores[f.chave]); const b = btn(`${iconeCampo(f)} ${cut(f.rotulo, 22)}${v ? '' : ' ➕'}`, `Lf:${i}`); if (rows.length && rows[rows.length - 1].length < 2) rows[rows.length - 1].push(b); else rows.push([b]); });
+  campos.forEach((f, i) => { const v = mostrar(f, st.lanc.valores[f.chave]); const b = btn(`${iconeCampo(f)} ${cut(f.rotulo, 22)}${v ? '' : ' ➕'}`, `Lf:${i}`); if (rows.length && rows[rows.length - 1].length < 2) rows[rows.length - 1].push(b); else rows.push([b]); });
   rows.push([btn('⬅️ Voltar à ficha', 'Lv')]);
-  return ctx.show(chat, msgId, `✏️ <b>Qual campo você quer corrigir?</b>\nOs que têm ➕ estão vazios.\n\nTambém dá para escrever direto, por exemplo: <i>telefone 87 99999-1234</i> ou <i>responsável Antônio</i>.`, {inline_keyboard: rows});
+  const ex = ehContaSt(st) ? '<i>valor 15,15</i>, <i>vence 28/12</i> ou <i>já paga</i>' : '<i>telefone 87 99999-1234</i> ou <i>responsável Antônio</i>';
+  return ctx.show(chat, msgId, `✏️ <b>Qual campo você quer corrigir?</b>\nOs que têm ➕ estão vazios.\n\nTambém dá para escrever direto, por exemplo: ${ex}.`, {inline_keyboard: rows});
 }
 
 async function opcoes(ctx: Ctx, chat: string, msgId: number | null, st: Rec, campos: Campo[], i: number) {
@@ -132,19 +297,22 @@ async function salvar(ctx: Ctx, chat: string, msgId: number | null, dest: Rec, s
   if (faltando(c.campos, L.valores).length) return mostrarFicha(ctx, chat, dest, st, msgId);
   if (L.salvando && Date.now() - L.salvando < 60_000) return; // toque duplo
   L.salvando = Date.now(); await ctx.gravarEstado(chat, dest, st);
-  const [{data: u}, {count}] = await Promise.all([
-    ctx.db.from('users').select('display_name').eq('id', dest.user_id).maybeSingle(),
+  const [autor, {count}] = await Promise.all([
+    autorDe(ctx, dest),
     ctx.db.from('items').select('id', {count: 'exact', head: true}).eq('atividade_id', L.grp),
   ]);
-  const autor = `${String(u?.display_name || dest.nome || 'Telegram').trim()} · Telegram`;
   const id = crypto.randomUUID();
   const row = {id, ...registro(c.g, c.campos, L.valores, {geo: L.geo, hoje: hojeRecife(), ordem: Number(count) || 0}), updated_by: dest.user_id, updated_by_name: autor};
   const {error} = await ctx.db.from('items').insert(row);
   if (error) { console.error('lançamento', error); delete L.salvando; await ctx.gravarEstado(chat, dest, st); return ctx.send(chat, '😕 Não consegui salvar agora. A ficha continua aqui: toque em ✅ Confirmar de novo em instantes.', ctx.menu); }
-  const fotos = await fotosPendentes(ctx, chat);
-  const nFotos = await gravarFotos(ctx, dest, id, fotos.map(f => f.data), L.geo, autor, 0);
+  const pend = await arquivosPendentes(ctx, chat), pdfs = pend.filter(p => p.tipo === 'pdf');
+  const nFotos = await gravarFotos(ctx, dest, id, pend.filter(p => p.tipo !== 'pdf'), L.geo, autor, 0);
+  const nPdf = await anexar(ctx, L.grp, 'item', id, pdfs, autor);
   await limparFotos(ctx, chat);
-  const texto = fichaTexto({lanc: {...L, avisos: []}}, c.campos, nFotos, '✅ <b>Cadastrado com sucesso!</b>').replace(/\n\n(✏️ Falta preencher.*|Está tudo certo\?)\n<i>.*<\/i>$/s, '') + `\n\n🕒 ${new Date().toLocaleString('pt-BR', {timeZone: 'America/Recife', dateStyle: 'short', timeStyle: 'short'})} · por ${esc(autor.replace(/ · Telegram$/, ''))}\n<i>Quer mandar mais fotos ou a localização? Envie nos próximos ${FOTO_DEPOIS_MIN} minutos que eu anexo neste lançamento.</i>`;
+  const perdeu = pend.length - nFotos - nPdf;
+  const texto = fichaTexto({lanc: {...L, avisos: []}}, c.campos, rotArq(nFotos, nPdf), '✅ <b>Cadastrado com sucesso!</b>').replace(/\n\n(✏️ Falta preencher.*|Está tudo certo\?)\n<i>.*<\/i>$/s, '')
+    + (perdeu > 0 ? `\n⚠️ ${perdeu === 1 ? 'Um arquivo' : `${perdeu} arquivos`} não deu para guardar. Mande de novo, por favor.` : '')
+    + `\n\n🕒 ${quando()} · por ${esc(autor.replace(/ · Telegram$/, ''))}\n<i>Quer mandar mais fotos, PDFs ou a localização? Envie nos próximos ${FOTO_DEPOIS_MIN} minutos que eu anexo neste lançamento.</i>`;
   const kb = {inline_keyboard: [[{text: '🌐 Abrir no site', url: `${ctx.site}#foco/items/${id}`}], [btn('📝 Lançar outro', 'Ln')]]};
   if (msgId) await ctx.show(chat, msgId, texto, kb); else await ctx.send(chat, texto, kb);
   st.lancFeito = {id, t: Date.now(), msg: msgId || L.msg || null, grp: L.grp, gname: L.gname, fotos: nFotos};
@@ -152,7 +320,7 @@ async function salvar(ctx: Ctx, chat: string, msgId: number | null, dest: Rec, s
 }
 
 /** Baixa as fotos do Telegram, guarda no armazenamento do site e liga ao lançamento. */
-async function gravarFotos(ctx: Ctx, dest: Rec, itemId: string, fotos: Rec[], geo: Rec | null, autor: string, jaTem: number) {
+async function gravarFotos(ctx: Ctx, dest: Rec, itemId: string, fotos: (Pend | Rec)[], geo: Rec | null, autor: string, jaTem: number) {
   let n = 0;
   for (const f of fotos.slice(0, 10)) {
     try {
@@ -178,16 +346,22 @@ async function gravarFotos(ctx: Ctx, dest: Rec, itemId: string, fotos: Rec[], ge
 
 const reagir = (ctx: Ctx, chat: string, msgId: number, emoji = '👍') => ctx.tg('setMessageReaction', {chat_id: chat, message_id: msgId, reaction: [{type: 'emoji', emoji}]}).catch(() => {});
 
-/** Foto ou localização enviada na conversa. Devolve true se tratou. */
+/** Foto, imagem, PDF ou localização enviada na conversa. Devolve true se tratou. */
 export async function anexoRecebido(ctx: Ctx, chat: string, dest: Rec, st: Rec, msg: Rec): Promise<boolean> {
-  const foto = Array.isArray(msg.photo) && msg.photo.length ? msg.photo[msg.photo.length - 1] : (msg.document && /^image\//.test(String(msg.document.mime_type || '')) ? msg.document : null);
+  const arq = arquivoDaMsg(msg);
   const loc = msg.location && !msg.venue ? msg.location : msg.venue?.location || null;
-  if (!foto && !loc) return false;
-  if (!dest.user_id) { await ctx.send(chat, '🔐 Para anexar fotos e localização em lançamentos, ligue antes este Telegram ao seu login do site.', {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]}); return true; }
+  if (!arq && !loc) return false;
+  if (arq && 'erro' in arq) {
+    if (arq.erro === 'grande') { await ctx.send(chat, `📦 O arquivo <b>${esc(cut(arq.nome, 60))}</b> passa de 10 MB, e o site guarda até 10 MB por arquivo. Se puder, mande uma versão menor. 🙏`, ctx.menu); return true; }
+    if (!aberto(st) && !recente(st)) return false;
+    await ctx.send(chat, '📎 Por aqui eu guardo fotos, imagens (JPG, PNG ou WEBP) e PDF. Esse tipo de arquivo eu ainda não consigo anexar.', ctx.menu); return true;
+  }
+  if (!dest.user_id) { await ctx.send(chat, '🔐 Para anexar fotos, PDFs e localização em lançamentos, ligue antes este Telegram ao seu login do site.', {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]}); return true; }
   const legenda = String(msg.caption || '').trim();
   if (loc) {
     const geo = geoDoTelegram(loc);
     if (!geo) return true;
+    if ((aberto(st) && ehContaSt(st)) || (!aberto(st) && recente(st) && st.lancFeito.modo === 'conta')) { await ctx.send(chat, '📍 A conta não guarda localização, então deixei essa de lado.', ctx.menu); return true; }
     if (aberto(st)) {
       st.lanc.geo = geo; st.lanc.t = Date.now(); await ctx.gravarEstado(chat, dest, st);
       await ctx.send(chat, '📍 Localização anexada à ficha.', ctx.menu);
@@ -196,9 +370,7 @@ export async function anexoRecebido(ctx: Ctx, chat: string, dest: Rec, st: Rec, 
     }
     if (recente(st)) {
       const {data: it} = await ctx.db.from('items').select('extra_fields').eq('id', st.lancFeito.id).maybeSingle();
-      let ef: Rec = {}; try { let v = it?.extra_fields; for (let i = 0; i < 2 && typeof v === 'string'; i++) v = JSON.parse(v); ef = v && typeof v === 'object' ? v : {}; } catch { /* */ }
-      const {data: u} = await ctx.db.from('users').select('display_name').eq('id', dest.user_id).maybeSingle();
-      await ctx.db.from('items').update({extra_fields: {...ef, geo_location: geo}, updated_by: dest.user_id, updated_by_name: `${u?.display_name || dest.nome} · Telegram`}).eq('id', st.lancFeito.id);
+      await ctx.db.from('items').update({extra_fields: {...efDe(it?.extra_fields), geo_location: geo}, updated_by: dest.user_id, updated_by_name: await autorDe(ctx, dest)}).eq('id', st.lancFeito.id);
       await ctx.send(chat, `📍 Localização anexada ao lançamento de <b>${esc(st.lancFeito.gname)}</b>. <a href="${esc(geo.maps_url)}">Ver no mapa</a>`, ctx.menu);
       return true;
     }
@@ -206,23 +378,45 @@ export async function anexoRecebido(ctx: Ctx, chat: string, dest: Rec, st: Rec, 
     await ctx.send(chat, '📍 Recebi a localização. Agora escreva o lançamento (por exemplo: <i>cadastre em saneamento …</i>) que eu já coloco ela junto.', ctx.menu);
     return true;
   }
-  // foto
-  const reg = {file_id: foto.file_id, t: Date.now(), caption: legenda && !ehPedidoDeLancamento(legenda) ? legenda.slice(0, 300) : ''};
-  if (!aberto(st) && recente(st) && !(legenda && ehPedidoDeLancamento(legenda))) {
-    const {count} = await ctx.db.from('entity_images').select('id', {count: 'exact', head: true}).eq('entity_type', 'item').eq('entity_id', st.lancFeito.id);
-    const {data: u} = await ctx.db.from('users').select('display_name').eq('id', dest.user_id).maybeSingle();
-    const n = await gravarFotos(ctx, dest, st.lancFeito.id, [reg], null, `${u?.display_name || dest.nome} · Telegram`, Number(count) || 0);
-    if (n) await reagir(ctx, chat, msg.message_id); else await ctx.send(chat, '😕 Não consegui guardar essa foto. Tente mandar de novo.', ctx.menu);
+  // arquivo (foto, imagem ou PDF)
+  const A = arq as {f: Rec; tipo: Pend['tipo']; mime: string; nome: string; tam: number};
+  const contas = await espacosConta(ctx, dest);
+  const pedeConta = !!legenda && contas.length > 0 && ehConta(legenda), pedeItem = !!legenda && ehPedidoDeLancamento(legenda);
+  const reg: Pend = {file_id: A.f.file_id, t: Date.now(), caption: legenda && !pedeConta && !pedeItem ? legenda.slice(0, 300) : '', tipo: A.tipo, mime: A.mime, nome: A.nome, tam: A.tam};
+  // logo depois de salvar: entra no lançamento que acabou de ser salvo
+  if (!aberto(st) && recente(st) && !pedeConta && !pedeItem) {
+    const F = st.lancFeito, autor = await autorDe(ctx, dest);
+    let ok = false;
+    if (F.modo === 'conta' || reg.tipo === 'pdf') ok = (await anexar(ctx, F.grp, F.modo === 'conta' ? 'conta' : 'item', F.id, [reg], autor)) > 0;
+    else { const {count} = await ctx.db.from('entity_images').select('id', {count: 'exact', head: true}).eq('entity_type', 'item').eq('entity_id', F.id); ok = (await gravarFotos(ctx, dest, F.id, [reg], null, autor, Number(count) || 0)) > 0; }
+    if (ok) await reagir(ctx, chat, msg.message_id); else await ctx.send(chat, '😕 Não consegui guardar esse arquivo. Tente mandar de novo.', ctx.menu);
     return true;
   }
-  await ctx.db.from('telegram_bot_state').upsert({chat_id: chaveFoto(chat) + foto.file_unique_id, recipient_id: dest.id, data: reg, updated_at: new Date().toISOString()});
+  // PDF: leio o texto para ver se é uma fatura (só quando pode virar conta)
+  let texto = '';
+  if (reg.tipo === 'pdf' && contas.length && (aberto(st) ? ehContaSt(st) : !pedeItem || pedeConta)) { const b = await baixar(ctx, reg.file_id); if (b) texto = await textoPdf(b); }
+  await ctx.db.from('telegram_bot_state').upsert({chat_id: chaveFoto(chat) + A.f.file_unique_id, recipient_id: dest.id, data: reg, updated_at: new Date().toISOString()});
   await reagir(ctx, chat, msg.message_id);
-  if (legenda && ehPedidoDeLancamento(legenda)) { await iniciar(ctx, chat, dest, st, legenda); return true; }
-  if (aberto(st)) { await mostrarFicha(ctx, chat, dest, st, st.lanc.msg || null); return true; }
-  // foto antes do texto: avisa uma vez só (álbum chega em várias mensagens)
+  if (pedeConta && await iniciarConta(ctx, chat, dest, st, legenda, {pdf: texto || undefined, espacos: contas})) return true;
+  if (pedeItem) { await iniciar(ctx, chat, dest, st, legenda); return true; }
+  if (aberto(st)) {
+    if (ehContaSt(st) && texto) { // completa a ficha da conta com o que está no PDF (sem apagar o que já tem)
+      const d = await dadosConta(ctx, st.lanc.grp), f = lerFatura(texto, d.locais);
+      let n = 0;
+      for (const [k, v] of Object.entries(f.valores)) if (k !== 'local' && k !== '_local' && (st.lanc.valores[k] === undefined || st.lanc.valores[k] === '')) { st.lanc.valores[k] = v; n++; }
+      if (!st.lanc.valores._local && f.local) { await porLocal(ctx, st, f.local); n++; }
+      if (n) st.lanc.avisos = [...(st.lanc.avisos || []), 'Completei com o que li no PDF. Confira.'];
+      st.lanc.pdf ||= texto.slice(0, 8000); st.lanc.t = Date.now();
+    }
+    await mostrarFicha(ctx, chat, dest, st, st.lanc.msg || null); return true;
+  }
+  // nada aberto: PDF de fatura vira uma conta pronta para conferir
+  if (texto && lerFatura(texto, []).fatura && await iniciarConta(ctx, chat, dest, st, legenda, {pdf: texto, espacos: contas, titulo: '🧾 <b>Li a fatura e montei a conta.</b> Confira:'})) return true;
+  // arquivo antes do texto: avisa uma vez só (álbum chega em várias mensagens)
   if (!msg.media_group_id || !st.lancAvisoFoto || Date.now() - st.lancAvisoFoto > 60_000) {
     st.lancAvisoFoto = Date.now(); await ctx.gravarEstado(chat, dest, st);
-    await ctx.send(chat, '📷 Recebi. Agora escreva o lançamento (por exemplo: <i>cadastre em quebra molas na rua …</i>) que eu anexo as fotos nele.', ctx.menu);
+    const ex = contas.length ? '<i>cadastre em quebra molas na rua …</i> ou <i>conta de luz da escola …</i>' : '<i>cadastre em quebra molas na rua …</i>';
+    await ctx.send(chat, `${reg.tipo === 'pdf' ? '📄' : '📷'} Recebi! Agora escreva o lançamento (por exemplo: ${ex}) que eu anexo ${reg.tipo === 'pdf' ? 'o arquivo' : 'as fotos'} nele.`, ctx.menu);
   }
   return true;
 }
@@ -232,17 +426,32 @@ export async function textoRecebido(ctx: Ctx, chat: string, dest: Rec, st: Rec, 
   if (!txt) return false;
   if (/^\/(lancar|lançar|novo)\b/i.test(txt) || /^📝/.test(txt) || /^(novo )?lan[cç]amento$/i.test(txt)) {
     const resto = txt.replace(/^\/\S+\s*|^📝\s*(novo lan[cç]amento)?\s*/i, '').trim();
-    if (resto) { await iniciar(ctx, chat, dest, st, 'cadastre ' + resto); return true; }
+    if (resto) { await pedido(ctx, chat, dest, st, 'cadastre ' + resto); return true; }
     await ctx.send(chat, AJUDA_LANCAR, ctx.menu); return true;
+  }
+  if (/^\/conta\b/i.test(txt)) {
+    const resto = txt.replace(/^\/\S+\s*/, '').trim();
+    if (resto && await iniciarConta(ctx, chat, dest, st, resto)) return true;
+    await ctx.send(chat, AJUDA_CONTA, ctx.menu); return true;
   }
   if (txt.startsWith('/')) return false;
   // valor de um campo que a pessoa escolheu corrigir
   if (aberto(st) && st.lanc.aguarda !== undefined && st.lanc.aguarda !== null) {
-    const c = await carregar(ctx, st.lanc.grp); const f = c?.campos[Number(st.lanc.aguarda)];
+    const i = Number(st.lanc.aguarda), campos = await camposDe(ctx, st), f = campos?.[i];
     delete st.lanc.aguarda;
+    const deNovo = async (m: string) => { st.lanc.aguarda = i; await ctx.gravarEstado(chat, dest, st); await ctx.send(chat, m); return true; };
     if (f) {
-      if (/^[-–]$|^(apagar|limpar|vazio|nada)$/i.test(txt)) delete st.lanc.valores[f.chave];
-      else { const v = ajustar(f, txt); if (v === null) { await ctx.send(chat, `Não entendi esse valor para <b>${esc(f.rotulo)}</b>.${f.tipo === 'data' ? ' Escreva assim: 20/12/2026.' : ''}`); st.lanc.aguarda = Number(st.lanc.aguarda ?? c!.campos.indexOf(f)); await ctx.gravarEstado(chat, dest, st); return true; } st.lanc.valores[f.chave] = v; }
+      if (/^[-–]$|^(apagar|limpar|vazio|nada)$/i.test(txt)) { delete st.lanc.valores[f.chave]; if (f.chave === 'local' && ehContaSt(st)) delete st.lanc.valores._local; }
+      else if (ehContaSt(st) && f.chave === 'local') {
+        const d = await dadosConta(ctx, st.lanc.grp), r = acharLocal(txt, d.locais);
+        if (r.um) await porLocal(ctx, st, r.um);
+        else if (r.varios) { delete st.lanc.valores.local; delete st.lanc.valores._local; st.lanc.cand = r.varios.slice(0, 6).map(l => ({id: l.id, nome: nomeLocal(l)})); }
+        else return deNovo(`🔎 Não achei esse local em <b>${esc(st.lanc.gname)}</b>. Tente outra parte do nome ou o número do contrato, da inscrição ou da matrícula.`);
+      } else {
+        const v = ehContaSt(st) ? ajustarConta(f.chave, txt) : ajustar(f, txt);
+        if (v === null) return deNovo(`Não entendi esse valor para <b>${esc(f.rotulo)}</b>.${f.tipo === 'data' ? ' Escreva assim: 20/12/2026.' : f.chave === 'mes' ? ' Escreva assim: dezembro ou 12/2026.' : f.chave === 'valor' ? ' Escreva assim: 15,15.' : ''}`);
+        st.lanc.valores[f.chave] = v;
+      }
     }
     st.lanc.t = Date.now();
     await mostrarFicha(ctx, chat, dest, st, null); return true;
@@ -256,8 +465,19 @@ export async function textoRecebido(ctx: Ctx, chat: string, dest: Rec, st: Rec, 
     delete st.lancTxt; await ctx.gravarEstado(chat, dest, st);
     await ctx.send(chat, 'Não achei esse espaço entre os que o seu login pode cadastrar. Escreva o lançamento de novo com o nome do espaço, por exemplo: <i>cadastre em saneamento …</i>', ctx.menu); return true;
   }
-  if (ehPedidoDeLancamento(txt)) { await iniciar(ctx, chat, dest, st, txt); return true; }
-  // ficha aberta: "telefone 8799…", "responsável é Antônio" corrigem os campos
+  if (ehPedidoDeLancamento(txt)) { await pedido(ctx, chat, dest, st, txt); return true; }
+  if (!aberto(st) && ((/^\s*(nova|outra|mais uma)\s+(conta|fatura)\b/i.test(txt) && ehConta(txt)) || ehContaSemVerbo(txt)) && await iniciarConta(ctx, chat, dest, st, txt)) return true;
+  // ficha aberta: o que a pessoa escreve corrige os campos
+  if (aberto(st) && ehContaSt(st)) {
+    const d = await dadosConta(ctx, st.lanc.grp), l = lerConta(txt, d.locais, {corrigindo: true});
+    const novos = Object.entries(l.valores).filter(([k, v]) => k !== 'local' && k !== '_local' && v !== '' && v !== null && v !== undefined);
+    if (novos.length || l.local) {
+      for (const [k, v] of novos) st.lanc.valores[k] = v;
+      if (l.local) await porLocal(ctx, st, l.local); else st.lanc.avisos = l.avisos;
+      st.lanc.t = Date.now(); await mostrarFicha(ctx, chat, dest, st, null); return true;
+    }
+    return false;
+  }
   if (aberto(st)) {
     const c = await carregar(ctx, st.lanc.grp);
     if (c) {
@@ -271,12 +491,21 @@ export async function textoRecebido(ctx: Ctx, chat: string, dest: Rec, st: Rec, 
 
 /** Botões da ficha (dados que começam com L). Devolve true se tratou. */
 export async function botao(ctx: Ctx, chat: string, msgId: number | null, dest: Rec, st: Rec, d: string): Promise<boolean> {
-  if (!/^L(ok|c|v|x|e|n|geo|f:|o:|g:)/.test(d)) return false;
+  if (!/^L(ok|c|v|x|e|n|geo|f:|o:|g:|l:)/.test(d)) return false;
   if (d === 'Ln') { await ctx.send(chat, AJUDA_LANCAR, ctx.menu); return true; }
+  if (d === 'Lnc') { await ctx.send(chat, AJUDA_CONTA, ctx.menu); return true; }
   if (d.startsWith('Lg:')) {
-    const base = st.lancTxt?.txt || (aberto(st) ? null : null);
+    const id = d.slice(3), base = st.lancTxt?.txt;
+    if (st.lancTxt?.modo === 'conta') { // controle de contas escolhido no botão
+      const pdf = st.lancTxt.pdf; delete st.lancTxt;
+      if (!await iniciarConta(ctx, chat, dest, st, base || '', {grpId: id, pdf, msgId})) await ctx.show(chat, msgId, '🔒 O seu login não vê esse controle de contas.', {inline_keyboard: []});
+      return true;
+    }
+    if (aberto(st) && ehContaSt(st) && base === undefined) { // trocar o controle de uma ficha de conta aberta
+      await iniciarConta(ctx, chat, dest, st, st.lanc.txt || '', {grpId: id, pdf: st.lanc.pdf, msgId}); return true;
+    }
     if (aberto(st) && !base) { // trocar o espaço de uma ficha aberta: relê o mesmo pedido no novo espaço
-      const id = d.slice(3), esp = (await espacosLancar(ctx, dest)).find(e => e.id === id); if (!esp) return true;
+      const esp = (await espacosLancar(ctx, dest)).find(e => e.id === id); if (!esp) return true;
       const c = await carregar(ctx, id); if (!c) return true;
       const l = lerLancamento(st.lanc.txt || '', c.campos, {nomeGrupo: esp.name});
       st.lanc = {...st.lanc, grp: id, gname: esp.name, secName: esp.secName, valores: st.lanc.txt ? l.valores : {}, avisos: l.avisos, t: Date.now()};
@@ -285,20 +514,33 @@ export async function botao(ctx: Ctx, chat: string, msgId: number | null, dest: 
     if (!base) { await ctx.show(chat, msgId, 'Esse pedido expirou. Escreva o lançamento de novo, por favor.', {inline_keyboard: []}); return true; }
     delete st.lancTxt;
     if (msgId) await ctx.show(chat, msgId, '👍 Certo.', {inline_keyboard: []});
-    await iniciar(ctx, chat, dest, st, base, d.slice(3)); return true;
+    await iniciar(ctx, chat, dest, st, base, id); return true;
   }
   if (d === 'Lx') { delete st.lanc; delete st.lancTxt; await limparFotos(ctx, chat); await ctx.gravarEstado(chat, dest, st); await ctx.show(chat, msgId, '❌ Lançamento cancelado. Nada foi salvo.', {inline_keyboard: []}); return true; }
   if (!aberto(st)) { await ctx.show(chat, msgId, 'Essa ficha expirou e não foi salva. Escreva o lançamento de novo, por favor.', {inline_keyboard: []}); return true; }
   st.lanc.t = Date.now();
-  if (d === 'Lok') { await salvar(ctx, chat, msgId, dest, st); return true; }
+  const conta = ehContaSt(st);
+  if (d === 'Lok') { await (conta ? salvarConta : salvar)(ctx, chat, msgId, dest, st); return true; }
   if (d === 'Lv') { await mostrarFicha(ctx, chat, dest, st, msgId); return true; }
   if (d === 'Lc') { await ctx.gravarEstado(chat, dest, st); await menuCorrigir(ctx, chat, msgId, dest, st); return true; }
+  if (d.startsWith('Ll:')) {
+    const c = st.lanc.cand?.[Number(d.slice(3))]; if (!c) return true;
+    const local = (await dadosConta(ctx, st.lanc.grp)).locais.find(l => l.id === c.id);
+    if (local) await porLocal(ctx, st, local);
+    await mostrarFicha(ctx, chat, dest, st, msgId); return true;
+  }
   if (d === 'Lgeo') {
     await ctx.gravarEstado(chat, dest, st);
     await ctx.send(chat, '📍 Toque no botão abaixo para mandar a sua localização atual. Se estiver longe do lugar, use 📎 → <b>Localização</b> e arraste o mapa até o ponto certo.', {keyboard: [[{text: '📍 Enviar minha localização atual', request_location: true}], [{text: '📊 Pedir relatório'}, {text: '❓ Ajuda'}]], resize_keyboard: true, one_time_keyboard: true});
     return true;
   }
   if (d === 'Le') {
+    if (conta) {
+      const lista = (await espacosConta(ctx, dest)).filter(e => e.id !== st.lanc.grp).slice(0, 8);
+      await ctx.gravarEstado(chat, dest, st);
+      await ctx.show(chat, msgId, '🔁 Para qual controle de contas eu levo esta conta?', {inline_keyboard: [...lista.map(e => [btn(cut(e.name, 50), `Lg:${e.id}`)]), [btn('⬅️ Voltar à ficha', 'Lv')]]});
+      return true;
+    }
     const espacos = await espacosLancar(ctx, dest);
     const r = acharEspaco(st.lanc.txt ? cabecaDoPedido(st.lanc.txt) : st.lanc.gname, espacos);
     const lista = (r.varios || []).concat(espacos.filter(e => e.secName === st.lanc.secName)).filter((e, i, a) => e.id !== st.lanc.grp && a.findIndex(x => x.id === e.id) === i).slice(0, 8);
@@ -306,17 +548,18 @@ export async function botao(ctx: Ctx, chat: string, msgId: number | null, dest: 
     await ctx.show(chat, msgId, `🔁 Para qual espaço eu levo esta ficha?\n<i>Se não estiver na lista, cancele e escreva o lançamento com o nome do espaço.</i>`, {inline_keyboard: [...lista.map(e => [btn(cut(e.name, 50), `Lg:${e.id}`)]), [btn('⬅️ Voltar à ficha', 'Lv')]]});
     return true;
   }
-  const c = await carregar(ctx, st.lanc.grp); if (!c) return true;
+  const campos = await camposDe(ctx, st); if (!campos) return true;
   if (d.startsWith('Lf:')) {
-    const i = Number(d.slice(3)), f = c.campos[i]; if (!f) return true;
-    if (['opcoes', 'multi', 'urgencia', 'sim'].includes(f.tipo)) { await ctx.gravarEstado(chat, dest, st); await opcoes(ctx, chat, msgId, st, c.campos, i); return true; }
+    const i = Number(d.slice(3)), f = campos[i]; if (!f) return true;
+    if (['opcoes', 'multi', 'urgencia', 'sim'].includes(f.tipo)) { await ctx.gravarEstado(chat, dest, st); await opcoes(ctx, chat, msgId, st, campos, i); return true; }
     st.lanc.aguarda = i; await ctx.gravarEstado(chat, dest, st);
-    const atual = mostrar(f, st.lanc.valores[f.chave]);
-    await ctx.send(chat, `${iconeCampo(f)} Escreva ${atual ? 'o novo valor de' : 'o valor de'} <b>${esc(f.rotulo)}</b>${atual ? ` (agora: <i>${esc(cut(atual, 80))}</i>)` : ''}.${f.tipo === 'data' ? ' Ex.: 20/12/2026 ou amanhã.' : ''}\nPara apagar, envie <b>-</b>.`, {force_reply: true, input_field_placeholder: cut(f.rotulo, 60)});
+    const atual = mostrar(f, conta ? verConta(st.lanc.valores)[f.chave] : st.lanc.valores[f.chave]);
+    const dica = f.tipo === 'data' ? ' Ex.: 20/12/2026 ou amanhã.' : f.chave === 'mes' && conta ? ' Ex.: dezembro ou 12/2026.' : f.chave === 'valor' && conta ? ' Ex.: 15,15.' : f.chave === 'local' && conta ? ' Pode ser parte do nome ou o número do contrato.' : '';
+    await ctx.send(chat, `${iconeCampo(f)} Escreva ${atual ? 'o novo valor de' : 'o valor de'} <b>${esc(f.rotulo)}</b>${atual ? ` (agora: <i>${esc(cut(atual, 80))}</i>)` : ''}.${dica}\nPara apagar, envie <b>-</b>.`, {force_reply: true, input_field_placeholder: cut(f.rotulo, 60)});
     return true;
   }
   if (d.startsWith('Lo:')) {
-    const [, si, sj] = d.split(':'), i = Number(si), f = c.campos[i]; if (!f) return true;
+    const [, si, sj] = d.split(':'), i = Number(si), f = campos[i]; if (!f) return true;
     if (sj === '-') delete st.lanc.valores[f.chave];
     else {
       const ops = f.tipo === 'urgencia' ? ['verde', 'amarelo', 'vermelho'] : f.tipo === 'sim' ? ['Sim', 'Não'] : f.opcoes || [], o = ops[Number(sj)];
@@ -324,11 +567,11 @@ export async function botao(ctx: Ctx, chat: string, msgId: number | null, dest: 
       if (f.tipo === 'multi') { const cur = Array.isArray(st.lanc.valores[f.chave]) ? [...st.lanc.valores[f.chave] as string[]] : []; st.lanc.valores[f.chave] = cur.includes(o) ? cur.filter(x => x !== o) : [...cur, o]; }
       else st.lanc.valores[f.chave] = f.tipo === 'sim' ? o === 'Sim' : o;
     }
-    if (f.tipo === 'multi') { await ctx.gravarEstado(chat, dest, st); await opcoes(ctx, chat, msgId, st, c.campos, i); return true; }
+    if (conta && f.chave === 'tipo' && st.lanc.valores._local) { const loc = (await dadosConta(ctx, st.lanc.grp)).locais.find(l => l.id === st.lanc.valores._local); if (loc) st.lanc.avisos = completar(st.lanc.valores, loc, (await dadosConta(ctx, st.lanc.grp)).hist); }
+    if (f.tipo === 'multi') { await ctx.gravarEstado(chat, dest, st); await opcoes(ctx, chat, msgId, st, campos, i); return true; }
     await mostrarFicha(ctx, chat, dest, st, msgId); return true;
   }
   return true;
 }
 
-/** Guarda o texto original na ficha (para reler quando a pessoa troca o espaço). */
 export {iniciar};

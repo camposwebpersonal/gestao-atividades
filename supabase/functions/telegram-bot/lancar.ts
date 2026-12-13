@@ -415,7 +415,9 @@ export function mostrar(c: Campo, v: unknown): string {
   return String(v);
 }
 const ICONE_CLASSE: Partial<Record<Classe, string>> = {telefone: '📞', endereco: '🏠', referencia: '🧭', bairro: '📍', solicitante: '🙋', responsavel: '👷', observacao: '📝', prazo: '⏰', inicio: '📅', nome: '👤'};
-export const iconeCampo = (c: Campo) => (c.chave === 'description' ? '🏷️' : c.chave === 'urgencia' ? '🚦' : c.chave === 'prioritario' ? '⭐' : ICONE_CLASSE[c.classe as Classe] || (c.tipo === 'data' ? '📅' : c.tipo === 'numero' ? '🔢' : c.tipo === 'opcoes' || c.tipo === 'multi' ? '☑️' : '▫️'));
+// campos da conta (conta.ts): local, tipo, mês, valor…
+const ICONE_CHAVE: Record<string, string> = {local: '🏢', tipo: '🧾', mes: '🗓️', valor: '💰', venc: '⏰', pago: '✅', pagamento: '📅', fatura: '🔖', inscricao: '🔢', fornecedor: '🏭', leitura: '📟', consumo: '📈'};
+export const iconeCampo = (c: Campo) => ICONE_CHAVE[c.chave] || (c.chave === 'description' ? '🏷️' : c.chave === 'urgencia' ? '🚦' : c.chave === 'prioritario' ? '⭐' : ICONE_CLASSE[c.classe as Classe] || (c.tipo === 'data' ? '📅' : c.tipo === 'numero' ? '🔢' : c.tipo === 'opcoes' || c.tipo === 'multi' ? '☑️' : '▫️'));
 /** Linhas da ficha: só os campos preenchidos (os vazios ficam no botão Corrigir). */
 export function linhasFicha(campos: Campo[], valores: Valores): string[] {
   return campos.map(c => { const v = mostrar(c, valores[c.chave]); return v ? `${iconeCampo(c)} <b>${esc(c.rotulo)}:</b> ${esc(v)}` : ''; }).filter(Boolean);
