@@ -77,6 +77,7 @@ jobs:
             run W=$w node tests/user-modal.browser.cjs
             run W=$w node tests/password-reset.browser.cjs
             run W=$w node tests/contas-facil.browser.cjs
+            run W=$w node tests/anexos.browser.cjs
             run W=$w node tests/ajuda-robo.browser.cjs
           done
           run W=768 node tests/ajuda-robo.browser.cjs   # tablet

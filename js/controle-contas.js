@@ -272,7 +272,7 @@ window.renderControleContas = function(secId,opcoes={}){
           <td><input type="date" value="${esc(c.data_pagamento||'')}" onchange="ccSalvarCampo('${c.id}','data_pagamento',this.value)"></td>
           <td class="cc-col-pago"><input type="checkbox" ${c.pago?'checked':''} onchange="ccTogglePago('${c.id}',this.checked)"></td>
           <td><input type="text" class="${_ccTokenHit(c.observacao,buscaTokens)?'cc-obs-match':''}" value="${esc(c.observacao||'')}" onchange="ccSalvarCampo('${c.id}','observacao',this.value)" placeholder="Obs."></td>
-          <td style="white-space:nowrap"><button class="card-btn" onclick="ccOpenLancamentoModal('${c.id}','${local.id}')" title="Editar lançamento completo">✏️</button>${S.isAdmin?`<button class="card-btn" onclick="ccDeleteLancamento('${c.id}')">🗑️</button>`:''}</td>
+          <td style="white-space:nowrap">${window.ccaSlot?window.ccaSlot(c.id):''}<button class="card-btn" onclick="ccOpenLancamentoModal('${c.id}','${local.id}')" title="Editar lançamento completo">✏️</button>${S.isAdmin?`<button class="card-btn" onclick="ccDeleteLancamento('${c.id}')">🗑️</button>`:''}</td>
         </tr>`;
       }).join('') : '';
 
@@ -287,7 +287,8 @@ window.renderControleContas = function(secId,opcoes={}){
           <div class="cc-mobile-row"><span>Pagamento</span><span>${fmtD(c.data_pagamento)}</span></div>
           <div class="cc-mobile-row"><span>Pago</span><span><input type="checkbox" ${c.pago?'checked':''} onchange="ccTogglePago('${c.id}',this.checked)"></span></div>
           <div class="cc-mobile-row"><span>Obs.</span><span>${_ccHighlight(c.observacao||'—', buscaTokens)}</span></div>
-          <div class="cc-mobile-row" style="justify-content:flex-end;gap:8px;margin-top:4px">
+          <div class="cc-mobile-row" style="justify-content:flex-end;gap:8px;margin-top:4px;flex-wrap:wrap">
+            ${window.ccaSlot?window.ccaSlot(c.id):''}
             <button class="card-btn" onclick="ccOpenLancamentoModal('${c.id}','${local.id}')" title="Editar lançamento completo">✏️ Editar</button>
             ${S.isAdmin?`<button class="card-btn" onclick="ccDeleteLancamento('${c.id}')">🗑️</button>`:''}
           </div>
@@ -598,7 +599,7 @@ function _ccVencimentosHtml(secId, d){
     return `<div class="ccv-row ${tone}"><span class="ccv-date" title="Vencimento ${dd}/${m}/${y}"><b>${dd}/${m}</b><small>${y}</small></span>
       <span class="ccv-main"><b>${esc(x.localNome)}</b><small>${esc([x.catNome,x.c.tipo,x.c.mes_ano].filter(Boolean).join(' · '))}</small></span>
       <span class="ccv-when">${quando}</span><span class="ccv-val">${_ccMoney(x.c.valor)}</span>
-      <span class="ccv-acts"><button type="button" class="ccv-pay" onclick="ccPagarRapido('${x.c.id}')" title="Marcar como paga hoje">✓ Marcar paga</button><button type="button" class="ccv-edit" onclick="ccOpenLancamentoModal('${x.c.id}','${x.c.subitem_id}')" title="Abrir o lançamento" aria-label="Editar lançamento">✏️</button></span></div>`;};
+      <span class="ccv-acts">${window.ccaSlot?window.ccaSlot(x.c.id):''}<button type="button" class="ccv-pay" onclick="ccPagarRapido('${x.c.id}')" title="Marcar como paga hoje">✓ Marcar paga</button><button type="button" class="ccv-edit" onclick="ccOpenLancamentoModal('${x.c.id}','${x.c.subitem_id}')" title="Abrir o lançamento" aria-label="Editar lançamento">✏️</button></span></div>`;};
   const group=(list,tone,icon,title,hint)=>list.length?`<section class="ccn-card ccv-group ${tone}"><header class="ccn-head"><h3>${icon} ${title}</h3><small>${list.length} conta(s) · ${_ccMoney(sum(list))}${hint?' · '+hint:''}</small></header><div class="ccv-list">${ord(list).map(x=>row(x,tone)).join('')}</div></section>`:'';
   const porCat={};[...late,...d.proximas].forEach(x=>{const k=x.catNome||'Sem categoria';(porCat[k]??={q:0,v:0});porCat[k].q++;porCat[k].v+=parseFloat(x.c.valor)||0;});
   const chips=Object.keys(porCat).length>1?`<div class="ccv-chips" aria-label="Por categoria">${Object.entries(porCat).sort((a,b)=>b[1].v-a[1].v).map(([k,v])=>`<span class="ccv-chip"><b>${esc(k)}</b> ${v.q} · ${_ccMoney(v.v)}</span>`).join('')}</div>`:'';
