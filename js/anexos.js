@@ -591,9 +591,9 @@
   W.addEventListener?.('load', instalar, {once: true});
   // o formulário de itens (openItemModal/saveItem) nasce num script de módulo que pode terminar depois do load: confere por 1 minuto
   let voltas = 0;
-  const vigia = setInterval(() => {
+  (function vigiar(){
     instalar();
-    if ((W.openItemModal?.__anexo && W.saveItem?.__anexo) || ++voltas > 120) clearInterval(vigia);
-  }, 500);
+    if (!(W.openItemModal?.__anexo && W.saveItem?.__anexo) && ++voltas <= 120) setTimeout(vigiar, 500);
+  })();
   W.anexosInstalar = instalar;
 })();
