@@ -225,8 +225,19 @@ async function noOverflow(page, where) {
   // 3e) Poços: "PDF de poços perfurados e não pagos" traz SÓ as executadas com pagamento pendente, e o filtro
   //     aparece no topo do chat e do PDF com os nomes dos filtros da tela de poços.
   await page.evaluate(() => { const API = window.jspdf.jsPDF.API, orig = API.text; window.__pdfTextos = []; API.text = function (t, ...r) { window.__pdfTextos.push([].concat(t).join(' ')); return orig.call(this, t, ...r); }; window.__pdfTextoOrig = orig; });
-  await perguntaNoBotao('PDF de poços perfurados e não pagos', /PDF PRONTO|RELATÓRIO PRONTO/);
-  await page.waitForFunction(() => /PDF PRONTO/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''), null, {timeout: 20000});
+  {
+    // O PDF dos poços é o da tela de poços (brasão, cartões, tabela): pode levar mais que as respostas de texto.
+    const erros = [];
+    page.on('console', m => { if (m.type() === 'error') erros.push(m.text()); });
+    page.on('pageerror', e => erros.push(String(e && e.message || e)));
+    await page.fill('.ajr-ask input', 'PDF de poços perfurados e não pagos');
+    await press();
+    try {
+      await page.waitForFunction(() => /PDF PRONTO|Não consegui montar/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''), null, {timeout: 30000});
+    } catch (e) { e.message += ' | últimas mensagens: ' + JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.ajr-chat .ajr-msg')].slice(-3).map(m => m.textContent.replace(/\s+/g, ' ').slice(0, 300)))) + ' | erros: ' + JSON.stringify(erros.slice(-5)); throw e; }
+    const ult = await page.evaluate(() => document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || '');
+    assert.match(ult, /PDF PRONTO/, 'poços: o PDF não saiu. Erros: ' + JSON.stringify(erros.slice(-5)));
+  }
   const relP = await page.evaluate(() => [...document.querySelectorAll('.ajr-chat .ajr-msg')].reverse().find(m => /Perfuração de Poços/.test(m.textContent) && /Filtro/.test(m.textContent))?.textContent || '');
   assert.match(relP, /Filtro:\s*Situação da perfuração: Executadas · Situação do pagamento: Pagamento pendente/, 'poços: filtro no topo do chat');
   assert.match(relP, /3 perfurações/, 'poços: quantidade errada');
