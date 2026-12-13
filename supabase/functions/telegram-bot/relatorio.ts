@@ -11,7 +11,9 @@ export const SITE = 'https://camposwebpersonal.github.io/gestao-atividades/';
 
 export type Tipo = 'itens' | 'contas' | 'extintores' | 'estoque';
 export type Grupo = {id: string; name: string; secId: string; secName: string; modulo: string; tipo: Tipo; mulher?: boolean};
-export type Linha = {id: string; grupo: string; nome: string; criado: string; situacao: string; tom: 'done' | 'late' | 'pending' | 'doing'; concluido: boolean; prazo: string; responsavel: string; campos: string[]; detalhes?: string[]; link?: string};
+export type Linha = {id: string; grupo: string; nome: string; criado: string; situacao: string; tom: 'done' | 'late' | 'pending' | 'doing'; concluido: boolean; prazo: string; responsavel: string; campos: string[]; detalhes?: string[]; subs?: SubLinha[]; link?: string};
+/** Subitem como linha da tabela: título na coluna do lançamento (recuado pelo nível), situação/data e responsável nas colunas deles. */
+export type SubLinha = {nivel: number; nome: string; situacao: string; tom: Linha['tom']; concluido: boolean; prazo: string; responsavel: string};
 export type Rot = {itens: string; um: string; done: string; pend: string; late: string; secPend: string; secDone: string; grupo: string; nome: string; criado: string; porGrupo: string};
 export type Relatorio = {
   tipo: Tipo; rot: Rot; titulo: string; secretaria: string; periodo: Periodo; grupos: {id: string; name: string; total: number; concluidos: number; aguardando: number; atrasados: number}[];
@@ -284,26 +286,27 @@ export async function montar(db: any, grupos: Grupo[], p: Periodo, now = Date.no
 }
 
 // ── lançamentos (demandas, frota, projetos, RH, eventos…) ──
-/** Subitens de cada lançamento em árvore: "• Subitem — situação · Resp.: X" e, recuados, os subitens dele. */
-export function arvoreSubitens(ss: Rec[], hoje: string): Map<string, string[]> {
-  const out = new Map<string, string[]>(), filhos = new Map<string, Rec[]>(), ids = new Set(ss.map(s => s.id));
+/** Subitens de cada lançamento em árvore (nível 0 = filho do lançamento; 1+ = subitem de subitem), na ordem do site.
+ *  Cada subitem vira uma linha da tabela, com a situação e o responsável nas próprias colunas (nada colado no título). */
+export function arvoreSubitens(ss: Rec[], hoje: string): Map<string, SubLinha[]> {
+  const out = new Map<string, SubLinha[]>(), filhos = new Map<string, Rec[]>(), ids = new Set(ss.map(s => s.id));
   const ordem = (a: Rec, b: Rec) => (Number(a.order_num) || 0) - (Number(b.order_num) || 0);
   for (const s of ss) {
     const pai = s.parent_type === 'subitem' && s.parent_id && ids.has(s.parent_id) ? 'sub:' + s.parent_id : 'item:' + s.item_id;
     const a = filhos.get(pai) || []; a.push(s); filhos.set(pai, a);
   }
-  const linha = (s: Rec, nivel: number) => {
-    const resp = semFone(s.responsaveis);
-    return `${nivel ? '\u00a0'.repeat(4 * nivel) + '– ' : '• '}${cut(s.description || 'Subitem', 110)} — ${situacao(s, hoje).txt}${resp ? ' · Resp.: ' + cut(resp, 90) : ''}`;
+  const linha = (s: Rec, nivel: number): SubLinha => {
+    const st = situacao(s, hoje);
+    return {nivel, nome: cut(s.description || 'Subitem', 300), situacao: st.txt, tom: st.tom, concluido: Number(s.concluded) === 1, prazo: day(s.deadline_date), responsavel: cut(semFone(s.responsaveis), 200)};
   };
-  const desce = (chave: string, nivel: number, acc: string[], vistos: Set<string>) => {
+  const desce = (chave: string, nivel: number, acc: SubLinha[], vistos: Set<string>) => {
     for (const s of (filhos.get(chave) || []).sort(ordem)) {
       if (vistos.has(s.id)) continue; vistos.add(s.id);
       acc.push(linha(s, nivel));
       if (nivel < 4) desce('sub:' + s.id, nivel + 1, acc, vistos);
     }
   };
-  for (const itemId of new Set(ss.map(s => s.item_id))) { const acc: string[] = []; desce('item:' + itemId, 0, acc, new Set()); if (acc.length) out.set(itemId, acc); }
+  for (const itemId of new Set(ss.map(s => s.item_id))) { const acc: SubLinha[] = []; desce('item:' + itemId, 0, acc, new Set()); if (acc.length) out.set(itemId, acc); }
   return out;
 }
 
@@ -372,7 +375,7 @@ export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Da
 
   // Subitens: sempre (desde 13/12/2026, pedido do Ricardo), a não ser que a pessoa desligue em 🔎 Filtrar.
   // Cada subitem numa linha embaixo do seu lançamento; os subitens de um subitem (filhos) vêm logo abaixo, recuados.
-  const subs = new Map<string, string[]>();
+  const subs = new Map<string, SubLinha[]>();
   if (f.subs !== false && lista.length) {
     const ss = await porLotes(lista.map(r => r.id), l => todas(() => db.from('subitems').select('id,item_id,parent_id,parent_type,description,status,concluded,conclusion_date,deadline_date,responsaveis,order_num').in('item_id', l).order('order_num'), 8000));
     subs.clear();
@@ -382,13 +385,13 @@ export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Da
     const ef = extraOf(r), s = situacao(r, hoje), sb = subs.get(r.id) || [];
     let nome = String(r.description || '').trim();
     if (repetido) nome = (colNome >= 0 && val(ef, colNomeNome!)) || val(ef, 'solicitante') || nome;
-    const det = sb.slice(0, 40);
-    if (sb.length > 40) det.push(`… e mais ${sb.length - 40} subitens no site`);
+    const det: string[] = [];
+    if (sb.length > 80) det.push(`Mais ${sb.length - 80} subitens no site`);
     if (f.obs && String(r.observacao || '').trim()) det.push('Obs.: ' + cut(lib(r) ? r.observacao : semFone(r.observacao), 300));
     const au = auditoria(r, f); if (au) det.push(au);
-    return {id: r.id, grupo: String(nomeGrupo.get(r.atividade_id) || ''), nome: cut(nome || 'Sem nome', 160), criado: dayRecife(r.created_at), situacao: s.txt, tom: s.tom,
-      concluido: Number(r.concluded) === 1, prazo: day(r.deadline_date), responsavel: cut(semFone(r.responsaveis), 60), campos: colunas.map(c => cut(val(ef, c), 160)),
-      detalhes: det.length ? det : undefined, link: `${SITE}#foco/items/${encodeURIComponent(r.id)}`};
+    return {id: r.id, grupo: String(nomeGrupo.get(r.atividade_id) || ''), nome: cut(nome || 'Sem nome', 300), criado: dayRecife(r.created_at), situacao: s.txt, tom: s.tom,
+      concluido: Number(r.concluded) === 1, prazo: day(r.deadline_date), responsavel: cut(semFone(r.responsaveis), 200), campos: colunas.map(c => cut(val(ef, c), 300)),
+      detalhes: det.length ? det : undefined, subs: sb.length ? sb.slice(0, 80) : undefined, link: `${SITE}#foco/items/${encodeURIComponent(r.id)}`};
   });
 
   // Soma de valores (verba, custo…) quando o espaço tem esse campo.
@@ -571,11 +574,14 @@ export function texto(r: Relatorio, pedidoPor: string) {
     const quando = itens ? `<i>(${esc(l.criado.slice(0, 5))}${l.tom === 'late' ? ', ⏰ prazo ' + esc(l.prazo.slice(0, 5)) : ''})</i>` : `<i>(${esc(l.situacao)})</i>`;
     const nome = l.link && itens ? `<a href="${l.link}">${esc(cutStr(l.nome, 50))}</a>` : esc(cutStr(l.nome, 50));
     const out = [`• ${nome}${extra ? ' — ' + esc(extra) : ''} ${quando}`];
-    for (const d of (l.detalhes || []).slice(0, 3)) out.push(`   <i>${esc(cutStr(d, 90))}</i>`);
+    const ic = {done: '✅', late: '⏰', doing: '🔄', pending: '⏳'} as const;
+    for (const sb of (l.subs || []).slice(0, 3)) out.push(`   ${'  '.repeat(sb.nivel)}↳ ${esc(cutStr(sb.nome, 70))} ${ic[sb.tom] || ''}`.trimEnd());
+    if ((l.subs || []).length > 3) out.push(`   <i>e mais ${l.subs!.length - 3} subitens no PDF</i>`);
+    for (const d of (l.detalhes || []).slice(0, l.subs?.length ? 1 : 3)) out.push(`   <i>${esc(cutStr(d, 90))}</i>`);
     return out.join('\n');
   };
   const abertos = r.linhas.filter(l => !l.concluido).sort((a, b) => (a.tom === 'late' ? 0 : 1) - (b.tom === 'late' ? 0 : 1));
-  const nA = r.linhas.some(l => l.detalhes) ? 6 : 12;
+  const nA = r.linhas.some(l => l.detalhes || l.subs) ? 6 : 12;
   if (abertos.length) { L.push('', `⏳ <b>${esc(rot.secPend)} (${abertos.length})</b>`); abertos.slice(0, nA).forEach(l => L.push(resumo(l))); if (abertos.length > nA) L.push(`… e mais ${abertos.length - nA} no PDF.`); }
   const feitos = r.linhas.filter(l => l.concluido).reverse();
   if (feitos.length) { L.push('', `✅ <b>${esc(itens ? 'Concluídos mais recentes' : rot.secDone)}</b>`); feitos.slice(0, 6).forEach(l => L.push(resumo(l))); if (feitos.length > 6) L.push(`… e mais ${feitos.length - 6} no PDF.`); }

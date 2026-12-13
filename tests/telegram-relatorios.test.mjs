@@ -195,7 +195,7 @@ const g1 = todos.filter(g => g.id === 'g1');
 const so = await montar(db, g1, periodo('mesp', NOW), NOW, {sit: 'pend', subs: true});
 assert.equal(so.total, 1);
 assert.match(so.filtros, /aguardam/);
-assert.ok(so.linhas[0].detalhes.some(d => /Trecho 1/.test(d)), 'subitens embaixo do lançamento');
+assert.ok(so.linhas[0].subs.some(d => /Trecho 1/.test(d.nome)), 'subitens embaixo do lançamento, cada um na sua linha');
 assert.equal((await montar(db, g1, periodo('mesp', NOW), NOW, {busca: 'alto'})).total, 1, 'busca nos campos (bairro)');
 assert.equal((await montar(db, g1, periodo('tudo', NOW), NOW, {busca: '8799999'})).total, 0, 'telefone não serve de busca');
 // campo do formulário e quem criou/editou

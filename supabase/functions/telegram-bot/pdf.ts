@@ -114,7 +114,7 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string, logo: Logo
   parts.forEach(pt => { const w = doc.getTextWidth(pt.t) + 6.2; if (fw + w > tw && filas[filas.length - 1].length) { filas.push([]); fw = 0; } filas[filas.length - 1].push({t: pt.t, c: pt.c, w}); fw += w + 1.6; });
   const quando = new Date().toLocaleString('pt-BR', {timeZone: 'America/Recife', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'});
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2);
-  const sub = doc.splitTextToSize(pdfSafe(`${r.umGrupo || !itens ? r.secretaria + '  ·  ' : ''}${r.semPeriodo ? r.periodo.label : 'Período: ' + r.periodo.label}  ·  Pedido por ${pedidoPor} pelo Telegram em ${quando}`), tw).slice(0, 2);
+  const sub = doc.splitTextToSize(pdfSafe(`${r.umGrupo || !itens ? r.secretaria + '  ·  ' : ''}${r.semPeriodo ? r.periodo.label : 'Período: ' + r.periodo.label}  ·  Pedido por ${String(pedidoPor).replace(/\s*pelo telegram\s*$/i, '')} pelo Telegram em ${quando}`), tw).slice(0, 2);
   const linhaExtra = [r.filtros ? 'Filtros: ' + r.filtros : '', ...(r.extras || [])].filter(Boolean).join('  ·  ');
   doc.setFont('helvetica', 'bold');
   const ext = linhaExtra ? doc.splitTextToSize(pdfSafe(linhaExtra), tw).slice(0, 2) : [];
@@ -143,7 +143,7 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string, logo: Logo
   const HM = HUMOR[humor];
   doc.setFont('helvetica', 'bold'); doc.setFontSize(8.8);
   const fr = doc.splitTextToSize(pdfSafe(frase(r)), CW - 14);
-  const dica = humor === 'alert' ? 'Os atrasados aparecem primeiro na lista de quem aguarda.' : humor === 'done' ? 'Bom trabalho: tudo em dia.' : '';
+  const dica = humor === 'alert' ? 'Os atrasados aparecem primeiro na lista de quem aguarda.' : humor === 'done' && !/em dia/i.test(frase(r)) ? 'Bom trabalho: tudo em dia.' : '';
   const fh = Math.max(9, fr.length * 4 + (dica ? 3.3 : 0) + 4);
   doc.setFillColor(...HM.bg); doc.setDrawColor(...HM.line); doc.setLineWidth(0.2); doc.roundedRect(M, y, CW, fh, 2, 2, 'FD');
   iconeHumor(doc, M + 4.8, y + fh / 2, 2.5, humor);
@@ -166,17 +166,22 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string, logo: Logo
   const curta = (c: string) => /^(valor|quantidade|itens|vencimento|fatura|tipo|m[eê]s|c[oó]digo|data)$/i.test(c.trim());
   const base = (sit: Col): Col[] => [{h: 'Nº', right: true, fixed: true, keep: true}, {h: rot.nome, bold: true, keep: true}, ...(comGrupo ? [{h: rot.grupo}] : []), {h: rot.criado, fixed: true}, sit,
     ...(comResp ? [{h: 'Responsável'}] : []), ...r.colunas.map(c => ({h: c, right: /^(valor|quantidade)$/i.test(c.trim()), fixed: curta(c)}))];
-  const linha = (sit: (l: Linha) => string) => (l: Linha, i: number): Row => ({tom: l.tom, det: l.detalhes, cells: [String(i + 1), l.nome, ...(comGrupo ? [l.grupo] : []), l.criado, sit(l), ...(comResp ? [l.responsavel || '—'] : []), ...l.campos.map(v => v || '—')]});
+  // Cada lançamento é uma linha; os subitens dele vêm logo abaixo, cada um na sua própria linha da tabela:
+  // título recuado na coluna do lançamento, situação (ou data de conclusão) e responsável nas colunas deles.
+  const linha = (sit: (l: {situacao: string; tom: Linha['tom']}) => string) => (l: Linha, i: number): Row[] => [
+    {tom: l.tom, det: l.detalhes, g: i, cells: [String(i + 1), l.nome, ...(comGrupo ? [l.grupo] : []), l.criado, sit(l), ...(comResp ? [l.responsavel || '—'] : []), ...l.campos.map(v => v || '—')]},
+    ...(l.subs || []).map((s): Row => ({tom: s.tom, sub: s.nivel + 1, g: i, cells: ['', s.nome, ...(comGrupo ? [''] : []), '', sit(s), ...(comResp ? [s.responsavel] : []), ...l.campos.map(() => '')]})),
+  ];
   const abertos = r.linhas.filter(l => !l.concluido).sort((a, b) => (a.tom === 'late' ? 0 : 1) - (b.tom === 'late' ? 0 : 1));
   const feitos = r.linhas.filter(l => l.concluido);
-  if (abertos.length) { y = tabela(doc, {x: M, y, w: CW, H, M: TOP, bottom: H - FOOT - 2.5, titulo: `${rot.secPend} (${abertos.length})`, tom: abertos.some(l => l.tom === 'late') ? 'late' : 'pend', cols: base({h: 'Situação', pill: true, fixed: abertos.every(l => l.situacao.length <= 30)}), rows: abertos.map(linha(l => l.situacao))}); y += 3; }
+  if (abertos.length) { y = tabela(doc, {x: M, y, w: CW, H, M: TOP, bottom: H - FOOT - 2.5, titulo: `${rot.secPend} (${abertos.length})`, tom: abertos.some(l => l.tom === 'late') ? 'late' : 'pend', cols: base({h: 'Situação', pill: true, fixed: abertos.every(l => l.situacao.length <= 30)}), rows: abertos.flatMap(linha(l => l.situacao))}); y += 3; }
   if (feitos.length) {
     // "Concluído em 03/12/2026" / "Paga em 05/12/2026" viram uma coluna só de data; outras situações (estoque, extintores) ficam em pílula.
     const m = feitos.map(l => l.situacao.match(/^(.+?) em (\d{2}\/\d{2}\/\d{4})$/));
     const palavra = m.find(Boolean)?.[1];
     const soData = !!palavra && feitos.every((l, i) => (m[i] && m[i]![1] === palavra) || l.situacao.trim() === palavra);
     const sit: Col = soData ? {h: `${palavra} em`, fixed: true, keep: true, tone: [15, 95, 50]} : {h: 'Situação', pill: true, fixed: feitos.every(l => l.situacao.length <= 30)};
-    y = tabela(doc, {x: M, y, w: CW, H, M: TOP, bottom: H - FOOT - 2.5, titulo: `${rot.secDone} (${feitos.length})`, tom: 'done', cols: base(sit), rows: feitos.map(linha(l => (soData ? (l.situacao.match(/\d{2}\/\d{2}\/\d{4}/) || ['—'])[0] : l.situacao)))});
+    y = tabela(doc, {x: M, y, w: CW, H, M: TOP, bottom: H - FOOT - 2.5, titulo: `${rot.secDone} (${feitos.length})`, tom: 'done', cols: base(sit), rows: feitos.flatMap(linha(l => (soData ? (l.situacao.match(/\d{2}\/\d{2}\/\d{4}/) || [l.tom === 'done' ? '—' : l.situacao])[0] : l.situacao)))});
     y += 3;
   }
   if (!r.total) {
@@ -229,7 +234,7 @@ export function timbre(doc: any, logo: Logo | null, tipoRel: string, area: strin
 }
 
 type Col = {h: string; w?: number; right?: boolean; pill?: boolean; bold?: boolean; fixed?: boolean; keep?: boolean; tone?: RGB; min?: number};
-type Row = {cells: string[]; tom?: Linha['tom']; det?: string[]};
+type Row = {cells: string[]; tom?: Linha['tom']; det?: string[]; sub?: number; g?: number};
 
 const vazio = (v: unknown) => { const s = pdfSafe(v); return !s || s === '—' || s === '-'; };
 
@@ -243,7 +248,7 @@ function larguras(doc: any, cols: Col[], rows: Row[], total: number, FS: number,
     doc.setFont('helvetica', c.bold || c.pill ? 'bold' : 'normal'); doc.setFontSize(FS);
     const ts = rows.map(r => doc.getTextWidth(pdfSafe(r.cells[i]) || '—')).sort((a, b) => a - b);
     const h = cab(c), mx = Math.max(h, (ts[ts.length - 1] || 0) + extra(c));
-    const p90 = c.fixed || c.bold ? mx : Math.max(h, (ts[Math.min(ts.length - 1, Math.floor(ts.length * 0.9))] || 0) + extra(c));
+    const p90 = c.fixed ? mx : Math.max(h, (ts[Math.min(ts.length - 1, Math.floor(ts.length * (c.bold ? 0.95 : 0.9)))] || 0) + extra(c)); // o nome (negrito) fica inteiro em 95% das linhas; só os muito longos quebram
     const cheio = rows.length ? rows.filter(r => !vazio(r.cells[i])).length / rows.length : 1;
     return {mx, p90, cheio, min: c.fixed ? mx : Math.max(h, Math.min(mx, c.min || 16))};
   });
@@ -309,12 +314,19 @@ function tabela(doc: any, o: {x: number; y: number; w: number; H: number; M: num
   };
   if (y + 16 > bottom) { doc.addPage(); y = o.M; }
   head();
+  // recuo do subitem na coluna do lançamento: 3 mm por nível, mais o marcador (• no 1º nível, – nos de baixo)
+  const recuo = (row: Row) => (row.sub ? 1.2 + (row.sub - 1) * 3.2 : 0);
+  const iNome = cols.findIndex(c => c.bold);
+  let pai: Row | null = null;
   rows.forEach((row, ri) => {
+    const sub = !!row.sub;
     const lines = row.cells.map((v, i) => {
-      const c = cols[i];
-      doc.setFont('helvetica', c.bold || c.pill ? 'bold' : 'normal'); doc.setFontSize(FS);
-      const l = doc.splitTextToSize(pdfSafe(v) || '—', ws[i] - PAD * 2 - (c.pill ? 2.4 : 0));
-      if (l.length > MAXL) { l.length = MAXL; l[MAXL - 1] = String(l[MAXL - 1]).replace(/.{0,2}$/, '') + '…'; }
+      const c = cols[i], ehNome = i === iNome;
+      doc.setFont('helvetica', (c.bold && !sub) || c.pill ? 'bold' : 'normal'); doc.setFontSize(sub ? FS - 0.4 : FS);
+      const texto = pdfSafe(v) || (sub ? '' : '—');
+      const l = texto ? doc.splitTextToSize(texto, ws[i] - PAD * 2 - (c.pill ? 2.4 : 0) - (ehNome ? recuo(row) + (sub ? 2.2 : 0) : 0)) : [''];
+      const max = ehNome ? MAXL + 3 : MAXL + 1; // o nome quase nunca é cortado; as outras colunas até 4 linhas
+      if (l.length > max) { l.length = max; l[max - 1] = String(l[max - 1]).replace(/.{0,2}$/, '') + '…'; }
       return l;
     });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(6.3);
@@ -325,23 +337,45 @@ function tabela(doc: any, o: {x: number; y: number; w: number; H: number; M: num
       if (l.length > 2) { l.length = 2; l[1] = String(l[1]).replace(/.{0,2}$/, '') + '…'; }
       return l.map((t: string, k: number) => ({t: k ? '  ' + t : t, ind}));
     }).slice(0, 48);
-    const hl = Math.max(...lines.map(l => l.length)) * LH + 1.9, h = hl + (det.length ? det.length * DLH + 0.9 : 0);
-    if (y + h > bottom) { doc.addPage(); y = o.M; head(true); }
-    if (ri % 2 === 1) { doc.setFillColor(248, 251, 250); doc.rect(o.x, y, o.w, h, 'F'); }
+    const lh = sub ? LH - 0.25 : LH;
+    const hl = Math.max(...lines.map(l => l.length)) * lh + (sub ? 1.3 : 1.9), h = hl + (det.length ? det.length * DLH + 0.9 : 0);
+    if (!sub) pai = row;
+    if (y + h > bottom) {
+      doc.addPage(); y = o.M; head(true);
+      // subitem que passou para a folha seguinte: repete o lançamento dele numa linha discreta, para não ficar solto
+      if (sub && pai && iNome >= 0) {
+        doc.setFont('helvetica', 'bolditalic'); doc.setFontSize(FS - 0.4); doc.setTextColor(...MUTED);
+        const t = doc.splitTextToSize(pdfSafe(`${pai.cells[0] ? pai.cells[0] + '  ' : ''}${pai.cells[iNome]} (continuação)`), o.w - PAD * 2)[0] || '';
+        doc.text(t, o.x + PAD, y + 2.9); y += 4.2;
+      }
+    }
+    // fundo alternado por lançamento (o lançamento e os subitens dele ficam com o mesmo fundo)
+    if ((row.g ?? ri) % 2 === 1) { doc.setFillColor(248, 251, 250); doc.rect(o.x, y, o.w, h, 'F'); }
     let cx = o.x;
     lines.forEach((l, i) => {
-      const c = cols[i], ty = y + 0.95 + 2.15, vz = vazio(row.cells[i]);
-      doc.setFontSize(FS);
+      const c = cols[i], ty = y + (sub ? 0.65 : 0.95) + 2.15, vz = vazio(row.cells[i]);
+      doc.setFontSize(sub ? FS - 0.4 : FS);
+      if (i === iNome && sub) {
+        const rx = cx + PAD + recuo(row);
+        doc.setFillColor(110, 190, 150);
+        if (row.sub === 1) doc.circle(rx + 0.5, ty - 0.85, 0.5, 'F'); else doc.rect(rx, ty - 0.95, 1.1, 0.22, 'F');
+        doc.setFont('helvetica', 'normal'); doc.setTextColor(45, 60, 75);
+        doc.text(l, rx + 2.2, ty, {lineHeightFactor: lh / (FS * 0.3528)});
+        cx += ws[i];
+        return;
+      }
       if (c.pill && row.tom && !vz) {
         const t = TOM[row.tom];
         doc.setFont('helvetica', 'bold');
         const pw = Math.min(ws[i] - PAD, Math.max(...l.map((s: string) => doc.getTextWidth(s))) + 2.4);
-        doc.setFillColor(...t.fill); doc.roundedRect(cx + PAD - 0.5, y + 0.55, pw, l.length * LH + 0.8, 0.9, 0.9, 'F');
+        doc.setFillColor(...t.fill); doc.roundedRect(cx + PAD - 0.5, y + (sub ? 0.3 : 0.55), pw, l.length * lh + 0.8, 0.9, 0.9, "F");
         doc.setTextColor(...t.text); doc.text(l, cx + PAD + 0.7, ty);
       } else {
-        doc.setFont('helvetica', c.bold && !vz ? 'bold' : 'normal');
-        doc.setTextColor(...(vz ? [170, 180, 190] : c.tone || (c.bold ? INK : [45, 60, 75])) as RGB);
-        doc.text(l, c.right ? cx + ws[i] - PAD : cx + PAD, ty, c.right ? {align: 'right'} : undefined);
+        doc.setFont('helvetica', c.bold && !vz && !sub ? 'bold' : 'normal');
+        // coluna de data de conclusão: um subitem que ainda não foi concluído mostra a situação na cor dela
+        const tone = c.tone && row.tom && row.tom !== 'done' ? TOM[row.tom].text : c.tone;
+        doc.setTextColor(...(vz ? [170, 180, 190] : tone || (c.bold ? INK : [45, 60, 75])) as RGB);
+        doc.text(l, c.right ? cx + ws[i] - PAD : cx + PAD, ty, {...(c.right ? {align: 'right'} : {}), lineHeightFactor: lh / ((sub ? FS - 0.4 : FS) * 0.3528)});
       }
       cx += ws[i];
     });
@@ -352,7 +386,10 @@ function tabela(doc: any, o: {x: number; y: number; w: number; H: number; M: num
       det.forEach((d, k) => doc.text(d.t, detX + 1.4 + d.ind, dy + 1.95 + k * DLH));
     }
     y += h;
-    doc.setDrawColor(...LINE); doc.setLineWidth(0.1); doc.line(o.x, y, o.x + o.w, y);
+    // linha cheia entre lançamentos; entre subitens do mesmo lançamento, só um traço bem claro a partir do título
+    const proximo = rows[ri + 1];
+    if (proximo && proximo.sub && proximo.g === row.g) { doc.setDrawColor(228, 236, 232); doc.setLineWidth(0.08); doc.line(detX + 1, y, o.x + o.w, y); }
+    else { doc.setDrawColor(...LINE); doc.setLineWidth(0.1); doc.line(o.x, y, o.x + o.w, y); }
   });
   doc.setFont('helvetica', 'normal');
   return y;

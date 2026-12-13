@@ -4,7 +4,7 @@
 // nenhuma coluna vazia. Respeita a mesma escolha da janela (período, "só onde", situação, um a um).
 import {recordIsCompleted} from './completed-archive.js?v=bb2eac18';
 import {fieldValues, recordDay, br, norm} from './report-filters.js?v=756b6add';
-import {tabelaCompacta} from './pdf-tabela.js?v=98bb41e3';
+import {tabelaCompacta} from './pdf-tabela.js?v=114a992e';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const VAZIO = '(Não informado)';

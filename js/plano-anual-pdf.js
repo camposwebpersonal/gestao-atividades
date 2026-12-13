@@ -2,7 +2,7 @@
 // Folha deitada, faixa fina com o brasão, cabeçalho compacto com o anel de progresso e uma tabela por seção do plano.
 // Recebe os dados prontos (já filtrados pelo acesso de quem pediu): nada é buscado aqui dentro.
 import {drawCompactHeader, drawSituacao, pdfSafe, safePdf} from './pdf-records.js?v=71d7bd18';
-import {tabelaCompacta} from './pdf-tabela.js?v=98bb41e3';
+import {tabelaCompacta} from './pdf-tabela.js?v=114a992e';
 
 export const STATUS_PLANO = {
   planejamento: {rotulo: 'Em planejamento', tom: 'pending'},

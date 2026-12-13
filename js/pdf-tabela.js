@@ -24,7 +24,7 @@ export function larguras(doc, cols, rows, total, FS = 7, PAD = 1.05) {
     doc.setFont('helvetica', c.bold || c.pill ? 'bold' : 'normal'); doc.setFontSize(FS);
     const ts = rows.map(r => doc.getTextWidth(pdfSafe(r.cells[i]) || '—')).sort((a, b) => a - b);
     const h = cab(c), mx = Math.max(h, (ts[ts.length - 1] || 0) + extra(c));
-    const p90 = c.fixed || c.bold ? mx : Math.max(h, (ts[Math.min(ts.length - 1, Math.floor(ts.length * 0.9))] || 0) + extra(c));
+    const p90 = c.fixed ? mx : Math.max(h, (ts[Math.min(ts.length - 1, Math.floor(ts.length * (c.bold ? 0.95 : 0.9)))] || 0) + extra(c)); // o nome (negrito) fica inteiro em 95% das linhas; só os muito longos quebram
     const cheio = rows.length ? rows.filter(r => !vazio(r.cells[i])).length / rows.length : 1;
     return {mx, p90, cheio, min: c.fixed ? mx : Math.max(h, Math.min(mx, c.min || 16))};
   });

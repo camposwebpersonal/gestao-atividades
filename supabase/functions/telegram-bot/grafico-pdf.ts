@@ -259,7 +259,7 @@ export function gerarPdfGrafico(JsPDF: any, d: Dados, pedidoPor: string, logo: L
   pills.forEach(p => { const t = pdfSafe(p.t), w = doc.getTextWidth(t) + 6.2; if (fw + w > tw && filas[filas.length - 1].length) { filas.push([]); fw = 0; } filas[filas.length - 1].push({t, c: p.c, w}); fw += w + 1.6; });
   const quando = new Date().toLocaleString('pt-BR', {timeZone: 'America/Recife', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'});
   doc.setFont('helvetica', 'normal');
-  const sub = doc.splitTextToSize(pdfSafe(`${d.escopo}  ·  ${d.semPeriodo ? d.periodo.label : 'Período: ' + d.periodo.label}  ·  Pedido por ${pedidoPor} pelo Telegram em ${quando}`), tw).slice(0, 2);
+  const sub = doc.splitTextToSize(pdfSafe(`${d.escopo}  ·  ${d.semPeriodo ? d.periodo.label : 'Período: ' + d.periodo.label}  ·  Pedido por ${String(pedidoPor).replace(/\s*pelo telegram\s*$/i, '')} pelo Telegram em ${quando}`), tw).slice(0, 2);
   doc.setFont('helvetica', 'bold');
   const ext = d.filtros ? doc.splitTextToSize(pdfSafe('Filtros: ' + d.filtros), tw).slice(0, 2) : [];
   const hp = 3 + tl.length * 4.9 + filas.length * 5.9 + sub.length * 3.3 + ext.length * 3.3 + 2.4;

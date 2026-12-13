@@ -15,9 +15,12 @@ const ss = [
 const t = arvoreSubitens(ss, '2026-12-13');
 const i1 = t.get('i1');
 assert.equal(i1.length, 3);
-assert.match(i1[0], /^• Montagem do palco — .* · Resp\.: CELINO$/);
-assert.match(i1[1], /^ {4}– Tablado/, 'filho recuado logo abaixo do pai');
-assert.match(i1[2], /^• Som e luz/);
-assert.doesNotMatch(i1.join(' '), /9999/, 'sem telefone');
+// cada subitem é uma linha própria: título sem data nem responsável colados; data/situação e responsável em campos separados
+assert.equal(i1[0].nome, 'Montagem do palco'); assert.equal(i1[0].nivel, 0);
+assert.equal(i1[0].situacao, 'Concluído em 07/07/2026'); assert.equal(i1[0].responsavel, 'CELINO');
+assert.equal(i1[1].nome, 'Tablado'); assert.equal(i1[1].nivel, 1, 'filho recuado logo abaixo do pai');
+assert.equal(i1[2].nome, 'Som e luz'); assert.equal(i1[2].concluido, false);
+for (const s of i1) assert.doesNotMatch(s.nome, /Resp\.|Conclu[ií]do em| — /, 'nada colado no título do subitem');
+assert.doesNotMatch(JSON.stringify(i1), /9999/, 'sem telefone');
 assert.equal(t.get('i2').length, 1);
 console.log('telegram-pdf-campos-subitens ok');

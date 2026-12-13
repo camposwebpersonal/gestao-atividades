@@ -1,7 +1,7 @@
 // PDF "Relatório de demandas": folha deitada, cabeçalho compacto e uma linha por pedido (mesmo desenho do PDF do bot).
 import {buildDemandRecords, fmtDay} from './demand-report.js?v=cc16a0b3';
 import {drawCompactHeader, drawCommonBox, drawSituacao, pdfSafe, safePdf} from './pdf-records.js?v=71d7bd18';
-import {tabelaCompacta} from './pdf-tabela.js?v=98bb41e3';
+import {tabelaCompacta} from './pdf-tabela.js?v=114a992e';
 import {commonValues} from './record-fields.js?v=5c92756d';
 import {askDemandReportOptions} from './report-options.js?v=c2a5b4a8';
 import {recordExtra} from './atendimento-meta.js';
