@@ -269,10 +269,13 @@
   **Melhor dos dois mundos (Ricardo, 13/12/2026):** "quero bonitinho e compacto igual vc fez … junte sempre o melhor dos 2
   mundos". Mesmo layout entre site e bot, mas o layout comum é o COMPACTO (folha deitada, anel de progresso, números em
   pílulas, frase da situação, tabela enxuta) com a identidade do site (timbre, rodapé institucional, campos e ordem do
-  site). Nunca troque um PDF compacto por uma cópia pesada. Hoje: Atendimentos usa o "Relatório de demandas" do site (que já
-  é esse desenho); Contas voltou para o `pdf.ts` do bot (compacto) porque o PDF de Procurar contas do site ainda é o modelo
-  antigo. Próximo passo: levar o desenho compacto para os PDFs do Controle de Contas no site (`contas-facil.js`/
-  `contas-pdf-neuro.js`) e depois o bot volta a usar o código do site também em Contas.
+  site). Nunca troque um PDF compacto por uma cópia pesada. Hoje (13/12/2026): Atendimentos usa o "Relatório de demandas"
+  do site e Contas usa o PDF da aba Procurar contas do site (`W.ccProcurarPdf`, agora no desenho compacto: faixa do timbre,
+  `drawCompactHeader`, `drawSituacao` contando as vencidas, `tabelaCompacta` com "A pagar" e "Pagas"). O bot roda esse mesmo
+  código; `pdf.ts` fica só de reserva (código do site indisponível, lista cortada ou outras áreas). Ao mudar qualquer PDF
+  usado pelo bot: `node tools/bot-pdf-site.mjs`, publicar o site, esperar o Pages e só então publicar a função com o novo
+  `site-pdf-hash.ts`. Ainda no modelo antigo: os PDFs geral, por secretaria e de cadastro do Controle de Contas
+  (`contas-pdf-neuro.js`).
 
 ## Navegação coerente em TODAS as telas (regra permanente)
 

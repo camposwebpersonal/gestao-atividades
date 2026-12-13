@@ -7,10 +7,10 @@
 // Segredo: TELEGRAM_BOT_TOKEN (o mesmo dos avisos).
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {jsPDF} from 'npm:jspdf@2.5.2';
-import {periodo, ultimosMeses, lerDatas, filtrosLabel, norm, type Formato, type Filtro} from './periodo.ts';
+import {periodo, ultimosMeses, lerDatas, filtrosLabel, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
-import {codigoDoSite, pdfDemandasDoSite} from './site.ts';
+import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite} from './site.ts';
 
 // Brasão da Prefeitura para o timbre dos PDFs: baixado do site uma vez e guardado enquanto a função estiver de pé.
 let logoCache: Logo | null | undefined;
@@ -192,12 +192,14 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
     if ((fmt === 'p' || fmt === 'a') && r.total) {
       const logo = await brasao();
       // Melhor dos dois mundos (Ricardo, 13/12/2026): visual compacto do bot com a identidade do site.
-      // Atendimentos: o "Relatório de demandas" do site, que já é o desenho compacto. Demais áreas (contas incluídas): pdf.ts, com o timbre.
+      // Atendimentos: o "Relatório de demandas" do site. Contas: o PDF da aba Procurar contas do site (mesmo desenho compacto, desde 13/12/2026).
+      // Demais áreas, ou se o código do site falhar: pdf.ts, com o mesmo timbre.
       let pdf: Uint8Array | null = null, arquivo = nomeArquivo(r), modelo = 'bot';
-      if (r.tipo === 'itens') {
+      if (r.tipo === 'itens' || (r.tipo === 'contas' && !r.cortados)) {
         try {
           const mod = await codigoDoSite(SITE);
-          const doSite = !mod ? null : await pdfDemandasDoSite(db, mod, jsPDF, logo, r, grupos, sel.f || {});
+          const doSite = !mod ? null : r.tipo === 'contas' ? await pdfContasDoSite(db, mod, jsPDF, logo, r, grupos, hojeRecife())
+            : await pdfDemandasDoSite(db, mod, jsPDF, logo, r, grupos, sel.f || {});
           if (doSite?.bytes?.length) { pdf = doSite.bytes; modelo = 'site'; if (doSite.nome) arquivo = doSite.nome; }
         } catch (e) { console.warn('PDF do site falhou; vai o do bot:', String((e as Error).message || e)); }
       }
