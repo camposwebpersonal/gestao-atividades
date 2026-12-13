@@ -114,7 +114,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('#cca-step'))), []);
   await page.setInputFiles('#cca-step .cca-pick label:first-child input[type=file]', {name: 'foto-da-obra.png', mimeType: 'image/png', buffer: PNG});
   await page.waitForSelector('.cca-pend >> text=foto-da-obra.png');
-  await page.click('#modal-body .btn-save');
+  await page.click('#modal-body .modal-actions .btn-save');
   await page.waitForFunction(() => window.__fakeDb.anexo_links.some(l => l.entidade === 'item' && l.entidade_id === 'cat'));
   assert.equal(await page.evaluate(() => window.__fakeUploads.length), 3);
 
