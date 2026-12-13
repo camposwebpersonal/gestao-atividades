@@ -57,12 +57,6 @@ body.ajr-open{overflow:hidden}
 .ajr-close{flex:0 0 auto;align-self:flex-start;display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:8px 14px;border-radius:12px;border:1px solid #9fc0d1;
   background:#ffffff;color:#0c2f45;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
 .ajr-close:hover{background:#eef6fa}
-.ajr-here{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:9px 18px;background:#ffffff;border-bottom:1px solid var(--ajr-line);font-size:13px;color:#2f4a5e}
-.ajr-here b{color:#0c2f45;font-weight:800;overflow-wrap:anywhere}
-.ajr-here .ajr-here-txt{flex:1 1 220px;min-width:min(220px,100%)}
-.ajr-tabs{display:none;gap:6px;padding:8px 12px 0;background:var(--ajr-bg)}
-.ajr-tab{flex:1 1 0;min-height:42px;border:1px solid var(--ajr-line);border-bottom:0;border-radius:12px 12px 0 0;background:#e8f2f6;color:#2f4a5e;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
-.ajr-tab[aria-selected="true"]{background:#ffffff;color:#0c2f45;box-shadow:inset 0 3px 0 #14a39a}
 /* A linha da grade tem altura fixa (minmax(0,1fr)): sem isso a conversa crescia para baixo, fora da tela, sem rolar. */
 .ajr-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);grid-template-rows:minmax(0,1fr);flex:1 1 auto;min-height:0}
 .ajr-chat{display:flex;flex-direction:column;gap:12px;min-height:0;padding:16px 18px;overflow-y:auto;overscroll-behavior:contain;background:#ffffff}
@@ -92,7 +86,7 @@ body.ajr-open{overflow:hidden}
 .ajr-btn.soft:hover{background:#eef6fa}
 .ajr-btn.teal{background:#0f766e;border-color:#0f766e}
 .ajr-btn.teal:hover{background:#0b5f58}
-.ajr-btn:focus-visible,.ajr-chip:focus-visible,.ajr-place:focus-visible,.ajr-close:focus-visible,.ajr-tab:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+.ajr-btn:focus-visible,.ajr-chip:focus-visible,.ajr-place:focus-visible,.ajr-close:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
 .ajr-chips{display:flex;flex-wrap:wrap;gap:7px}
 .ajr-chip{display:inline-flex;align-items:center;gap:6px;min-height:38px;max-width:100%;padding:7px 12px;border-radius:999px;border:1px solid #b9d7e2;background:#ffffff;color:#0c3a55;
   font:inherit;font-size:13.5px;font-weight:700;line-height:1.2;text-align:left;cursor:pointer;overflow-wrap:anywhere}
@@ -129,22 +123,6 @@ body.ajr-open{overflow:hidden}
 .ajr-spot-tip .ajr-actions{margin-top:10px}
 .ajr-spot-catch{position:fixed;inset:0;z-index:9099;background:transparent}
 
-/* Tablet e celular: uma coluna, abas Conversa | Ir para, tela inteira no celular. */
-/* Gestos (padrão Casa Lilás): cartões grandes com verbo + o que acontece; o principal cheio. */
-.ajr-gestos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:12px}
-.ajr-gesto{display:flex;align-items:center;gap:12px;min-height:64px;padding:12px 14px;border-radius:16px;border:1.5px solid var(--ajr-line);
-  background:#ffffff;color:var(--ajr-ink);text-align:left;cursor:pointer;font:inherit;transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}
-.ajr-gesto:hover{transform:translateY(-2px);border-color:#14a39a;box-shadow:0 8px 22px rgba(11,95,148,.14)}
-.ajr-gesto:focus-visible{outline:3px solid #14a39a;outline-offset:2px}
-.ajr-gesto-ic{flex:0 0 40px;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:21px;background:#e6f6f3}
-.ajr-gesto-txt{display:grid;gap:2px;min-width:0}
-.ajr-gesto-txt b{font-size:15px;line-height:1.25;color:#0c2f45}
-.ajr-gesto-txt small{font-size:12.5px;line-height:1.3;color:#3d5868}
-.ajr-gesto.is-main{background:linear-gradient(135deg,#0b5f94,#0f766e);border-color:transparent;color:#ffffff}
-.ajr-gesto.is-main .ajr-gesto-ic{background:rgba(255,255,255,.18)}
-.ajr-gesto.is-main .ajr-gesto-txt b{color:#ffffff}
-.ajr-gesto.is-main .ajr-gesto-txt small{color:#e3f6f3}
-
 /* "Digitando…": a pessoa vê na hora que a pergunta chegou. */
 .ajr-typing{display:inline-flex;gap:5px;align-items:center;padding:4px 2px}
 .ajr-typing i{width:8px;height:8px;border-radius:50%;background:#0f766e;animation:ajr-dot 1s ease-in-out infinite}
@@ -154,14 +132,113 @@ body.ajr-open{overflow:hidden}
 .ajr-ask-hint{flex:1 0 100%;margin:0;font-size:13px;color:#8a3c06;font-weight:700}
 .ajr-ask{flex-wrap:wrap}
 
-@media (max-width:860px){
-  .ajr-body{grid-template-columns:minmax(0,1fr)}
-  .ajr-tabs{display:flex}
-  .ajr-side{border-left:0;background:#ffffff}
-  .ajr-win:not([data-tab="ir"]) .ajr-side{display:none}
-  .ajr-win[data-tab="ir"] .ajr-chat{display:none}
-  .ajr-win[data-tab="ir"] .ajr-ask{display:none}
-}
+/* ── Tela de chat (13/12/2026): uma coluna só, boas-vindas como primeira mensagem, atalhos em botões.
+   "Ir para" troca a conversa pela lista de lugares, com "← Voltar à conversa". */
+.ajr-win{width:min(820px,100%)}
+.ajr-body{grid-template-columns:minmax(0,1fr)}
+.ajr-side{border-left:0;background:#ffffff}
+.ajr-win:not([data-tab="ir"]) .ajr-side{display:none}
+.ajr-win[data-tab="ir"] .ajr-chat,.ajr-win[data-tab="ir"] .ajr-ask,.ajr-win[data-tab="ir"] .ajr-suggest{display:none}
+.ajr-back{align-self:flex-start}
+.ajr-head--chat{padding:12px 16px;background:linear-gradient(120deg,#0b5f94 0%,#0f766e 100%);border-bottom:0}
+.ajr-head--chat .ajr-head-bot{flex-basis:52px;width:52px;height:52px;border-radius:16px}
+.ajr-head--chat .ajr-head-bot svg{width:44px;height:44px}
+.ajr-head--chat h2{margin:0;color:#ffffff;font-size:clamp(17px,2.2vw,21px)}
+.ajr-head--chat .ajr-status{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:13px;font-weight:700;color:#e6fffb}
+.ajr-status i{width:9px;height:9px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.28)}
+.ajr-head--chat .ajr-close{align-self:center}
+.ajr-chat{background:linear-gradient(180deg,#f4fafc 0,#ffffff 140px)}
+.ajr-card{background:#ffffff;box-shadow:0 2px 8px rgba(11,63,94,.06)}
+.ajr-here-line{margin:10px 0 0;padding:8px 10px;border-radius:10px;background:#f2f9fb;font-size:12.5px;color:#3c556a}
+.ajr-here-line b{color:#0c2f45}
+
+/* Respostas rápidas */
+.ajr-quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.ajr-chip--big{min-height:44px;padding:9px 15px;font-size:14.5px;font-weight:800;border:1.5px solid #8fc2d4;color:#0b4f7a;background:#ffffff}
+.ajr-chip--big:hover{background:#e6f4f9;border-color:#0b5f94}
+.ajr-chip--big.is-main{background:#0b5f94;border-color:#0b5f94;color:#ffffff}
+.ajr-chip--big.is-main:hover{background:#094d78}
+.ajr-chip--big small{font-weight:600;color:inherit;opacity:.85}
+.ajr-ex-title{margin:0 0 6px;font-weight:800;color:#0c2f45}
+.ajr-examples{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.ajr-ex{min-height:40px;max-width:100%;padding:8px 12px;border-radius:12px;border:1px dashed #7fb3c7;background:#f2f9fb;color:#0c3a55;font:inherit;font-size:14px;font-weight:700;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.ajr-ex:hover{background:#e3f2f7;border-style:solid}
+.ajr-ex:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+
+/* Barra de atalhos acima da caixa de texto (sempre à mão: ninguém se perde). */
+.ajr-suggest{display:flex;gap:7px;padding:8px 14px;overflow-x:auto;background:#ffffff;border-top:1px solid var(--ajr-line);scrollbar-width:thin}
+.ajr-suggest .ajr-chip{flex:0 0 auto;min-height:36px;white-space:nowrap}
+
+/* Cartões de resultado: faixa colorida no alto, rótulo e título grandes. */
+.ajr-msg:has(.ajr-res) .ajr-card{padding:0;overflow:hidden;border-width:1.5px}
+.ajr-res{--tone:#0b5f94;--tone-bg:#e7f1fa}
+.ajr-res--found{--tone:#0f766e;--tone-bg:#e3f6f3}
+.ajr-res--create{--tone:#7c3aed;--tone-bg:#f1ebff}
+.ajr-res--help{--tone:#0b5f94;--tone-bg:#e7f1fa}
+.ajr-res--info{--tone:#9a3412;--tone-bg:#fff3e6}
+.ajr-res--warn{--tone:#b45309;--tone-bg:#fff7e6}
+.ajr-res--pdf{--tone:#b42318;--tone-bg:#fff0ee}
+.ajr-res--ask{--tone:#0b5f94;--tone-bg:#e7f1fa}
+.ajr-res{border-left:5px solid var(--tone)}
+.ajr-res > :not(.ajr-res-head){margin-left:14px;margin-right:14px}
+.ajr-res > :last-child{margin-bottom:14px}
+.ajr-res-head{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:10px;background:var(--tone-bg);border-bottom:1px solid rgba(12,47,69,.08)}
+.ajr-res-ic{flex:0 0 42px;width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-size:22px;background:#ffffff;box-shadow:0 2px 6px rgba(12,47,69,.1)}
+.ajr-res-head small{display:block;font-size:11px;font-weight:900;letter-spacing:.1em;color:var(--tone)}
+.ajr-card .ajr-res-head h4{margin:1px 0 0;font-size:17px;line-height:1.25;color:#0c2f45}
+.ajr-res-head p{margin:2px 0 0;font-size:12.5px;color:#2f4a5e}
+.ajr-res h5{margin:14px 14px 6px;font-size:13px;font-weight:900;color:#0c2f45}
+
+/* Lugares encontrados: linha forte com o botão "Abrir" cheio. */
+.ajr-hits{gap:8px}
+.ajr-hit{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap}
+.ajr-hit .ajr-place{flex:1 1 240px;width:auto}
+.ajr-hits .ajr-place{min-height:54px;border:1.5px solid #b9d7e2;box-shadow:0 1px 4px rgba(11,63,94,.06)}
+.ajr-hits .ajr-place:hover{border-color:#0f766e;background:#f0faf8}
+.ajr-hits .ajr-place-ico{flex-basis:36px;width:36px;height:36px;font-size:18px;background:#e3f6f3}
+.ajr-hits .ajr-place-txt b{font-size:14.5px}
+.ajr-hits .ajr-place-go{padding:7px 12px;border-radius:999px;background:#0f766e;color:#ffffff;font-size:13px}
+.ajr-hit-rel{flex:0 0 auto;align-self:center}
+
+/* Relatório */
+.ajr-rel-frase{font-size:15px;line-height:1.45;color:#0c2f45}
+.ajr-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:4px}
+.ajr-kpi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:14px;border:1.5px solid}
+.ajr-kpi b{font-size:clamp(22px,3.4vw,28px);line-height:1;font-weight:900}
+.ajr-kpi span{font-size:12.5px;font-weight:800}
+.ajr-kpi--blue{background:#e7f1fa;border-color:#a9c9e4;color:#0b4f7a}
+.ajr-kpi--green{background:#e6f6ec;border-color:#9fd3b2;color:#14532d}
+.ajr-kpi--amber{background:#fff4e0;border-color:#f3c98a;color:#7a3e06}
+.ajr-kpi--red{background:#fdecea;border-color:#f2b0a8;color:#8f1d12}
+.ajr-bar{height:12px;margin-top:12px;border-radius:999px;background:#e3edf2;overflow:hidden}
+.ajr-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#0f766e,#22a06b)}
+.ajr-bar-txt{margin-top:4px!important;font-size:12.5px;color:#2f4a5e}
+.ajr-bar-txt b{color:#14532d}
+.ajr-rel-list,.ajr-rel-grupos{list-style:none;padding:0!important;display:flex;flex-direction:column;gap:6px}
+.ajr-rel-list li,.ajr-rel-grupos li{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;padding:9px 11px;border-radius:12px;background:#f7fbfd;border:1px solid #dcebf1}
+.ajr-rel-list li > span:first-child,.ajr-rel-gn{display:flex;flex-direction:column;min-width:0}
+.ajr-rel-list b,.ajr-rel-gn b{font-size:13.5px;line-height:1.3;color:#0c2f45;overflow-wrap:anywhere}
+.ajr-rel-list small,.ajr-rel-gn small{font-size:12px;color:#3c556a}
+.ajr-rel-list strong{color:#7a3e06}
+.ajr-rel-gn em{font-style:normal;font-weight:800;color:#8f1d12}
+.ajr-rel-gb{display:flex;gap:6px;flex:0 0 auto}
+.ajr-rel-gb .ajr-chip{min-height:34px;padding:5px 10px}
+.ajr-pill{flex:0 0 auto;padding:4px 9px;border-radius:999px;font-size:11.5px;font-weight:900;white-space:nowrap}
+.ajr-pill.ok{background:#dcf3e4;color:#14532d}
+.ajr-pill.wait{background:#fff0d6;color:#7a3e06}
+.ajr-pill.late{background:#b42318;color:#ffffff}
+.ajr-rel-dica{margin-top:10px!important}
+
+/* PDF entregue no chat */
+.ajr-file{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;border:1.5px solid #f2b0a8;background:#fff8f6}
+.ajr-file-ic{flex:0 0 46px;width:46px;height:54px;border-radius:8px;display:grid;place-items:center;background:#b42318;color:#ffffff;font-size:12px;font-weight:900;letter-spacing:.05em}
+.ajr-file-txt{display:flex;flex-direction:column;min-width:0}
+.ajr-file-txt b{font-size:14px;color:#0c2f45;overflow-wrap:anywhere}
+.ajr-file-txt small{font-size:12px;color:#3c556a}
+a.ajr-btn{text-decoration:none}
+.ajr-res--pdf .ajr-btn:not(.soft){background:#b42318;border-color:#b42318}
+.ajr-res--pdf .ajr-btn:not(.soft):hover{background:#8f1d12}
+
 @media (max-width:640px){
   .ajr-ov{padding:0;align-items:stretch}
   .ajr-win{width:100%;height:100dvh;max-height:none;border-radius:0}
@@ -170,7 +247,15 @@ body.ajr-open{overflow:hidden}
   .ajr-head-bot svg{width:40px;height:40px}
   .ajr-head p{font-size:13px}
   .ajr-close{min-height:40px;padding:7px 11px}
-  .ajr-here{padding:8px 12px}
+  .ajr-head--chat{padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
+  .ajr-head--chat .ajr-head-bot{flex-basis:42px;width:42px;height:42px;border-radius:13px}
+  .ajr-head--chat .ajr-head-bot svg{width:36px;height:36px}
+  .ajr-suggest{padding:7px 10px}
+  .ajr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ajr-rel-grupos li{flex-direction:column;align-items:stretch}
+  .ajr-rel-gb .ajr-chip{flex:1 1 0;justify-content:center}
+  .ajr-res-ic{flex-basis:36px;width:36px;height:36px;font-size:19px}
+  .ajr-card .ajr-res-head h4{font-size:16px}
   .ajr-chat{padding:12px}
   .ajr-side{padding:12px}
   .ajr-msg-av{display:none}
@@ -193,7 +278,7 @@ body.ajr-open{overflow:hidden}
 }
 @media (prefers-reduced-motion:reduce){
   .ajr-typing i{animation:none}
-  .ajr-gesto,.ajr-gesto:hover{transition:none;transform:none}
+  .ajr-chip,.ajr-ex{transition:none}
   .ajr-anim *,.ajr-win,.ajr-msg,.ajr-spot,.ajr-spot-tip{animation:none!important}
   .ajr-fab,.ajr-fab-bot{transition:none}
 }
