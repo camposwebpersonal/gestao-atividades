@@ -653,6 +653,20 @@
   }
   const mark = (txt, q) => { try { return typeof W.destacarBusca === 'function' ? W.destacarBusca(txt, q) : esc(txt); } catch (_) { return esc(txt); } };
   const feito = d => d && (d.concluded == 1 || norm(d.status) === 'concluido');
+  // Campo onde a palavra apareceu, quando a busca do topo não diz (ex.: "Solicitante", que o site guarda à parte).
+  const PULA = /^(id|atividade_id|item_id|secretaria_id|parent_type|order_num|status|concluded|description|name|created_at|updated_at|start_date|deadline_date|conclusion_date|sync_at|extra_fields|.*_url|.*_at)$|^(show_|item_show_|sub_show_|default_|geo_|pipa_|import_|_)|cpf|telefone|fone|celular|whats|senha|e ?mail|nascimento/i;
+  function ondeAchou(e, q) {
+    const ts = norm(q).split(' ').filter(t => t.length > 1);
+    if (!ts.length || !e.data) return null;
+    const ex = (() => { try { return typeof e.data.extra_fields === 'string' ? JSON.parse(e.data.extra_fields) : e.data.extra_fields || {}; } catch (_) { return {}; } })();
+    for (const [k, v] of [...Object.entries(e.data), ...Object.entries(ex)]) {
+      if (PULA.test(k) || v == null || typeof v === 'object' || typeof v === 'boolean') continue;
+      const txt = String(v).trim();
+      if (!txt || /^https?:/i.test(txt) || !ts.some(t => norm(txt).includes(t))) continue;
+      return {label: k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()), html: mark(txt.length > 120 ? txt.slice(0, 119) + '…' : txt, q)};
+    }
+    return null;
+  }
   // Converte os resultados em linhas tocáveis: lugares (áreas, secretarias, grupos), lançamentos e pessoas.
   function separar(found, pl) {
     const ja = new Set(pl.map(p => p.kind === 'grp' && p.id ? 'g:' + p.id : 'n:' + norm(p.t)));
@@ -678,7 +692,7 @@
       const k = 'q' + (++actSeq);
       chat._places[k] = {go: () => (typeof W.abrirEntradaBusca === 'function' ? W.abrirEntradaBusca(e) : GO.busca(q))};
       const onde = (e.crumbs && e.crumbs.length ? e.crumbs.slice(-2) : [e.context]).filter(Boolean).map(esc).join(' › ');
-      const campo = (e.foundIn || [])[0];
+      const campo = (e.foundIn || [])[0] || ondeAchou(e, q);
       const pill = tipo === 'lanc' ? (feito(e.data) ? '<span class="ajr-pill ok">Concluído</span>' : '<span class="ajr-pill wait">Aguardando</span>') : '';
       const ic = tipo === 'lanc' ? (e.type === 'subitem' ? '↳' : '📝') : e.type === 'water' ? '💧' : e.type === 'user' ? '🧑‍💼' : '👤';
       return `<div class="ajr-hit"><button type="button" class="ajr-place" data-place="${k}"><span class="ajr-place-ico" aria-hidden="true">${ic}</span><span class="ajr-place-txt"><b>${mark(String(e.title || '').slice(0, 120), q)}</b>${campo ? `<small class="ajr-found-in"><em>${esc(campo.label)}:</em> ${campo.html}</small>` : ''}<small>${onde}${pill ? ' ' + pill : ''}</small></span><span class="ajr-place-go" aria-hidden="true">Abrir ➜</span></button></div>`;
