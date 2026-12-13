@@ -527,11 +527,13 @@
       const entF = (typeof ent === 'function' ? ent(arguments) : ent) || box?.dataset.ent;
       const editando = idEditado(arguments, box), sec = box?.dataset.sec || '';
       const antes = P && !editando ? new Set(lista(entF).map(r => r.id)) : null;
-      const antesObj = P && editando ? registro(entF, editando) : null;
+      const foto = () => { try { return JSON.stringify(registro(entF, editando) || null); } catch (err) { return ''; } };
+      const antesTxt = P && editando ? foto() : null;
       const r = await orig.apply(this, arguments);
       if (!P) return r;
-      // depois de salvar, o site relê os dados e o registro vira outro objeto; se continua o mesmo, não salvou
-      if (editando && registro(entF, editando) === antesObj) return r;
+      // salvou se a janela fechou ou se o registro mudou; se a janela continua aberta e nada mudou, faltou algo no formulário
+      const aberta = document.getElementById('modal-ov')?.style.display !== 'none';
+      if (editando && aberta && foto() === antesTxt) return r;
       let id = editando;
       if (!id && antes) {
         const novos = lista(entF).filter(x => !antes.has(x.id) && (!sec || x.atividade_id === sec));
