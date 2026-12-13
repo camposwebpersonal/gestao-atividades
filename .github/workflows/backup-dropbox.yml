@@ -1,0 +1,134 @@
+# Cópia de segurança semanal do site de gestão de atividades no Dropbox.
+# O plano grátis do Supabase não guarda backup do banco; este fluxo guarda:
+#   banco.tar.gz    → papéis, estrutura e dados do banco (supabase db dump) + contagem de linhas
+#   arquivos.tar.gz → fotos e arquivos dos buckets públicos do Storage
+#   codigo.zip      → o código do site neste commit
+#   LEIA-ME.md      → como restaurar (cópia de docs/BACKUP.md)
+# Destino: Dropbox → Aplicativos/<app> → AAAA-MM-DD/. Ficam as 8 cópias mais novas.
+# Depois de enviar, baixa o banco de volta do Dropbox e restaura num Supabase local
+# para provar que a cópia funciona (conferindo a contagem de linhas de cada tabela).
+# Segredos (Settings → Secrets and variables → Actions): SUPABASE_DB_URL,
+# DROPBOX_APP_KEY, DROPBOX_APP_SECRET, DROPBOX_REFRESH_TOKEN.
+# O repositório é público: nada de dados, nomes de arquivos ou segredos no log.
+name: Backup semanal no Dropbox
+
+on:
+  workflow_dispatch:
+  # Ligado depois do primeiro teste: domingo 03:00 em Recife (06:00 UTC).
+  # schedule:
+  #   - cron: "0 6 * * 0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-dropbox
+  cancel-in-progress: false
+
+env:
+  SUPABASE_PROJECT_REF: xwlmpxypjheuhbxyfplo
+  MANTER_COPIAS: "8"
+
+jobs:
+  backup:
+    name: Fazer a cópia e enviar ao Dropbox
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      pasta: ${{ steps.pasta.outputs.pasta }}
+      sha: ${{ steps.pacote.outputs.sha }}
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+      DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+      DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+    steps:
+      - name: Conferir se os 4 segredos existem
+        run: |
+          falta=""
+          for v in SUPABASE_DB_URL DROPBOX_APP_KEY DROPBOX_APP_SECRET DROPBOX_REFRESH_TOKEN; do
+            [ -n "${!v}" ] || falta="$falta $v"
+          done
+          if [ -n "$falta" ]; then echo "::error::Faltam os segredos:$falta (veja docs/BACKUP.md)"; exit 1; fi
+
+      - uses: actions/checkout@v5
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Pasta do dia
+        id: pasta
+        run: echo "pasta=$(TZ=America/Recife date +%F)" >> "$GITHUB_OUTPUT"
+
+      - name: Banco (papéis, estrutura e dados)
+        run: |
+          set -euo pipefail
+          mkdir -p out/banco
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f out/banco/roles.sql --role-only
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f out/banco/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f out/banco/data.sql --use-copy --data-only
+          python3 tools/backup/contagens.py out/banco/data.sql > out/banco/contagens.tsv
+          for f in out/banco/*; do echo "$(basename "$f"): $(stat -c %s "$f") bytes"; done
+          echo "tabelas com dados: $(wc -l < out/banco/contagens.tsv)"
+          test -s out/banco/schema.sql && test -s out/banco/data.sql && test -s out/banco/contagens.tsv
+
+      - name: Fotos e arquivos do Storage (buckets públicos)
+        run: |
+          set -euo pipefail
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -At -F $'\t' -c \
+            "select o.bucket_id, o.name from storage.objects o join storage.buckets b on b.id = o.bucket_id where b.public and o.name is not null order by 1, 2" > lista.tsv
+          privados=$(psql "$SUPABASE_DB_URL" -At -c "select count(*) from storage.objects o join storage.buckets b on b.id = o.bucket_id where not b.public")
+          echo "arquivos públicos listados: $(wc -l < lista.tsv)"
+          if [ "$privados" != "0" ]; then echo "::warning::$privados arquivo(s) em bucket privado não entram nesta cópia."; fi
+          mkdir -p arquivos
+          python3 tools/backup/baixar_arquivos.py "$SUPABASE_PROJECT_REF" lista.tsv arquivos
+
+      - name: Montar o pacote
+        id: pacote
+        run: |
+          set -euo pipefail
+          tar -C out -czf banco.tar.gz banco
+          tar -czf arquivos.tar.gz arquivos
+          git archive --format=zip -o codigo.zip HEAD
+          cp docs/BACKUP.md LEIA-ME.md
+          sha256sum banco.tar.gz arquivos.tar.gz codigo.zip LEIA-ME.md > SHA256SUMS.txt
+          echo "sha=$(sha256sum banco.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          ls -l banco.tar.gz arquivos.tar.gz codigo.zip
+
+      - name: Enviar ao Dropbox
+        run: |
+          set -euo pipefail
+          P="/${{ steps.pasta.outputs.pasta }}"
+          for f in banco.tar.gz arquivos.tar.gz codigo.zip LEIA-ME.md SHA256SUMS.txt; do
+            python3 tools/backup/dropbox.py upload "$f" "$P/$f"
+          done
+
+      - name: Manter só as cópias mais novas
+        run: python3 tools/backup/dropbox.py prune "$MANTER_COPIAS"
+
+  conferir:
+    name: Conferir que a cópia restaura
+    needs: backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+      DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+      DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Baixar o banco de volta do Dropbox
+        run: |
+          set -euo pipefail
+          python3 tools/backup/dropbox.py download "/${{ needs.backup.outputs.pasta }}/banco.tar.gz" banco.tar.gz
+          echo "${{ needs.backup.outputs.sha }}  banco.tar.gz" | sha256sum -c -
+          mkdir -p r && tar -C r -xzf banco.tar.gz
+
+      - name: Restaurar num Supabase local e comparar
+        run: bash tools/backup/conferir-restauracao.sh r/banco

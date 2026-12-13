@@ -827,3 +827,11 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 - `.ajr-body` precisa de `grid-template-rows:minmax(0,1fr)` e `.ajr-chat` de `min-height:0`: sem isso a conversa cresce para fora da tela e parece que o envio não fez nada (erro real de 12/12/2026). O teste toca na setinha e confere que a resposta aparece.
 - O robô some (`.ajr-off`) quando há modal, busca, menu do celular ou outra janela por cima.
 - Teste: `tests/ajuda-robo.browser.cjs` (390, 768 e 1366).
+
+## Backup semanal no Dropbox (13/12/2026)
+
+- `.github/workflows/backup-dropbox.yml` + `tools/backup/`: banco (supabase db dump: papéis, estrutura, dados),
+  fotos dos buckets públicos e código vão para o Dropbox do usuário (app folder, pasta AAAA-MM-DD, 8 cópias).
+  Depois o fluxo baixa o banco do Dropbox, restaura num Supabase local e confere linhas por tabela.
+- Guia completo e restauração: `docs/BACKUP.md`. Segredos só em GitHub Actions secrets; repo público, então
+  o log não pode mostrar dados, nomes de arquivos ou segredos.
