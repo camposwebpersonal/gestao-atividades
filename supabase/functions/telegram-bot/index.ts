@@ -10,7 +10,7 @@ import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, filtrosLabel, norm, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
-import {codigoDoSite, pdfContasDoSite, pdfDemandasDoSite} from './site.ts';
+import {codigoDoSite, pdfDemandasDoSite} from './site.ts';
 
 // Brasão da Prefeitura para o timbre dos PDFs: baixado do site uma vez e guardado enquanto a função estiver de pé.
 let logoCache: Logo | null | undefined;
@@ -191,13 +191,13 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
     if (fmt === 't' || fmt === 'a' || !r.total) await send(chat, texto(r, dest.nome), depois(fmt === 't' && r.total > 0));
     if ((fmt === 'p' || fmt === 'a') && r.total) {
       const logo = await brasao();
-      // Mesmo PDF que o site gera para essa área (contas, atendimentos); nas demais, o PDF do bot com o mesmo timbre.
+      // Melhor dos dois mundos (Ricardo, 13/12/2026): visual compacto do bot com a identidade do site.
+      // Atendimentos: o "Relatório de demandas" do site, que já é o desenho compacto. Demais áreas (contas incluídas): pdf.ts, com o timbre.
       let pdf: Uint8Array | null = null, arquivo = nomeArquivo(r), modelo = 'bot';
-      if (r.tipo === 'contas' || r.tipo === 'itens') {
+      if (r.tipo === 'itens') {
         try {
           const mod = await codigoDoSite(SITE);
-          const doSite = !mod ? null : r.tipo === 'contas' ? await pdfContasDoSite(db, mod, jsPDF, logo, r, grupos, new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10))
-            : await pdfDemandasDoSite(db, mod, jsPDF, logo, r, grupos, sel.f || {});
+          const doSite = !mod ? null : await pdfDemandasDoSite(db, mod, jsPDF, logo, r, grupos, sel.f || {});
           if (doSite?.bytes?.length) { pdf = doSite.bytes; modelo = 'site'; if (doSite.nome) arquivo = doSite.nome; }
         } catch (e) { console.warn('PDF do site falhou; vai o do bot:', String((e as Error).message || e)); }
       }

@@ -266,6 +266,13 @@
   **Mudou um desses arquivos de PDF do site?** Rode `node tools/bot-pdf-site.mjs`, publique (main) e publique a função
   telegram-bot de novo (o hash novo). `tests/bot-pdf-site.test.mjs` falha enquanto o pacote estiver velho.
   Teste: `tests/telegram-relatorios.test.mjs`. O visual do PDF (`pdf.ts`) segue `docs/NEURO-UX.md`.
+  **Melhor dos dois mundos (Ricardo, 13/12/2026):** "quero bonitinho e compacto igual vc fez … junte sempre o melhor dos 2
+  mundos". Mesmo layout entre site e bot, mas o layout comum é o COMPACTO (folha deitada, anel de progresso, números em
+  pílulas, frase da situação, tabela enxuta) com a identidade do site (timbre, rodapé institucional, campos e ordem do
+  site). Nunca troque um PDF compacto por uma cópia pesada. Hoje: Atendimentos usa o "Relatório de demandas" do site (que já
+  é esse desenho); Contas voltou para o `pdf.ts` do bot (compacto) porque o PDF de Procurar contas do site ainda é o modelo
+  antigo. Próximo passo: levar o desenho compacto para os PDFs do Controle de Contas no site (`contas-facil.js`/
+  `contas-pdf-neuro.js`) e depois o bot volta a usar o código do site também em Contas.
 
 ## Navegação coerente em TODAS as telas (regra permanente)
 
