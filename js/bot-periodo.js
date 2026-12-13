@@ -168,6 +168,10 @@ for (const w of ['pendente', 'pendentes', 'aguardando', 'aberto', 'abertos', 'ab
 // ── filtros do pedido escrito ──
 
 
+                                                                                         
+
+                                                                          
+
 // Palavras que encerram um nome de responsável ou um bairro escrito no meio do pedido.
 const FIM = `(?=\\s+(?:em|de|do|da|dos|das|no|na|nos|nas|pdf|texto|hoje|ontem|ultimos?|ultimas?|este|esse|neste|nesse|mes|ano|desde|tudo|bairro|localidade|rua|responsavel|so|somente|apenas|com|e|pendentes?|concluid[oa]s?|atrasad[oa]s?|vencid[oa]s?|pag[oa]s?|abert[oa]s?|nao|semana|ate|a partir|por|pra|para|${MESES.map(norm).join('|')}|${MES_ABREV.join('|')})\\b|\\s+\\d|$)`;
 const RE_RESP = new RegExp(`\\b(?:do |da |pelo |pela )?responsavel(?: e)?\\s+([a-z0-9 ]+?)${FIM}`);
@@ -202,6 +206,7 @@ const SIT_TXT                           = {pend: 'Só os que aguardam', done: 'S
 export function filtrosLabel(f                    , sitTxt                                    = {}) {
   if (!f) return '';
   const out           = [];
+  if (f.conds?.length) out.push(condicoesLabel(f.conds));
   if (f.sit) out.push(sitTxt[f.sit] || SIT_TXT[f.sit]);
   if (f.tipo) out.push(`Tipo: ${f.tipo}`);
   if (f.resp) out.push(`Responsável: ${f.resp.toUpperCase()}`);
@@ -273,4 +278,97 @@ export function acharAlvo(texto        , grupos        , secretarias        ) {
   const pal = (g      ) => new Set(norm(g.name).split(' ').filter(w => w.length >= 3 && !PARADAS.has(w)));
   const enxutos = emp.filter(g => { const a = pal(g); return !emp.some(o => o !== g && o.secId === g.secId && (() => { const b = pal(o); return b.size < a.size && [...b].every(w => a.has(w)); })()); });
   return {grupos: enxutos.length ? enxutos : emp, secretaria: null};
+}
+
+// ── condições pelos campos do próprio grupo ──
+// "PDF de poços perfurados e não pagos" vira duas condições juntas (E):
+//   Situação da perfuração = Executadas  ·  Situação do pagamento = Pagamento pendente
+// Cada grupo informa seus campos de situação/etapa (chave, nome no sistema e os valores que existem);
+// aqui só se lê a frase. Mesmo código no Pepe do site (js/bot-periodo.js) e no do Telegram (Ricardo, 13/12/2026).
+
+
+
+// Valores que dizem "já aconteceu" (pago, executada, concluído…); os outros são "ainda não".
+const FEITO_VAL = /^(pag|quitad|execut|realiz|conclu|feit|finaliz|entreg|resolv|atendid|aprovad|deferid|perfurad|instalad|liberad|recebid|enviad|confirmad|sim$|ok$)/;
+// Antes da palavra: muda para "ainda não" (não pagos, sem pagamento, aguardando perfuração, falta pagar…).
+const NEGA = new Set(['nao', 'sem', 'falta', 'faltam', 'faltando', 'aguardando', 'aguarda', 'aguardam', 'esperando', 'espera', 'pendente', 'pendentes', 'ainda']);
+// Valores que sozinhos não dizem nada (precisam do assunto: "com seguro", "sem extintor").
+const VAGO = new Set(['sim', 'nao', 'ok', 'outro', 'outros', 'outra', 'outras', 'teste', 'quantidade']);
+const RUIDO_CAMPO = new Set(['status', 'situacao', 'etapa', 'fase', 'estado', 'de', 'da', 'do', 'das', 'dos', 'e', 'o', 'a', 'campo', 'tipo']);
+// Sufixos de particípio, plural e infinitivo depois do radical (pag+os, perfur+ados, execut+adas, pag+ar).
+const FLEX = /^((ad|id)?[aoe]?s?|ar|er|ir)$/;
+const INFINITIVO = /^(ar|er|ir)$/;
+const radicalValor = (v        ) => { const w = norm(v); const sem = w.replace(/s$/, ''); return sem.length > 4 ? sem.replace(/[aeo]$/, '') : sem; };
+const radicalTema = (w        ) => w.replace(/(amento|imento|acao|icao|cao|agem|encia|ancia|mento|ura)$/, '');
+const casaRad = (w        , rad        , flex = FLEX) => rad.length >= 3 && w.startsWith(rad) && flex.test(w.slice(rad.length));
+
+/** Lê na frase as condições sobre os campos de situação do grupo. Só devolve o que a frase pede com clareza. */
+export function lerCondicoes(texto        , campos               )             {
+  const w = norm(texto).split(' ').filter(Boolean);
+  const neg = (i        ) => NEGA.has(w[i - 1]) || (NEGA.has(w[i - 2]) && ['de', 'do', 'da', 'o', 'a', 'e'].includes(w[i - 1]));
+  const temas = campos.map(c => [...new Set([...(c.temas || []), ...norm(c.rotulo + ' ' + c.key.replace(/_/g, ' ')).split(' ')]
+    .filter(t => t && !RUIDO_CAMPO.has(t)).map(radicalTema).filter(t => t.length >= 3))]);
+  // Distância até a palavra do assunto do campo mais próxima (99 = longe/sem assunto).
+  const dist = (ci        , i        ) => Math.min(99, ...w.map((x, j) => j !== i && Math.abs(j - i) <= 3 && temas[ci].some(t => x.startsWith(t)) ? Math.abs(j - i) : 99));
+  const pedidos = new Map                       (), escritos = new Map                       ();
+  const junta = (ci        , vals          , m = pedidos) => { if (!vals.length) return; const l = m.get(ci) || []; l.push(new Set(vals)); m.set(ci, l); };
+  const classes = (c             ) => ({sim: c.valores.filter(v => FEITO_VAL.test(norm(v))), nao: c.valores.filter(v => !FEITO_VAL.test(norm(v)))});
+  w.forEach((x, i) => {
+    // 1) o próprio valor escrito ("executadas", "solicitadas", "pagamento pendente", "em aberto", "deu água")
+    const achados                     = [];
+    campos.forEach((c, ci) => c.valores.forEach(v => {
+      const fr = norm(v).split(' ');
+      if (fr.length === 1 ? !VAGO.has(fr[0]) && casaRad(x, radicalValor(v)) : fr.every((p, k) => k === fr.length - 1 ? casaRad(w[i + k] || '', radicalValor(p)) || w[i + k] === p : w[i + k] === p)) achados.push([ci, v]);
+    }));
+    if (achados.length) {
+      const doCampo = new Set(achados.map(a => a[0]));
+      let ci = [...doCampo][0];
+      if (doCampo.size > 1) {
+        const d = [...doCampo].map(k => [k, dist(k, i)]).sort((a, b) => a[1] - b[1]);
+        if (d[0][1] === 99 || d[0][1] === d[1][1]) return; // não dá para saber de qual campo é: não filtra
+        ci = d[0][0];
+      }
+      const vs = achados.filter(a => a[0] === ci).map(a => a[1]);
+      junta(ci, neg(i) && !NEGA.has(x) ? campos[ci].valores.filter(v => !vs.includes(v)) : vs, escritos);
+      return;
+    }
+    // 2) o assunto do campo com sentido de feito/não feito ("perfurados", "não pagos", "a pagar", "aguardando pagamento")
+    campos.forEach((c, ci) => temas[ci].forEach(t => {
+      if (!x.startsWith(t)) return;
+      const resto = x.slice(t.length), {sim, nao} = classes(c);
+      if (!sim.length || !nao.length) return;
+      if (FLEX.test(resto)) junta(ci, INFINITIVO.test(resto) || neg(i) ? nao : sim);
+      else if (neg(i)) junta(ci, nao); // substantivo: "sem pagamento", "aguardando perfuração", "sem extintor"
+      else if (['com', 'possui', 'possuem', 'tem', 'tem'].includes(w[i - 1])) junta(ci, sim); // "com seguro", "com extintor"
+    }));
+  });
+  for (const [ci, l] of escritos) pedidos.set(ci, l); // o valor escrito manda sobre o assunto
+  const out             = [];
+  campos.forEach((c, ci) => {
+    const l = pedidos.get(ci); if (!l) return;
+    let vals = c.valores.filter(v => l.every(s => s.has(v)));
+    if (!vals.length) vals = c.valores.filter(v => l.some(s => s.has(v)));
+    if (!vals.length || vals.length === c.valores.length) return;
+    out.push({key: c.key, rotulo: c.rotulo, valores: vals, nomes: vals.map(v => c.nomes?.[v] || v)});
+  });
+  return out;
+}
+/** "Situação da perfuração: Executadas · Situação do pagamento: Pagamento pendente" */
+export const condicoesLabel = (cs                        ) => (cs || []).map(c => `${c.rotulo}: ${c.nomes.join(' ou ')}`).join(' · ');
+/** Valores (texto) de um registro batem com todas as condições? valor(key) devolve o valor do registro. */
+export const bateCondicoes = (cs                        , valor                          ) =>
+  (cs || []).every(c => { const v = norm(valor(c.key)); return c.valores.some(x => norm(x) === v); });
+
+/** Os filtros da tela de Perfuração de Poços (js/perfuracao-pocos.js › pocosFiltroInfo), com os mesmos nomes.
+ *  O teste tests/pepe-filtros.test.mjs confere que é igual ao do site. */
+export const CAMPOS_POCOS                = [
+  {key: 'status_perfuracao', rotulo: 'Situação da perfuração', valores: ['executada', 'solicitada'], nomes: {executada: 'Executadas', solicitada: 'Solicitadas (a executar)'}, temas: ['perfuracao', 'execucao', 'execut', 'perfur']},
+  {key: 'status_pagamento', rotulo: 'Situação do pagamento', valores: ['pago', 'pendente'], nomes: {pago: 'Pagamento realizado', pendente: 'Pagamento pendente'}, temas: ['pagamento', 'quitacao']},
+];
+/** Situação de um poço como a tela de poços calcula: sem situação = executada; pagamento pendente só depois de perfurado. */
+export function valorPoco(ef                     , key        )         {
+  const perf = ef?.status_perfuracao === 'solicitada' ? 'solicitada' : 'executada';
+  if (key === 'status_perfuracao') return perf;
+  if (key === 'status_pagamento') return ef?.status_pagamento === 'pago' ? 'pago' : perf === 'executada' ? 'pendente' : '';
+  const v = ef?.[key]; return v === null || v === undefined ? '' : String(v);
 }

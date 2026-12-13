@@ -201,6 +201,7 @@ body.ajr-open{overflow:hidden}
 .ajr-hit-rel{flex:0 0 auto;align-self:center}
 
 /* Relatório */
+.ajr-rel-filtro{margin:8px 0 4px;padding:8px 11px;border-radius:12px;background:#e8f7ee;border:1px solid #a7dcbc;color:#0f3228;font-size:13.5px;line-height:1.4}.ajr-rel-filtro b{color:#0b5a3c}
 .ajr-rel-frase{font-size:15px;line-height:1.45;color:#0c2f45}
 .ajr-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:4px}
 .ajr-kpi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:14px;border:1.5px solid}

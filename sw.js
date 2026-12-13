@@ -1,5 +1,5 @@
-const CACHE_NAME = 'gestao-pms-v379';
-// assets-hash: 0d9d7e1ea5c1 (gerado por tools/stamp-versions.mjs — não editar)
+const CACHE_NAME = 'gestao-pms-v380';
+// assets-hash: 0efdd96f1298 (gerado por tools/stamp-versions.mjs — não editar)
 const STATIC_ASSETS = [
   'index.html',
   'login.html',

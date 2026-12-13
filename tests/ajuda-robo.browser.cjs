@@ -34,6 +34,11 @@ async function noOverflow(page, where) {
   seed.items.push({id: 'ci1', atividade_id: 'a3', description: 'UNIDADES DE SAÚDE', status: 'pendente', concluded: 0, order_num: 5, extra_fields: {}, created_at: agora, updated_at: agora});
   seed.subitems = [['cl1', 'USF HENRIQUE DIAS'], ['cl2', 'CEMITÉRIO DE HENRIQUE DIAS'], ['cl3', 'USF CENTRO']].map(([id, d], i) => ({id, item_id: 'ci1', atividade_id: 'a3', parent_id: 'ci1', parent_type: 'item', description: d, status: 'pendente', concluded: 0, order_num: i, extra_fields: {'CONTA CONTRATO': '70' + i}, created_at: agora, updated_at: agora}));
   seed.contas = [conta('k1', 'cl1', '10/2026', 120.5, true), conta('k2', 'cl1', '11/2026', 130, false), conta('k3', 'cl2', '11/2026', 45.9, true, 'Luz'), conta('k4', 'cl3', '11/2026', 999, false)];
+  // Perfuração de Poços (tela própria): 3 executadas e não pagas, 2 solicitadas, 2 pagas (pedido do Ricardo, 13/12/2026).
+  seed.atividades.push({id: 'gp', name: 'Perfuração de Poços', demanda_secretaria_id: 'sec2', order_num: 10, extra_fields: {modulo: 'atendimentos', controle_pocos: 1}, created_at: agora, updated_at: agora});
+  seed.items.push({id: 'pp1', atividade_id: 'gp', description: 'PERFURADORA SERTÃO', status: 'pendente', concluded: 0, order_num: 0, extra_fields: {}, created_at: agora, updated_at: agora});
+  [['e', 'executada', 'pendente'], ['e', 'executada', 'pendente'], ['e', 'executada', 'pendente'], ['s', 'solicitada', 'pendente'], ['s', 'solicitada', 'pendente'], ['p', 'executada', 'pago'], ['p', 'executada', 'pago']].forEach(([t, perf, pg], i) =>
+    seed.subitems.push({id: 'pw' + i, item_id: 'pp1', atividade_id: 'gp', parent_id: 'pp1', parent_type: 'item', description: `SÍTIO ${t.toUpperCase()}${i}`, responsaveis: 'JOSÉ', start_date: '2026-10-1' + i, status: 'pendente', concluded: perf === 'executada' ? 1 : 0, order_num: i, extra_fields: {registro_tipo: 'poco', status_perfuracao: perf, status_pagamento: pg, valor: 0}, created_at: agora, updated_at: agora}));
   const {page, errors} = await boot(browser, {width: W, seed});
   page.setDefaultTimeout(8000);
 
@@ -217,6 +222,28 @@ async function noOverflow(page, where) {
   await noOverflow(page, 'contas no chat');
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
   await page.screenshot({path: `${SHOTS}/3d-contas-${W}.png`});
+  // 3e) Poços: "PDF de poços perfurados e não pagos" traz SÓ as executadas com pagamento pendente, e o filtro
+  //     aparece no topo do chat e do PDF com os nomes dos filtros da tela de poços.
+  await page.evaluate(() => { const API = window.jspdf.jsPDF.API, orig = API.text; window.__pdfTextos = []; API.text = function (t, ...r) { window.__pdfTextos.push([].concat(t).join(' ')); return orig.call(this, t, ...r); }; window.__pdfTextoOrig = orig; });
+  await perguntaNoBotao('PDF de poços perfurados e não pagos', /PDF PRONTO|RELATÓRIO PRONTO/);
+  await page.waitForFunction(() => /PDF PRONTO/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''), null, {timeout: 20000});
+  const relP = await page.evaluate(() => [...document.querySelectorAll('.ajr-chat .ajr-msg')].reverse().find(m => /Perfuração de Poços/.test(m.textContent) && /Filtro/.test(m.textContent))?.textContent || '');
+  assert.match(relP, /Filtro:\s*Situação da perfuração: Executadas · Situação do pagamento: Pagamento pendente/, 'poços: filtro no topo do chat');
+  assert.match(relP, /3 perfurações/, 'poços: quantidade errada');
+  assert.doesNotMatch(relP, /SÍTIO S|SÍTIO P/, 'poços: entrou solicitada ou paga');
+  const textosPdf = await page.evaluate(() => { const t = window.__pdfTextos; window.jspdf.jsPDF.API.text = window.__pdfTextoOrig; return t.join('\n'); });
+  assert.match(textosPdf, /RELATÓRIO DE PERFURAÇÃO DE POÇOS/, 'poços: não usou o PDF da tela de poços');
+  assert.match(textosPdf, /Situação da perfuração: Executadas · Situação do pagamento: Pagamento pendente/, 'poços: filtro no topo do PDF');
+  assert.match(textosPdf, /SÍTIO E0/); assert.match(textosPdf, /SÍTIO E2/);
+  assert.doesNotMatch(textosPdf, /SÍTIO S3|SÍTIO S4|SÍTIO P5|SÍTIO P6/, 'poços: PDF com perfuração fora do filtro');
+  const arqP = page.locator('.ajr-chat .ajr-msg:last-child .ajr-file');
+  assert.match(await arqP.innerText(), /RELATORIO-POCOS.*\.pdf/i);
+  assert.equal(baixou, false, 'o PDF de poços baixou sozinho');
+  assert.equal(await page.evaluate(() => typeof window.jspdf.jsPDF.API), 'object');
+  await settle(page);
+  await noOverflow(page, 'poços no chat');
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
+  await page.screenshot({path: `${SHOTS}/3e-pocos-${W}.png`});
   // "📊 Pedir um relatório" pergunta de onde, com opções em botões.
   await page.locator('.ajr-suggest [data-ajr="rel"]').click();
   await page.waitForFunction(() => /De qual lugar/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''));

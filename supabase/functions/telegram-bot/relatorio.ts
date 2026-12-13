@@ -4,7 +4,7 @@
 //  • Sem login ligado: os espaços de Demandas do alcance do cadastro de avisos (mesma regra de noAlcance).
 // Dados protegidos nunca saem: cadastros, contatos e documentos pessoais. A Secretaria da Mulher só sai para login ligado com acesso a ela.
 import {isSystemKey, isBlankValue} from '../../../js/record-fields.js';
-import {limitesUtc, norm, hojeRecife, br, noPeriodo, filtrosLabel, lerFiltros, lerPeriodo, lerFormato, acharAlvo, palavrasChave, type Periodo, type Filtro, type Situacao, type Formato} from './periodo.ts';
+import {limitesUtc, norm, hojeRecife, br, noPeriodo, filtrosLabel, lerFiltros, lerPeriodo, lerFormato, acharAlvo, palavrasChave, lerCondicoes, CAMPOS_POCOS, valorPoco, type Periodo, type Filtro, type Situacao, type Formato, type CampoFiltro, type Condicao} from './periodo.ts';
 
 type Rec = Record<string, any>;
 export const SITE = 'https://camposwebpersonal.github.io/gestao-atividades/';
@@ -164,12 +164,18 @@ export type Entendido =
   | {acao: 'continuar'; per?: string; f?: Filtro; fmt: Formato | null}
   | {acao: 'qual'; grupos: Grupo[]; per?: string; f?: Filtro; fmt: Formato | null}
   | {acao: 'pronto'; sel: Sel; fmt: Formato | null};
+const pedidoDe = (txt: string) => String(txt || '').slice(0, 300);
 /** Entende um pedido escrito ("saneamento novembro só pendentes pdf") só com o que a pessoa pode ver. Sem banco: testável. */
 export function entender(txt: string, grupos: Grupo[], temUltima = false, now = Date.now()): Entendido {
   const {f, resto} = lerFiltros(txt);
   const per0 = lerPeriodo(txt, now), fmt0 = lerFormato(txt);
   // "contas de água de Henrique Dias a pagar": vai direto para o Controle de Contas (e não para espaços de demandas com "água").
-  if (RE_CONTAS.test(' ' + norm(txt) + ' ')) {
+  // "Seguro" sozinho só vai para as contas quando o pedido não aponta outro espaço ("veículos da educação sem seguro" é o
+  // campo SEGURO dos veículos, não o Controle de Contas).
+  const nTxt = ' ' + norm(txt) + ' ';
+  const seguroDeOutro = !/ (contas?|faturas?|boletos?) /.test(nTxt) && / seguros? /.test(nTxt)
+    && acharAlvo(resto, grupos.filter(g => g.tipo !== 'contas').map(g => ({id: g.id, name: g.name, secId: g.secId})), []).grupos.length === 1;
+  if (RE_CONTAS.test(nTxt) && !seguroDeOutro) {
     const contas = grupos.filter(g => g.tipo === 'contas');
     if (!contas.length) return {acao: 'sem_acesso', modulo: 'contas'};
     const ff: Filtro = {...f};
@@ -192,7 +198,7 @@ export function entender(txt: string, grupos: Grupo[], temUltima = false, now = 
   const temF = Object.keys(f).length > 0; let ff: Filtro | undefined = temF ? f : undefined;
   if (!alvo.grupos.length && !alvo.secretaria) {
     // "e o mês passado?" / "só os atrasados": sem área nova no pedido, vale a última escolha. Área desconhecida não reaproveita nada.
-    if ((per || temF) && temUltima && !palavrasChave(resto).length) return {acao: 'continuar', per: per?.code, f: ff, fmt};
+    if ((per || temF) && temUltima && !palavrasChave(resto).length) return {acao: 'continuar', per: per?.code, f: ff ? {...ff, pedido: pedidoDe(txt)} : ff, fmt};
     // Pediu uma área que existe no site, mas que esta pessoa ainda não vê pelo bot (frota, extintores, estoque).
     const n = ' ' + norm(txt) + ' ';
     for (const [mod, re] of RE_MODULOS) if (re.test(n) && !grupos.some(g => g.secId === 'mod:' + mod)) return {acao: 'sem_acesso', modulo: mod};
@@ -209,6 +215,8 @@ export function entender(txt: string, grupos: Grupo[], temUltima = false, now = 
   if (ff && ff.tipo && !tipos.has('contas')) delete ff.tipo;
   if (ff && ff.req && !tipos.has('estoque')) delete ff.req;
   if (ff && !Object.keys(ff).length) ff = undefined;
+  // Um espaço só: a frase vai junto para as condições pelos campos dele ("perfurados e não pagos") — lidas ao montar.
+  if (g && (grupos.find(x => x.id === g.id)?.tipo || 'itens') === 'itens') ff = {...(ff || {}), pedido: pedidoDe(txt)};
   const sel: Sel = g ? {sec: g.secId || undefined, grp: g.id, per: per?.code, f: ff} : {sec: alvo.secretaria!.id, grp: '*', per: per?.code, f: ff};
   // Extintores: sempre a situação atual.
   if (escolhidos(grupos, sel).some(x => x.id === EXTINTORES_ID)) { sel.grp = EXTINTORES_ID; sel.per = 'tudo'; }
@@ -312,8 +320,13 @@ export function arvoreSubitens(ss: Rec[], hoje: string): Map<string, SubLinha[]>
 
 export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Date.now(), f: Filtro = {}): Promise<Relatorio> {
   const ids = grupos.map(g => g.id), umGrupo = grupos.length === 1;
+  // Perfuração de Poços: o relatório é dos poços, com os filtros da tela de poços (Ricardo, 13/12/2026).
+  if (umGrupo && await ehPocos(db, ids[0])) return montarPocos(db, grupos[0], p, now, f);
+  // Condições pelos campos de escolha do espaço ("água desligada", "seguro em aberto"): todas juntas (E).
+  const conds = umGrupo && f.pedido ? lerCondicoes(f.pedido, await camposDoGrupo(db, ids[0], !!grupos[0].mulher)) : [];
+  if (conds.length) f = {...f, conds, sit: f.sit === 'late' ? 'late' : undefined}; // "não pagos" vira a condição do campo, não "pendentes"
   const {desde, ate} = limitesUtc(p);
-  const filtrado = !!(f.sit || f.resp || f.busca || (f.campo && f.valor));
+  const filtrado = !!(f.sit || f.resp || f.busca || (f.campo && f.valor) || conds.length);
   const daMulherId = new Set(grupos.filter(g => g.mulher).map(g => g.id)), lib = (r: Rec) => daMulherId.has(r.atividade_id);
   const ler = (l: string[]) => todas(() => {
     let q = db.from('items').select('id,atividade_id,description,status,concluded,conclusion_date,deadline_date,responsaveis,observacao,extra_fields' + AUD).in('atividade_id', l);
@@ -329,6 +342,7 @@ export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Da
     if (!casaSit(situacao(r, hoje).tom, Number(r.concluded) === 1, f.sit)) return false;
     if (f.resp && !contem(f.resp, [r.responsaveis])) return false;
     if (f.campo && f.valor && !contem(f.valor, [val(ef, f.campo)])) return false;
+    if (conds.length && !batemTodas(conds, c => valoresCampo(ef, c.key.slice(3)))) return false;
     if (f.busca && !contem(f.busca, [r.description, r.observacao, r.responsaveis, ...Object.entries(ef).filter(([k, v]) => !isSensivel(k, lib(r)) && typeof v !== 'object').map(([, v]) => v)])) return false;
     return true;
   });
@@ -408,6 +422,93 @@ export async function montarItens(db: any, grupos: Grupo[], p: Periodo, now = Da
     secretaria: secs.length === 1 ? secs[0] : `${secs.length} áreas`, linhas, colunas, umGrupo,
     link: umGrupo ? `${SITE}#activity/${encodeURIComponent(grupos[0].id)}` : SITE,
   });
+}
+
+// ── condições pelos campos do espaço (mesma leitura do Pepe do site: js/ajuda-relatorio.js › camposDo) ──
+const opcoesTpl = (o: unknown): string[] => {
+  for (let k = 0; k < 3 && typeof o === 'string'; k++) { try { o = JSON.parse(o as string); } catch (_) { break; } }
+  return Array.isArray(o) ? [...new Set(o.map(v => String(v ?? '').trim()).filter(Boolean))] : [];
+};
+/** Campos de escolha (lista/caixinhas) do espaço, com 2 a 30 opções: são os filtros que o sistema oferece. */
+export function camposDeModelos(tpl: Rec[], lib = false, ja: Set<string> = new Set()): CampoFiltro[] {
+  const out: CampoFiltro[] = [];
+  for (const t of tpl) {
+    if (!/combobox|checkbox|select|radio/.test(String(t.field_type || ''))) continue;
+    const k = norm(t.field_name), valores = opcoesTpl(t.options);
+    if (!k || ja.has(k) || isSensivel(t.field_name, lib) || valores.length < 2 || valores.length > 30) continue;
+    ja.add(k); out.push({key: 'ef:' + t.field_name, rotulo: String(t.field_name).trim(), valores});
+  }
+  return out;
+}
+async function camposDoGrupo(db: any, id: string, lib = false, ja?: Set<string>): Promise<CampoFiltro[]> {
+  const {data} = await db.from('field_templates').select('field_name,field_type,options,order_num').eq('atividade_id', id).order('order_num');
+  return camposDeModelos(data || [], lib, ja);
+}
+/** Valores gravados num campo (lista de caixinhas vira vários; nome do campo sem diferença de acento/maiúscula). */
+export function valoresCampo(ef: Rec, nome: string): string[] {
+  const k = norm(nome);
+  for (const [kk, v0] of Object.entries(ef || {})) {
+    if (norm(kk) !== k || v0 === null || v0 === undefined) continue;
+    let v: any = v0;
+    if (typeof v === 'string' && /^\s*\[/.test(v)) { try { v = JSON.parse(v); } catch (_) { /* texto comum */ } }
+    const l = Array.isArray(v) ? v : typeof v === 'object' ? [v.label ?? v.value ?? ''] : [v];
+    return l.map(x => String(x ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  }
+  return [];
+}
+export const batemTodas = (conds: Condicao[], valores: (c: Condicao) => string[]) =>
+  conds.every(c => valores(c).some(v => c.valores.some(x => norm(x) === norm(v))));
+
+// ── Perfuração de Poços: um poço por linha, com os filtros da tela de poços ──
+const ROT_POCOS: Rot = {itens: 'perfurações', um: 'perfuração', done: 'executadas', pend: 'solicitadas', late: 'atrasadas', secPend: 'Solicitadas (a executar)', secDone: 'Executadas', grupo: 'Perfurador', nome: 'Poço', criado: 'Data', porGrupo: 'Por perfurador'};
+async function ehPocos(db: any, id: string) {
+  try {
+    const {data} = await db.from('atividades').select('*').eq('id', id).maybeSingle();
+    return !!data && (Number(data.controle_pocos) === 1 || Number(extraOf(data).controle_pocos) === 1);
+  } catch (_) { return false; }
+}
+/** Ordem dos poços na tela (poco_order; sem ela, data de início e ordem de lançamento). */
+export const ordemPocos = (a: Rec, b: Rec) => {
+  const ao = extraOf(a).poco_order, bo = extraOf(b).poco_order, an = ao === null || ao === undefined ? Infinity : Number(ao), bn = bo === null || bo === undefined ? Infinity : Number(bo);
+  return (an === bn ? 0 : an - bn) || String(a.start_date || '').localeCompare(String(b.start_date || '')) || (Number(a.order_num) || 0) - (Number(b.order_num) || 0) || String(a.id).localeCompare(String(b.id));
+};
+/** Os poços do pedido, filtrados como no Pepe do site (js/ajuda-relatorio.js › pocosDoPedido). Sem banco: testável. */
+export function filtrarPocos(wells: Rec[], p: Periodo, f: Filtro, campos: CampoFiltro[]) {
+  const conds = f.pedido ? lerCondicoes(f.pedido, campos) : [];
+  const dia = (w: Rec) => String(w.start_date || w.created_at || '').slice(0, 10);
+  let lista = wells.filter(w => extraOf(w).registro_tipo === 'poco').sort(ordemPocos);
+  const numero = new Map(lista.map((w, i) => [w.id, String(extraOf(w).numero || `POÇO ${i + 1}`)]));
+  if (p.from) lista = lista.filter(w => { const d = dia(w); return d && d >= p.from! && (!p.to || d <= p.to); });
+  lista = lista.filter(w => batemTodas(conds, c => { const ef = extraOf(w); const v = c.key.startsWith('ef:') ? valoresCampo(ef, c.key.slice(3)) : [valorPoco(ef, c.key)]; return v.filter(Boolean); }));
+  if (f.busca) lista = lista.filter(w => contem(f.busca!, [w.description, w.responsaveis, w.observacao, numero.get(w.id), ...Object.entries(extraOf(w)).filter(([k, v]) => !isSensivel(k) && typeof v !== 'object').map(([, v]) => v)]));
+  if (f.resp) lista = lista.filter(w => contem(f.resp!, [w.responsaveis, extraOf(w).solicitante]));
+  // Nos poços a "situação" é a da tela (perfuração e pagamento): "pendentes"/"concluídos" soltos não filtram (igual ao site).
+  return {lista, conds, numero, f: {...f, sit: undefined, conds} as Filtro};
+}
+async function montarPocos(db: any, g: Grupo, p: Periodo, now: number, f0: Filtro): Promise<Relatorio> {
+  const lib = !!g.mulher;
+  const its = await todas(() => db.from('items').select('id,description').eq('atividade_id', g.id).order('order_num'), 2000);
+  const nomeItem = new Map(its.map((i: Rec) => [i.id, String(i.description || '').trim()]));
+  const ws = its.length ? await porLotes(its.map((i: Rec) => i.id), l => todas(() => db.from('subitems').select('id,item_id,description,responsaveis,observacao,order_num,start_date,created_at,extra_fields').in('item_id', l).order('order_num'), 8000)) : [];
+  const campos = [...CAMPOS_POCOS, ...await camposDoGrupo(db, g.id, lib, new Set(CAMPOS_POCOS.map(c => norm(c.rotulo))))];
+  const {lista, numero, f} = filtrarPocos(ws, p, f0, campos);
+  const temStatus = lista.some(w => val(extraOf(w), 'STATUS DO POÇO')), temVazao = lista.some(w => val(extraOf(w), 'VAZÃO (LITROS / HORA)'));
+  const colunas = ['Solicitante', ...(temStatus ? ['Status do poço'] : []), ...(temVazao ? ['Vazão (L/h)'] : [])];
+  const linhas: Linha[] = lista.slice(0, LIMITE).map(w => {
+    const ef = extraOf(w), perf = valorPoco(ef, 'status_perfuracao'), pag = valorPoco(ef, 'status_pagamento');
+    const situacao = perf === 'solicitada' ? 'Solicitada (a executar)' : pag === 'pago' ? (day(ef.data_pagamento) ? `Pagamento realizado em ${day(ef.data_pagamento)}` : 'Pagamento realizado') : 'Pagamento pendente';
+    return {id: w.id, grupo: String(nomeItem.get(w.item_id) || ''), nome: cut(`${numero.get(w.id)} · ${String(w.description || '').trim() || 'Sem local'}`, 300),
+      criado: day(w.start_date) || dayRecife(w.created_at), situacao, tom: pag === 'pago' ? 'done' : perf === 'executada' ? 'doing' : 'pending',
+      concluido: perf === 'executada', prazo: day(ef.data_pagamento), responsavel: cut(semFone(w.responsaveis), 200),
+      campos: [cut(semFone(ef.solicitante), 120), ...(temStatus ? [cut(val(ef, 'STATUS DO POÇO'), 60)] : []), ...(temVazao ? [cut(val(ef, 'VAZÃO (LITROS / HORA)'), 30)] : [])],
+      link: `${SITE}#activity/${encodeURIComponent(g.id)}`};
+  });
+  const exec = lista.filter(w => valorPoco(extraOf(w), 'status_perfuracao') === 'executada').length;
+  const pend = lista.filter(w => valorPoco(extraOf(w), 'status_pagamento') === 'pendente').length;
+  const b = base('itens', ROT_POCOS, p, f);
+  return fechar({...b, filtros: b.filtros || 'Todas as perfurações', cortados: lista.length > LIMITE ? 1 : 0, semResponsavel: !linhas.some(l => l.responsavel),
+    extras: lista.length ? [`${exec} executada(s)`, `${pend} com pagamento pendente`] : [],
+    titulo: g.name, secretaria: g.secName, linhas, colunas, umGrupo: true, link: `${SITE}#activity/${encodeURIComponent(g.id)}`});
 }
 
 // ── controle de contas (água, luz, seguros) ──

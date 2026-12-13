@@ -745,6 +745,15 @@
     window.closeModal();window.gerarPdfPocos(null,{incluirFotos:incluir,wellIds});
   };
 
+  // Pepe (site e relatórios pedidos por frase): campos de situação com os MESMOS nomes dos filtros desta tela,
+  // e o valor de cada poço do jeito que a tela filtra (pagamento pendente = executada e não paga).
+  window.pocosFiltroInfo=function(secId){
+    return {wells:orderedWells(secId||state.secId),numero:wellNumber,
+      campos:[{key:'status_perfuracao',rotulo:'Situação da perfuração',valores:['executada','solicitada'],nomes:{executada:'Executadas',solicitada:'Solicitadas (a executar)'},temas:['perfuracao','execucao','execut','perfur']},
+        {key:'status_pagamento',rotulo:'Situação do pagamento',valores:['pago','pendente'],nomes:{pago:'Pagamento realizado',pendente:'Pagamento pendente'},temas:['pagamento','quitacao']}],
+      valor:(p,key)=>key==='status_perfuracao'?drillingStatus(p):key==='status_pagamento'?(V(p,'status_pagamento')==='pago'?'pago':paymentPending(p)?'pendente':''):V(p,key)};
+  };
+
   window.gerarPdfPocos=async function(secId,options={}){
     if(secId)state.secId=secId;
     if(!window.jspdf?.jsPDF){window.toast('jsPDF não carregado','error');return;}
@@ -761,11 +770,13 @@
     const header=()=>{doc.setFillColor(245,252,245);doc.rect(0,0,W,HDR,'F');doc.setFillColor(20,82,20);doc.rect(0,0,6,HDR,'F');doc.setFillColor(110,192,46);doc.rect(0,HDR-3,W,3,'F');if(logo){let h=22,w=h*(logo.w/logo.h);if(w>30){w=30;h=w/(logo.w/logo.h);}doc.addImage(logo.d,'PNG',W-mx-w,3+(23-h)/2,w,h,'pw_logo_h','FAST');}sf(14,true,[20,82,20]);doc.text('RELATÓRIO DE PERFURAÇÃO DE POÇOS',mx+8,13);sf(7.5,false,[30,123,30]);doc.text('Prefeitura Municipal de Sertânia — PE  •  Controle de Atendimentos  •  '+new Date().toLocaleDateString('pt-BR'),mx+8,22);};
     const footer=()=>{doc.setFillColor(20,82,20);doc.rect(0,H-FTR,W,FTR,'F');doc.setFillColor(110,192,46);doc.rect(0,H-FTR,W,2,'F');if(logo){let h=10,w=h*(logo.w/logo.h);doc.addImage(logo.d,'PNG',mx,H-FTR+3,w,h,'pw_logo_f','FAST');}sf(7,true,[210,250,210]);doc.text('PREFEITURA MUNICIPAL DE SERTÂNIA — PE',mx+17,H-FTR+8);sf(6.5,false,[190,240,190]);doc.text('Sertânia — PE  |  (87) 3841-1156  |  www.sertania.pe.gov.br',W/2,H-FTR+12,{align:'center'});};
     header();footer();
+    // Filtro aplicado (pedido ao Pepe): no topo, com os nomes dos filtros desta tela.
+    if(options.filtroLabel){const L=doc.splitTextToSize(String(options.filtroLabel),W-mx*2-24).slice(0,2);doc.setFillColor(232,247,238);doc.setDrawColor(167,220,188);doc.roundedRect(mx,33,W-mx*2,7.5,1.2,1.2,'FD');doc.setFillColor(21,132,91);doc.rect(mx,33,0.9,7.5,'F');sf(7.6,true,[15,50,40]);doc.text('Filtro:',mx+2.6,37.6);sf(7.6,false,[15,50,40]);doc.text(L[0],mx+14,37.6);}
     const paid=wells.filter(p=>V(p,'status_pagamento')==='pago'),pending=wells.filter(paymentPending),valuedWells=wells.filter(valuesEnabledForWell),showValues=valuedWells.length>0,total=valuedWells.reduce((a,p)=>a+Number(V(p,'valor',0)||0),0),pendVal=pending.filter(valuesEnabledForWell).reduce((a,p)=>a+Number(V(p,'valor',0)||0),0);
     const requested=wells.filter(p=>drillingStatus(p)==='solicitada'),executed=wells.filter(p=>drillingStatus(p)==='executada');
     const cards=[['SOLICITADAS',String(requested.length),[217,119,6]],['EXECUTADAS',String(executed.length),[16,185,129]],['PAGAMENTOS PENDENTES',String(pending.length),[194,65,12]]];
     if(showValues)cards.push(['VALOR PENDENTE',money(pendVal),[220,120,20]]);
-    const cw=(W-mx*2-3*(cards.length-1))/cards.length;cards.forEach((c,i)=>{const x=mx+i*(cw+3);doc.setFillColor(248,250,252);doc.setDrawColor(210,225,215);doc.roundedRect(x,top,cw,8,1.2,1.2,'FD');doc.setFillColor(...c[2]);doc.rect(x,top,0.9,8,'F');sf(9.5,true,c[2]);doc.text(c[1],x+2.6,top+5.4);sf(5.8,false,[100,116,139]);doc.text(c[0],x+cw-2,top+5.2,{align:'right'});});
+    const ct=top+(options.filtroLabel?9:0);const cw=(W-mx*2-3*(cards.length-1))/cards.length;cards.forEach((c,i)=>{const x=mx+i*(cw+3);doc.setFillColor(248,250,252);doc.setDrawColor(210,225,215);doc.roundedRect(x,ct,cw,8,1.2,1.2,'FD');doc.setFillColor(...c[2]);doc.rect(x,ct,0.9,8,'F');sf(9.5,true,c[2]);doc.text(c[1],x+2.6,ct+5.4);sf(5.8,false,[100,116,139]);doc.text(c[0],x+cw-2,ct+5.2,{align:'right'});});
     const meaningfulDriller=p=>{const name=drillerName(p.item_id);return name&&normalizedLabel(name)!=='NAO INFORMADO';};
     const showDriller=wells.some(meaningfulDriller),showPaymentDate=wells.some(p=>Boolean(V(p,'data_pagamento')));
     const columns=[
@@ -784,7 +795,7 @@
     const tableHead=columns.map(column=>column.label),body=wells.map(p=>columns.map(column=>column.value(p)));
     const statusColumn=columns.findIndex(column=>column.key==='payment'),totalWeight=columns.reduce((sum,column)=>sum+column.weight,0);
     const columnStyles=Object.fromEntries(columns.map((column,index)=>[index,{cellWidth:253*column.weight/totalWeight,...(column.align?{halign:column.align}:{})}]));
-    doc.autoTable({startY:top+11,tableWidth:253,head:[tableHead],body,margin:{left:mx,right:mx,top,bottom:H-(bottom-1)},styles:{fontSize:7,cellPadding:1.8,overflow:'linebreak',textColor:[30,41,59],lineColor:[203,213,225],lineWidth:.1},headStyles:{fillColor:[13,34,64],textColor:[255,255,255],fontStyle:'bold',fontSize:7},alternateRowStyles:{fillColor:[248,252,248]},columnStyles,didParseCell:d=>{if(d.section==='body'&&d.column.index===statusColumn){const paid=String(d.cell.raw)==='PAGO';d.cell.styles.textColor=paid?[5,150,105]:[217,119,6];d.cell.styles.fontStyle='bold';}},didDrawPage:d=>{if(d.pageNumber>1)header();footer();}});
+    doc.autoTable({startY:ct+11,tableWidth:253,head:[tableHead],body,margin:{left:mx,right:mx,top,bottom:H-(bottom-1)},styles:{fontSize:7,cellPadding:1.8,overflow:'linebreak',textColor:[30,41,59],lineColor:[203,213,225],lineWidth:.1},headStyles:{fillColor:[13,34,64],textColor:[255,255,255],fontStyle:'bold',fontSize:7},alternateRowStyles:{fillColor:[248,252,248]},columnStyles,didParseCell:d=>{if(d.section==='body'&&d.column.index===statusColumn){const paid=String(d.cell.raw)==='PAGO';d.cell.styles.textColor=paid?[5,150,105]:[217,119,6];d.cell.styles.fontStyle='bold';}},didDrawPage:d=>{if(d.pageNumber>1)header();footer();}});
     let y=doc.lastAutoTable.finalY+5;
     if(showDriller){
       if(y+24>bottom){doc.addPage();header();footer();y=top;}

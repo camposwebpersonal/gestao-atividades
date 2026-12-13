@@ -26,11 +26,12 @@ function monthOf(item) {
 }
 
 /** Filtra itens e subitens conforme a escolha (situação, um a um e filtros de período/campo). */
-export function applyPdfScope(items, subitems, {scope = 'todos', pickIds = null, filters = null} = {}) {
+export function applyPdfScope(items, subitems, {scope = 'todos', pickIds = null, pickSubIds = null, filters = null} = {}) {
   if (filters && filtersActive(filters)) ({items, subitems} = applyFilters(items, subitems, filters));
   const done = r => recordIsCompleted(r);
   const keepSub = s => scope === 'todos' || (scope === 'andamento' ? !done(s) : done(s));
   let subs = subitems.filter(keepSub);
+  if (pickSubIds) subs = subs.filter(s => pickSubIds.has(s.id)); // Pepe: só os subitens que batem com o pedido
   let list = items.filter(item => {
     if (pickIds && !pickIds.has(item.id)) return false;
     if (scope === 'todos') return true;
@@ -229,6 +230,6 @@ export function readPdfPicker(host) {
 }
 
 /** Há algum recorte (situação, um a um ou filtro)? */
-export const pickActive = o => !!(o && (o.pickIds || (o.scope && o.scope !== 'todos') || (o.filters && filtersActive(o.filters))));
+export const pickActive = o => !!(o && (o.pickIds || o.pickSubIds || (o.scope && o.scope !== 'todos') || (o.filters && filtersActive(o.filters))));
 
 if (typeof window !== 'undefined') window.pdfPicker = {render: renderPdfPicker, read: readPdfPicker, apply: applyPdfScope, active: pickActive};
