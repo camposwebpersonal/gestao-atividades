@@ -1,5 +1,6 @@
 // Robozinho "PRECISA DE AJUDA?": aparece em toda tela, cabe no celular/tablet/computador,
-// abre a tela do assistente, responde, leva direto às telas, destaca botões e só mostra o que o usuário pode abrir.
+// abre a tela do assistente como um chat (boas-vindas + atalhos), responde com cartões bem destacados,
+// entrega relatório no chat (resumo + PDF do próprio site), leva direto às telas, destaca botões e só mostra o que o usuário pode abrir.
 // Uso: python3 -m http.server 8090 e NODE_PATH=$(npm root -g) W=390 node tests/ajuda-robo.browser.cjs  (W=768, W=1366)
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
@@ -24,7 +25,10 @@ async function noOverflow(page, where) {
 
 (async () => {
   const browser = await chromium.launch();
-  const seed = {atividades: [{id: 'g9', name: 'MANUTENÇÃO DE ESTRADAS', demanda_secretaria_id: 'sec2', order_num: 9, extra_fields: {modulo: 'atendimentos'}, created_at: new Date().toISOString(), updated_at: new Date().toISOString()}]};
+  const agora = new Date().toISOString(), diasAtras = n => new Date(Date.now() - n * 864e5).toISOString();
+  const seed = {atividades: [{id: 'g9', name: 'MANUTENÇÃO DE ESTRADAS', demanda_secretaria_id: 'sec2', order_num: 9, extra_fields: {modulo: 'atendimentos'}, created_at: agora, updated_at: agora}],
+    items: [{id: 'e1', atividade_id: 'g9', description: 'ESTRADA DO SÍTIO RIACHO — BURACOS', status: 'pendente', concluded: 0, order_num: 0, extra_fields: {}, created_at: diasAtras(20), updated_at: agora},
+      {id: 'e2', atividade_id: 'g9', description: 'ESTRADA DA CAROALINA — PATROL', status: 'concluido', concluded: 1, conclusion_date: diasAtras(2), order_num: 1, extra_fields: {}, created_at: diasAtras(9), updated_at: agora}]};
   const {page, errors} = await boot(browser, {width: W, seed});
   page.setDefaultTimeout(8000);
 
@@ -46,8 +50,15 @@ async function noOverflow(page, where) {
   const win = page.locator('.ajr-win');
   await win.waitFor({state: 'visible'});
   await settle(page);
-  assert.match(await page.locator('#ajr-title').innerText(), /^(Bom dia|Boa tarde|Boa noite)/);
-  assert.ok(await page.locator('.ajr-chat .ajr-gesto').count() >= 2, 'boas-vindas sem os cartões de gestos');
+  // Tela de chat: a primeira mensagem dá as boas-vindas, pergunta o que a pessoa deseja e oferece relatório.
+  assert.equal((await page.locator('#ajr-title').innerText()).trim(), 'Assistente do site');
+  const boasVindas = page.locator('.ajr-chat .ajr-msg').first();
+  assert.match(await boasVindas.locator('h4').innerText(), /^(Bom dia|Boa tarde|Boa noite)/);
+  assert.match(await boasVindas.innerText(), /O que você deseja fazer\?[\s\S]*relatório/);
+  assert.ok(await boasVindas.locator('.ajr-quick .ajr-chip').count() >= 4, 'boas-vindas sem os atalhos em botões');
+  assert.ok(await boasVindas.locator('.ajr-chip', {hasText: 'Pedir um relatório'}).count() === 1, 'boas-vindas sem "Pedir um relatório"');
+  assert.ok(await page.locator('.ajr-chat .ajr-examples .ajr-ex').count() >= 2, 'sem exemplos do que escrever');
+  assert.equal(await page.locator('.ajr-here, .ajr-tabs').count(), 0, 'faixa e abas antigas ainda aparecem');
   const wb = await win.boundingBox();
   assert.ok(wb.width <= vp.width + 1 && wb.height <= vp.height + 1, 'assistente maior que a tela');
   if (W <= 640) assert.ok(wb.width >= vp.width - 1, 'no celular o assistente ocupa a tela inteira');
@@ -99,6 +110,10 @@ async function noOverflow(page, where) {
   assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-btn', {hasText: 'Procurar'}).count() >= 1, 'sem caminho quando não sabe responder');
   await perguntaNoBotao('obrigado', /Por nada/);
   await perguntaNoBotao('oi', /Que bom ter você/);
+  // Resultado bem destacado: cartão com faixa colorida e botão "Abrir" cheio.
+  await perguntaNoBotao('estradas', /Achei/);
+  assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-res-head h4').count() === 1, 'resultado sem destaque');
+  assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-hit [data-rel="grupo"]').count() >= 1, 'grupo encontrado sem "📊 Relatório"');
   await page.fill('.ajr-ask input', '   ');
   await press();
   await page.locator('.ajr-ask-hint').waitFor({state: 'visible'});
@@ -110,9 +125,42 @@ async function noOverflow(page, where) {
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-win'))), []);
   await page.screenshot({path: `${SHOTS}/3-conversa-${W}.png`});
 
+  // 3c) Relatório no chat: resumo visual na hora e o PDF do próprio site (com o timbre) entregue ali mesmo, sem baixar sozinho.
+  let baixou = false;
+  page.on('download', () => { baixou = true; });
+  await perguntaNoBotao('relatório de manutenção de estradas', /RELATÓRIO PRONTO/);
+  const rel = page.locator('.ajr-chat .ajr-msg:last-child .ajr-rel');
+  assert.match(await rel.locator('h4').innerText(), /MANUTENÇÃO DE ESTRADAS/);
+  assert.equal(await rel.locator('.ajr-kpi').count(), 4, 'relatório sem os números grandes');
+  assert.match(await rel.locator('.ajr-rel-frase').innerText(), /2 pedidos/);
+  await settle(page);
+  await noOverflow(page, 'relatório');
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
+  await page.screenshot({path: `${SHOTS}/3b-relatorio-${W}.png`});
+  await perguntaNoBotao('pendentes de manutenção de estradas em pdf', /RELATÓRIO PRONTO|PDF PRONTO/);
+  await page.waitForFunction(() => /PDF PRONTO/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''), null, {timeout: 15000});
+  const arq = page.locator('.ajr-chat .ajr-msg:last-child .ajr-file');
+  assert.match(await arq.innerText(), /\.pdf/i);
+  const href = await page.locator('.ajr-chat .ajr-msg:last-child a.ajr-btn').first().getAttribute('href');
+  assert.match(href || '', /^blob:/, 'PDF sem link para abrir');
+  const tam = await page.evaluate(async u => (await (await fetch(u)).blob()).size, href);
+  assert.ok(tam > 2000, 'PDF vazio: ' + tam);
+  assert.equal(baixou, false, 'o PDF baixou sozinho em vez de aparecer no chat');
+  assert.equal(await page.evaluate(() => typeof window.jspdf.jsPDF.API), 'object', 'gerador de PDF do site não voltou ao normal');
+  await settle(page);
+  await noOverflow(page, 'pdf no chat');
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
+  await page.screenshot({path: `${SHOTS}/3c-pdf-${W}.png`});
+  // "📊 Pedir um relatório" pergunta de onde, com opções em botões.
+  await page.locator('.ajr-suggest [data-ajr="rel"]').click();
+  await page.waitForFunction(() => /De qual lugar/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''));
+  await page.locator('.ajr-chat .ajr-msg:last-child [data-rel="alvo"]', {hasText: 'MANUTENÇÃO DE ESTRADAS'}).click();
+  await page.waitForFunction(() => /RELATÓRIO PRONTO/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''));
+
   // 4) "Ir direto para": filtra e leva à tela.
-  await page.locator('.ajr-chat .ajr-gesto', {hasText: 'Ir para uma área'}).first().click();
+  await page.locator('.ajr-suggest [data-tab="ir"]').click();
   await page.waitForFunction(() => document.querySelector('.ajr-win').dataset.tab === 'ir');
+  assert.ok(await page.locator('.ajr-side .ajr-back').isVisible(), 'sem "Voltar à conversa"');
   await page.fill('.ajr-side .ajr-filter', 'mapa');
   await page.locator('.ajr-side .ajr-place', {hasText: 'Mapa geral'}).first().click();
   await page.locator('.ajr-ov').waitFor({state: 'hidden'});
@@ -123,7 +171,7 @@ async function noOverflow(page, where) {
   await page.waitForSelector('.activity-create-primary', {state: 'visible'});
   await page.waitForTimeout(400);
   await fab.click();
-  await page.click('.ajr-here [data-ajr="dicas"]');
+  await page.click('.ajr-suggest [data-ajr="dicas"]');
   const dica = page.locator('.ajr-chat .ajr-btn', {hasText: 'Criar item'}).last();
   await dica.click();
   const ring = page.locator('.ajr-spot');
@@ -141,7 +189,7 @@ async function noOverflow(page, where) {
 
   // 6) Tour da tela anda e termina.
   await fab.click();
-  await page.click('.ajr-here [data-ajr="tour"]');
+  await page.locator('.ajr-chat [data-ajr="tour"]').first().click();
   await page.locator('.ajr-spot-tip').waitFor({state: 'visible'});
   await page.click('.ajr-spot-tip [data-spot="next"]');
   await page.locator('.ajr-spot-tip').waitFor({state: 'visible'});
@@ -164,6 +212,10 @@ async function noOverflow(page, where) {
   const places = await page.evaluate(() => window.ajudaRobo.places());
   assert.ok(places.includes('SECRETARIA DE AGRICULTURA') && places.includes('MANUTENÇÃO DE ESTRADAS'), 'restrito: ' + places.join(' | '));
   for (const proibido of ['SECRETARIA DE SAÚDE', 'MANUTENÇÃO DE UBS', 'Administração', 'Lixeira', 'Avisos']) assert.ok(!places.includes(proibido), 'restrito vê ' + proibido);
+  const grupos = await page.evaluate(() => window.ajudaRobo._acesso().grupos.map(g => g.id));
+  assert.deepEqual(grupos, ['g9'], 'restrito: relatório enxerga grupos demais: ' + grupos);
+  const relUbs = await page.evaluate(() => window.ajudaRelatorio.responder('relatório de manutenção de ubs')?.html || '');
+  assert.ok(!/RELATÓRIO PRONTO/.test(relUbs) || !/MANUTENÇÃO DE UBS/.test(relUbs), 'restrito recebe relatório de grupo que não pode ver');
   const ids = await page.evaluate(() => window.ajudaRobo.answer('criar usuário e liberar acesso'));
   assert.ok(!ids.includes('usuarios'), 'restrito recebe resposta de administração');
 

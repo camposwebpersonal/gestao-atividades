@@ -46,3 +46,51 @@ assert.match(textoEscolha(R, {pacotes: [], imgs: 0, pdfs: 0}), /Nenhum lançamen
 assert.match(textoEscolha(R, lista), /Encontrei anexos em <b>2 lançamentos<\/b>/);
 assert.deepEqual(ordem(R).map(l => l.id), ['a', 'b']);
 console.log('telegram-anexos ok');
+
+// ── listar: fotos da galeria + cofre de anexos (item, subitem e um arquivo que serve dois lançamentos) ──
+{
+  const {listar, legendaArquivo} = await import('../supabase/functions/telegram-bot/anexos.ts');
+  const T = {
+    entity_images: [{id: 1, entity_id: 'i1', imgbb_url: 'https://i.ibb.co/a.jpg', title: 'Antes', order_num: 0, created_at: '2026-12-01', entity_type: 'item'}],
+    anexo_links: [
+      {entidade: 'item', entidade_id: 'i1', anexo_id: 'A', pagina: null},
+      {entidade: 'subitem', entidade_id: 's2', anexo_id: 'B', pagina: 2},
+      {entidade: 'item', entidade_id: 'i1', anexo_id: 'C', pagina: null}, {entidade: 'item', entidade_id: 'i2', anexo_id: 'C', pagina: null},
+      {entidade: 'item', entidade_id: 'fora', anexo_id: 'D', pagina: null},
+    ],
+    subitems: [{id: 's2', item_id: 'i2', description: 'Troca do cano'}],
+    anexos: [{id: 'A', path: 'g/2026/12/a.pdf', nome: 'Laudo.pdf', mime: 'application/pdf'}, {id: 'B', path: 'g/2026/12/b.jpg', nome: 'cano.jpg', mime: 'image/jpeg'},
+      {id: 'C', path: 'g/2026/12/c.pdf', nome: 'Nota fiscal.pdf', mime: 'application/pdf'}, {id: 'D', path: 'x', nome: 'x.pdf', mime: 'application/pdf'}],
+  };
+  const db = {from(t) {
+    const f = [];
+    const q = {select: () => q, limit: () => q, eq: (c, v) => (f.push(r => r[c] === v), q), in: (c, vs) => (f.push(r => vs.includes(String(r[c]))), q),
+      then: (ok) => ok({data: (T[t] || []).filter(r => f.every(fn => fn(r))), error: null})};
+    return q;
+  }};
+  const r = {tipo: 'itens', rot: {criado: 'Aberto em'}, titulo: 'Água', semPeriodo: false, periodo: {label: 'Dezembro'},
+    linhas: [L('i1'), L('i2', {concluido: true, tom: 'done', situacao: 'Concluído'})]};
+  const l = await listar(db, r);
+  assert.equal(l.imgs, 2); assert.equal(l.pdfs, 2); // a foto da galeria, a do subitem; o laudo e a nota (uma vez só)
+  assert.deepEqual(l.pacotes.map(p => p.linhas.map(x => x.id).join('+')), ['i1', 'i1+i2', 'i2']);
+  assert.ok(!l.pacotes.some(p => p.anexos.some(a => a.nome === 'x.pdf'))); // anexo de lançamento fora do relatório não sai
+  const capS = legenda(l.pacotes[2], 3, r);
+  assert.match(capS, /Inclui anexos de subitens: Troca do cano/);
+  assert.match(legenda(l.pacotes[1], 2, r), /Anexo de 2 lançamentos/);
+  assert.match(legendaArquivo(l.pacotes[2].anexos[0]), /Subitem: Troca do cano[\s\S]*Página 2/);
+}
+
+// ── aviso de espaço ──
+{
+  const A = await import('../supabase/functions/telegram-bot/armazenamento.ts');
+  assert.equal(A.nivel(69.9), 0); assert.equal(A.nivel(70), 70); assert.equal(A.nivel(85), 80); assert.equal(A.nivel(99), 90);
+  const agora = Date.parse('2026-12-13T12:00:00Z');
+  assert.equal(A.deveAvisar(70, null, agora), true);
+  assert.equal(A.deveAvisar(70, {nivel: 70, em: '2026-12-12T11:00:00Z'}, agora), false);
+  assert.equal(A.deveAvisar(80, {nivel: 70, em: '2026-12-12T11:00:00Z'}, agora), true);
+  assert.equal(A.deveAvisar(70, {nivel: 70, em: '2026-12-05T11:00:00Z'}, agora), true);
+  assert.equal(A.deveAvisar(0, null, agora), false);
+  const t = A.textoAlerta({arquivos: 0.75 * 1024 ** 3, banco: 100 * 1024 ** 2}, 'https://exemplo/');
+  assert.match(t, /Espaço do site em 75%/); assert.match(t, /O espaço de arquivos do plano grátis passou/); assert.match(t, /Banco: <b>20%/);
+}
+console.log('telegram-anexos ok');
