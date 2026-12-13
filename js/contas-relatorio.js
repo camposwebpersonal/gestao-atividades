@@ -24,24 +24,28 @@
   const mesLabel = c => { const n = mesNum(c); return n ? `${MESES[n - 1]}/${ano(c)}` : (c.mes_ano || '—'); };
   const isPago = c => c.pago === true || c.pago === 'true' || c.pago === 1;
 
-  /** Monta a árvore secretaria → locais → contas, já filtrada. */
-  function build(secId) {
-    const st = state.get(secId) || {};
-    const busca = norm(document.getElementById('cc-busca')?.value || '').split(' ').filter(Boolean);
-    const pagoF = document.getElementById('cc-filtro-pago')?.value || '';
+  /** Monta a árvore secretaria → locais → contas, já filtrada.
+   *  o (opcional, usado pelo Pepe): {busca, pago:''|'pago'|'pendente', ano, tipo, de:'AAAA-MM', ate:'AAAA-MM', periodo}
+   *  — com o, a tela e os filtros do topo são ignorados e ano/tipo vazios valem "todos". */
+  function build(secId, o) {
+    const st = o ? {} : (state.get(secId) || {});
+    const buscaTxt = o ? String(o.busca || '') : (document.getElementById('cc-busca')?.value || '');
+    const busca = norm(buscaTxt).split(' ').filter(Boolean);
+    const pagoF = o ? (o.pago || '') : (document.getElementById('cc-filtro-pago')?.value || '');
     const cats = (S().items || []).filter(i => i.atividade_id === secId);
     const catById = new Map(cats.map(c => [c.id, c]));
     const contas = (S().contas || []).filter(c => c.atividade_id === secId);
     const anos = [...new Set(contas.map(ano).filter(Boolean))].sort((a, b) => b.localeCompare(a));
     const tipos = [...new Set(contas.map(c => c.tipo || 'Outros'))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    const topAno = document.getElementById('cc-filtro-ano')?.value || '', topTipo = document.getElementById('cc-filtro-tipo')?.value || '';
-    const anoSel = st.ano ?? (topAno || anos[0] || ''), tipoSel = st.tipo ?? (topTipo || (tipos.includes('Luz') ? 'Luz' : ''));
+    const topAno = o ? '' : (document.getElementById('cc-filtro-ano')?.value || ''), topTipo = o ? '' : (document.getElementById('cc-filtro-tipo')?.value || '');
+    const anoSel = o ? String(o.ano || '') : (st.ano ?? (topAno || anos[0] || '')), tipoSel = o ? String(o.tipo || '') : (st.tipo ?? (topTipo || (tipos.includes('Luz') ? 'Luz' : '')));
     const byLocal = new Map();
     for (const c of contas) {
       if (anoSel && ano(c) !== anoSel) continue;
       if (tipoSel && (c.tipo || 'Outros') !== tipoSel) continue;
       if (pagoF === 'pago' && !isPago(c)) continue;
       if (pagoF === 'pendente' && isPago(c)) continue;
+      if (o && (o.de || o.ate)) { const k = `${ano(c)}-${String(mesNum(c)).padStart(2, '0')}`; if ((o.de && k < o.de) || (o.ate && k > o.ate)) continue; }
       if (!byLocal.has(c.subitem_id)) byLocal.set(c.subitem_id, []);
       byLocal.get(c.subitem_id).push(c);
     }
@@ -82,7 +86,7 @@
       obs: all.some(r => String(r.observacao ?? '').trim()),
     };
     const tot = {total: list.reduce((s, g) => s + g.total, 0), pago: list.reduce((s, g) => s + g.pago, 0), qtd: all.length, locais: list.reduce((s, g) => s + g.com.length, 0)};
-    return {list, anos, tipos, secNames, anoSel, tipoSel, secSel: st.sec || '', cols, tot, pagoF, busca: document.getElementById('cc-busca')?.value || ''};
+    return {list, anos, tipos, secNames, anoSel, tipoSel, secSel: st.sec || '', cols, tot, pagoF, busca: buscaTxt, periodo: o?.periodo || ''};
   }
 
   const headCells = cols => ['Mês/Ano', ...(cols.tipo ? ['Tipo'] : []), ...(cols.leitura ? ['Leitura'] : []), ...(cols.consumo ? ['Consumo (kWh)'] : []), ...(cols.venc ? ['Vencimento'] : []), ...(cols.pag ? ['Pagamento'] : []), 'Valor', 'Situação', ...(cols.obs ? ['Observações'] : [])];
@@ -200,18 +204,21 @@
     window.renderControleContas(secId);
   };
 
-  window.ccRelatorioPdf = async function (secId) {
-    if (!window.jspdf?.jsPDF) { window.toast?.('jsPDF não carregado', 'error'); return; }
+  // Dados do relatório sem tocar na tela (o Pepe usa para o resumo no chat).
+  window.ccRelatorioDados = (secId, o) => build(secId, o || {});
+  window.ccRelatorioPdf = async function (secId, o) {
+    const toast = o?.quieto ? () => {} : (...a) => window.toast?.(...a);
+    if (!window.jspdf?.jsPDF) { toast('jsPDF não carregado', 'error'); return; }
     const sec = (S().secs || []).find(s => s.id === secId);
-    const d = build(secId), {cols} = d, head = headCells(cols), n = head.length;
-    if (!d.tot.qtd) { window.toast?.('Nada para imprimir com esses filtros.', 'error'); return; }
-    window.toast?.('Gerando o relatório em PDF…', 'info', 6000);
+    const d = build(secId, o), {cols} = d, head = headCells(cols), n = head.length;
+    if (!d.tot.qtd) { toast('Nada para imprimir com esses filtros.', 'error'); return; }
+    toast('Gerando o relatório em PDF…', 'info', 6000);
     const doc = new window.jspdf.jsPDF({orientation: 'landscape', unit: 'mm', format: 'a4'}); (window.safePdf || (x => x))(doc);
     const W = 297, H = 210, mx = 10;
     let logo = null; try { logo = await window.loadB64?.('img/logo_sertania.png', 'png', 120); } catch { /* sem logo */ }
-    const periodo = [d.tipoSel ? `Contas de ${d.tipoSel}` : 'Todas as contas', d.anoSel ? `Ano ${d.anoSel}` : 'Todos os anos', d.secSel || 'Todas as secretarias', d.pagoF === 'pago' ? 'Só pagas' : d.pagoF === 'pendente' ? 'Só pendentes' : '', d.busca ? `Busca: "${d.busca}"` : ''].filter(Boolean).join(' · ');
+    const periodo = [d.tipoSel ? `Contas de ${d.tipoSel}` : 'Todas as contas', d.periodo || (d.anoSel ? `Ano ${d.anoSel}` : 'Todos os anos'), o ? '' : (d.secSel || 'Todas as secretarias'), d.pagoF === 'pago' ? 'Só pagas' : d.pagoF === 'pendente' ? 'Só pendentes (a pagar)' : o ? 'Pagas e a pagar' : '', d.busca ? `Busca: "${d.busca}"` : ''].filter(Boolean).join(' · ');
     const P = window.ccnPdf;
-    const header = () => P.header(doc, {W, title: `RELATÓRIO POR SECRETARIA · ${(sec?.name || 'CONTROLE DE CONTAS').toUpperCase()}`, sub: `Prefeitura Municipal de Sertânia · ${periodo} · Emitido em ${P.hoje()}`, logo});
+    const header = () => P.header(doc, {W, title: o?.titulo ? `RELATÓRIO DE CONTAS · ${String(o.titulo).toUpperCase()}` : `RELATÓRIO POR SECRETARIA · ${(sec?.name || 'CONTROLE DE CONTAS').toUpperCase()}`, sub: `Prefeitura Municipal de Sertânia · ${periodo} · Emitido em ${P.hoje()}`, logo});
     // neuroarquitetura: situação em uma frase + fichas (valor nunca sai da ficha) + barra do pago
     let y = header();
     const pend = d.tot.total - d.tot.pago, pct = d.tot.total ? d.tot.pago / d.tot.total * 100 : 0;
@@ -220,7 +227,7 @@
     y = P.kpis(doc, {x: mx, y, w: W - mx * 2, cards: [
       {label: 'Secretarias', value: String(d.list.length), sub: `${d.tot.locais} local(is) com conta`, tone: 'total'},
       {label: 'Lançamentos', value: String(d.tot.qtd), sub: `${qPago} pago(s)`, tone: 'total'},
-      {label: 'Total', value: money(d.tot.total), sub: d.anoSel ? `em ${d.anoSel}` : 'todos os anos', tone: 'total'},
+      {label: 'Total', value: money(d.tot.total), sub: d.periodo || (d.anoSel ? `em ${d.anoSel}` : 'todos os anos'), tone: 'total'},
       {label: 'Pago', value: money(d.tot.pago), sub: `${Math.round(pct)}% do valor`, tone: 'paid'},
       {label: 'Pendente', value: money(pend), sub: pend > 0.004 ? 'a pagar' : 'nada pendente', tone: pend > 0.004 ? 'pend' : 'zero'},
     ]});
@@ -260,7 +267,8 @@
     }
     P.footer(doc, {W, H});
     const slug = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
-    doc.save(`RELATORIO-CONTAS-POR-SECRETARIA${d.tipoSel ? '-' + slug(d.tipoSel) : ''}${d.anoSel ? '-' + d.anoSel : ''}${d.secSel ? '-' + slug(d.secSel) : ''}.pdf`);
-    window.toast?.('PDF do relatório gerado!', 'success');
+    doc.save(o?.titulo ? `RELATORIO-CONTAS-${slug(o.titulo)}${d.tipoSel ? '-' + slug(d.tipoSel) : ''}${d.pagoF === 'pago' ? '-PAGAS' : d.pagoF === 'pendente' ? '-A-PAGAR' : ''}.pdf`
+      : `RELATORIO-CONTAS-POR-SECRETARIA${d.tipoSel ? '-' + slug(d.tipoSel) : ''}${d.anoSel ? '-' + d.anoSel : ''}${d.secSel ? '-' + slug(d.secSel) : ''}.pdf`);
+    toast('PDF do relatório gerado!', 'success');
   };
 })();
