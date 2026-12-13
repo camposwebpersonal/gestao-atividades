@@ -15,7 +15,7 @@ const VIEW_LABELS = {
   resp: ['👤', 'Responsáveis'], cont: ['📇', 'Contatos'], trash: ['🗑', 'Lixeira'], 'supabase-status': ['📡', 'Status do Supabase'],
 };
 const PAGE_LABELS = {
-  'whatsapp-avisos': {icon: '💬', label: 'Avisos por WhatsApp'},
+  'whatsapp-avisos': {icon: '🔔', label: 'Avisos Telegram'},
   agua: {icon: '💧', label: 'Locais de Captação de Água', secretary: 'AGRICULTURA'},
   'defesa-questionarios': {icon: '📋', label: 'AUDITORIA', secretary: 'DEFESA CIVIL'},
 };

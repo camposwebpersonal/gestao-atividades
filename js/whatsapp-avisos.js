@@ -1,4 +1,4 @@
-// Painel "Avisos por WhatsApp" (somente administradores).
+// Painel "Avisos Telegram" (somente administradores; o envio sai pelo bot do Telegram).
 // Destinatários por Secretaria/Grupo, ativação da CallMeBot/Telegram, teste, prévia da mensagem e histórico.
 // Cada pessoa escolhe como recebe: a cada lançamento, só os resumos (diário, semanal e mensal) ou os dois,
 // e de quais secretarias/grupos. Os horários dos resumos ficam no cartão 🗞️ Resumos automáticos.
@@ -6,7 +6,7 @@ import {supabase} from '../supabase_compat.js?v=1c60d3c0';
 
 const BOT_PHONE = '34684728023'; // número do bot na página oficial da CallMeBot (pode mudar)
 const BOT_PAGE = 'https://www.callmebot.com/blog/free-api-whatsapp-messages/';
-const COLS = 'id,nome,telefone,escopo,escopo_id,eventos,ativo,apikey_ok,telegram_code,telegram_ok,modo,resumo_diario,resumo_semanal,resumo_mensal,secretaria_ids,grupo_ids,created_at,updated_at';
+const COLS = 'id,nome,telefone,escopo,escopo_id,eventos,ativo,apikey_ok,telegram_code,telegram_ok,modo,resumo_diario,resumo_semanal,resumo_mensal,secretaria_ids,grupo_ids,user_id,created_at,updated_at';
 const CFG_PADRAO = {diario_ativo: true, diario_hora: '18:00', semanal_ativo: true, semanal_dia: 5, semanal_hora: '17:00', mensal_ativo: true, mensal_hora: '17:00', enviar_sem_movimento: true};
 const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 const TIPOS = [['diario', '☀️ Diário'], ['semanal', '📅 Semanal'], ['mensal', '🗓️ Mensal']];
@@ -16,6 +16,10 @@ const state = {recipients: [], log: [], preview: '', provider: 'callmebot', tele
 const isMeta = () => state.provider === 'meta';
 const isTg = () => state.provider === 'telegram';
 const canSend = r => isMeta() || (isTg() ? r.telegram_ok : r.apikey_ok);
+// Logins do site (o administrador liga o Telegram da pessoa ao login dela: o bot mostra só o que esse login vê).
+const nomeUsuario = u => String(u?.displayName || u?.display_name || u?.email || 'Usuário').trim();
+const usuarios = () => [...(window.S?.users || [])].filter(u => u?.id).sort((a, b) => nomeUsuario(a).localeCompare(nomeUsuario(b), 'pt-BR'));
+const loginDe = r => r.user_id ? (window.S?.users || []).find(u => String(u.id) === String(r.user_id)) : null;
 const tgLink = r => state.telegram?.username && r.telegram_code ? `https://t.me/${state.telegram.username}?start=${r.telegram_code}` : '';
 
 export function normalizePhone(raw) {
@@ -120,7 +124,7 @@ function render() {
       <section class="wa-card"><h2>Destinatários</h2>
         <div class="wa-list">${state.recipients.length ? state.recipients.map(r => `<article class="wa-rec ${r.ativo ? '' : 'is-off'}">
           <div class="wa-rec-main"><strong>${esc(r.nome)}</strong><span class="wa-phone">${esc(formatPhone(r.telefone))}</span>
-            <span class="wa-scope">${esc(scopeLabel(r))}</span><span class="wa-mode ${recebeResumo(r) ? 'is-resumo' : ''}">${esc(modoLabel(r))}</span>${statusChip(r)}</div>
+            <span class="wa-scope">${esc(scopeLabel(r))}</span><span class="wa-mode ${recebeResumo(r) ? 'is-resumo' : ''}">${esc(modoLabel(r))}</span>${isTg() ? `<span class="wa-scope">${r.user_id ? '🔐 Relatórios com o acesso de <b>' + esc(nomeUsuario(loginDe(r) || {display_name: 'um login do site'})) + '</b>' : '📊 Relatórios só dos espaços dos avisos'}</span>` : ''}${statusChip(r)}</div>
           <div class="wa-rec-actions">
             ${isTg() ? `<button type="button" class="wa-btn ${r.telegram_ok ? 'ghost' : 'primary'}" onclick="waTelegram('${r.id}')">📲 ${r.telegram_ok ? 'Reativar Telegram' : 'Link do Telegram'}</button>` : isMeta() ? '' : `<button type="button" class="wa-btn ${r.apikey_ok ? 'ghost' : 'primary'}" onclick="waKey('${r.id}')">🔑 ${r.apikey_ok ? 'Trocar chave' : 'Informar chave'}</button>`}
             <button type="button" class="wa-btn ghost" onclick="waTest('${r.id}')" ${canSend(r) ? '' : 'disabled title="Informe a chave antes"'}>🧪 Enviar teste</button>
@@ -220,7 +224,9 @@ window.waEdit = id => {
   const chk = (name, id, label, on) => `<label class="wa-pick"><input type="checkbox" name="${name}" value="${esc(id)}" ${on ? 'checked' : ''}><span>${esc(label)}</span></label>`;
   modal(id ? '✏️ Editar destinatário' : '＋ Novo destinatário', `
     <label>Nome<input name="nome" value="${esc(r.nome)}" required maxlength="80" placeholder="Ex.: Secretário de Infraestrutura"></label>
-    <label>WhatsApp (com DDD)<input name="telefone" inputmode="tel" value="${r.telefone ? esc(formatPhone(r.telefone)) : ''}" required placeholder="(87) 97400-5690"></label>
+    <label>${isTg() ? 'Telefone' : 'WhatsApp'} (com DDD)<input name="telefone" inputmode="tel" value="${r.telefone ? esc(formatPhone(r.telefone)) : ''}" required placeholder="(87) 97400-5690"></label>
+    ${isTg() ? `<label>Login do site (relatórios pelo Telegram)<select name="user_id"><option value="">Nenhum: só os espaços escolhidos abaixo</option>${usuarios().map(u => `<option value="${esc(u.id)}" ${String(r.user_id || '') === String(u.id) ? 'selected' : ''}>${esc(nomeUsuario(u))}${u.email && u.email !== nomeUsuario(u) ? ' · ' + esc(u.email) : ''}</option>`).join('')}</select>
+      <small class="wa-note">Escolha o login desta pessoa no site. O bot passa a usar o acesso dela: ela pede pelo Telegram os relatórios de tudo o que esse login vê no site (contas, frota, extintores…), e só isso.</small></label>` : ''}
     <fieldset class="wa-fs"><legend>Como recebe</legend>
       <label class="wa-radio"><input type="radio" name="modo" value="cada" ${modo === 'cada' ? 'checked' : ''}><span><b>📨 A cada lançamento</b><small>Uma mensagem para cada lançamento novo ou atualizado.</small></span></label>
       <label class="wa-radio"><input type="radio" name="modo" value="resumo" ${modo === 'resumo' ? 'checked' : ''}><span><b>🗞️ Só os resumos</b><small>Ideal para secretários, coordenadores, prefeita e vice: tudo organizado, sem uma mensagem por lançamento.</small></span></label>
@@ -236,7 +242,7 @@ window.waEdit = id => {
     const nome = form.nome.value.trim(), telefone = normalizePhone(form.telefone.value), alc = form.escopo.value;
     const modoSel = form.querySelector('[name=modo]:checked')?.value || 'cada';
     if (!nome) throw new Error('Informe o nome.');
-    if (!telefone) throw new Error('WhatsApp inválido. Use DDD + número, ex.: (87) 97400-5690.');
+    if (!telefone) throw new Error((isTg() ? 'Telefone' : 'WhatsApp') + ' inválido. Use DDD + número, ex.: (87) 97400-5690.');
     const marcados = n => [...form.querySelectorAll(`[name=${n}]:checked`)].map(x => x.value);
     const sIds = alc === 'secretarias' ? marcados('secretaria') : [], gIds = alc === 'grupos' ? marcados('grupo') : [];
     if (alc === 'secretarias' && !sIds.length) throw new Error('Marque pelo menos uma secretaria.');
@@ -248,6 +254,7 @@ window.waEdit = id => {
     const row = {nome, telefone, eventos: form.eventos.value, modo: modoSel, secretaria_ids: sIds, grupo_ids: gIds,
       escopo: um ? (sIds.length ? 'secretaria' : 'grupo') : 'todos', escopo_id: um ? (sIds[0] || gIds[0]) : null,
       resumo_diario: res.includes('diario'), resumo_semanal: res.includes('semanal'), resumo_mensal: res.includes('mensal')};
+    if (form.user_id) row.user_id = form.user_id.value || null;
     const {error} = id ? await supabase.from('whatsapp_recipients').update({...row, updated_at: new Date().toISOString()}).eq('id', id) : await supabase.from('whatsapp_recipients').insert({...row, ativo: true});
     if (error) throw new Error(error.message);
     toast(id ? 'Destinatário atualizado.' : (isTg() ? 'Destinatário adicionado. Agora mande o link do Telegram para a pessoa.' : 'Destinatário adicionado. Agora informe a chave de ativação.'), 'success');
@@ -293,7 +300,7 @@ window.waTest = async id => {
     let detail = data?.detail;
     try { detail ||= (await error?.context?.json?.())?.detail; } catch { /* resposta sem corpo */ }
     toast('O teste não foi entregue: ' + (detail || error?.message || 'erro desconhecido'), 'error', 9000);
-  } else toast('Teste enviado! Confira o WhatsApp.', 'success', 6000);
+  } else toast(`Teste enviado! Confira o ${isTg() ? 'Telegram' : 'WhatsApp'}.`, 'success', 6000);
   await load(); render(); loadPreview();
 };
 
@@ -326,7 +333,7 @@ window.waToggle = async id => {
 
 window.waRemove = async id => {
   const r = state.recipients.find(x => x.id === id); if (!r) return;
-  if (!confirm(`Remover ${r.nome} dos avisos por WhatsApp?`)) return;
+  if (!confirm(`Remover ${r.nome} dos avisos${isTg() ? ' pelo Telegram' : ' por WhatsApp'}?`)) return;
   const {error} = await supabase.from('whatsapp_recipients').delete().eq('id', id);
   if (error) return toast(error.message, 'error');
   toast('Destinatário removido.', 'success'); await load(); render(); loadPreview();

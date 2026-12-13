@@ -2,7 +2,7 @@
 // Roda com o Node 22 (lê os .ts da função direto, sem compilar).
 import assert from 'node:assert/strict';
 import {periodo, lerPeriodo, lerDatas, lerFormato, lerFiltros, acharAlvo, noPeriodo, limitesUtc} from '../supabase/functions/telegram-bot/periodo.ts';
-import {gruposPermitidos, acesso, montar, texto, nomeArquivo, frase, semFone, EXTINTORES_ID, entender} from '../supabase/functions/telegram-bot/relatorio.ts';
+import {gruposPermitidos, acesso, montar, texto, nomeArquivo, frase, semFone, EXTINTORES_ID, entender, localDoPedido} from '../supabase/functions/telegram-bot/relatorio.ts';
 import {gerarPdf} from '../supabase/functions/telegram-bot/pdf.ts';
 
 const NOW = Date.parse('2026-12-12T10:00:00Z'); // 07:00 em Recife
@@ -72,6 +72,19 @@ assert.equal(acharAlvo('infra', grupos, secs).secretaria?.id, 's1');
   assert.deepEqual([e.sel.sec, e.sel.f.tipo, e.sel.f.sit], ['mod:contas', 'Água', 'late']);
   assert.equal(entender('e o mes passado?', G, true, NOW).acao, 'continuar');
   assert.equal(entender('cemiterios', G, false, NOW).acao, 'nao_achei');
+  // contas: tipo + local, "a pagar" sem período = todas em aberto, seguros sem tipo
+  const GC = [...G, {id: 's9', name: 'SEGUROS', secId: 'mod:contas', secName: 'Controle de Contas', modulo: 'contas', tipo: 'contas'}];
+  e = entender('Eu quero relatório PDF das contas de água de Henrique Dias', GC, false, NOW);
+  assert.deepEqual([e.acao, e.sel.grp, e.sel.f.tipo, e.sel.f.busca, e.fmt], ['pronto', 'c1', 'Água', 'henrique dias', 'p']);
+  e = entender('Contas a pagar', GC, false, NOW);
+  assert.deepEqual([e.sel.sec, e.sel.grp, e.sel.f.sit, e.sel.per], ['mod:contas', '*', 'pend', 'tudo']);
+  e = entender('seguros vencidos', GC, false, NOW);
+  assert.deepEqual([e.sel.grp, e.sel.f.sit, e.sel.f.tipo], ['s9', 'late', undefined]);
+  assert.equal(localDoPedido('contas de agua de henrique dias a pagar pdf'), 'henrique dias');
+  // sem acesso ao módulo: o bot avisa em vez de procurar nos espaços de Demandas
+  const SO_DEMANDAS = G.filter(g => g.secId === 's1');
+  assert.deepEqual(entender('contas de agua de henrique dias', SO_DEMANDAS, false, NOW), {acao: 'sem_acesso', modulo: 'contas'});
+  assert.deepEqual(entender('multas deste mes', SO_DEMANDAS, false, NOW), {acao: 'sem_acesso', modulo: 'frota'});
 }
 
 // ---- banco de mentira

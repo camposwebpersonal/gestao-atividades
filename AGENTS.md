@@ -245,6 +245,11 @@
   apelidos (`SINONIMOS`: iluminação → postes, infra, gab, rh, entulho…), "visão geral"/"todas as secretarias", e períodos
   como "semana passada", "do dia 5 ao 10", "de 1 a 15/11", "desde 01/11", "12/2025", "2025", "ano passado"
   (códigos `sem`, `semp`, `a:AAAA`, `r:…`). Bateria de frases reais testada em 12/12/2026 (269 pedidos).
+  Contas (13/12/2026): frase com conta/fatura/boleto/seguro vai direto ao módulo `contas` (tipo água/luz, local por
+  `localDoPedido` → busca, "a pagar"/"vencidas" sem período = `tudo`; seguros → espaço SEGUROS, sem tipo). Se o login não
+  tem o módulo (contas, frota, extintores, estoque), `entender` devolve `sem_acesso` e o bot explica, com botão para ligar
+  o login quando ainda não há vínculo. Vínculo também pelo painel Avisos Telegram (`js/whatsapp-avisos.js`, campo "Login do
+  site", só admin pela RLS de `whatsapp_recipients`).
   Teste: `tests/telegram-relatorios.test.mjs`. O visual do PDF (`pdf.ts`) segue `docs/NEURO-UX.md`.
 
 ## Navegação coerente em TODAS as telas (regra permanente)

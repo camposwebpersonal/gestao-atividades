@@ -120,8 +120,22 @@ export function escolhidos(todos: Grupo[], sel: Sel): Grupo[] {
   if (sel.grp && sel.grp !== '*') return todos.filter(g => g.id === sel.grp);
   return todos.filter(g => g.secId === sel.sec);
 }
+const RE_CONTAS = / (contas?|faturas?|boletos?|seguros?) /;
+const RE_MODULOS: [string, RegExp][] = [['frota', / (frota|multas?|abastecimentos?) /], ['extintores', / extintor(es)? /], ['estoque', / (estoque|requisic[a-z]*) /]];
+// Palavras que fazem parte do pedido de contas, e não do lugar.
+const DA_CONTA = /^(contas?|faturas?|boletos?|carros?|veiculos?|frota|agua|luz|energia|telefone|internet|seguros?|aluguel|gas|controle|pagar|pagas?|pagos?|vencid[oa]s?|abert[oa]s?|pendentes?|atrasad[oa]s?|relatorio|pdf|texto)$/;
+/** O lugar escrito num pedido de contas ("de Henrique Dias", "da escola") vira a palavra procurada. */
+export function localDoPedido(resto: string) {
+  const ws = resto.split(' ').filter(Boolean), chave = new Set(palavrasChave(resto).filter(w => !DA_CONTA.test(w)));
+  const idx = ws.map((w, i) => (chave.has(w) ? i : -1)).filter(i => i >= 0);
+  if (!idx.length) return '';
+  let fim = idx[idx.length - 1];
+  if (ws[fim + 1] === 'dias' && !/^\d/.test(ws[fim] || '')) fim++; // "Henrique Dias"
+  return ws.slice(idx[0], fim + 1).join(' ').slice(0, 60);
+}
 export type Entendido =
   | {acao: 'nao_achei'}
+  | {acao: 'sem_acesso'; modulo: string}
   | {acao: 'continuar'; per?: string; f?: Filtro; fmt: Formato | null}
   | {acao: 'qual'; grupos: Grupo[]; per?: string; f?: Filtro; fmt: Formato | null}
   | {acao: 'pronto'; sel: Sel; fmt: Formato | null};
@@ -129,6 +143,21 @@ export type Entendido =
 export function entender(txt: string, grupos: Grupo[], temUltima = false, now = Date.now()): Entendido {
   const {f, resto} = lerFiltros(txt);
   const per0 = lerPeriodo(txt, now), fmt0 = lerFormato(txt);
+  // "contas de água de Henrique Dias a pagar": vai direto para o Controle de Contas (e não para espaços de demandas com "água").
+  if (RE_CONTAS.test(' ' + norm(txt) + ' ')) {
+    const contas = grupos.filter(g => g.tipo === 'contas');
+    if (!contas.length) return {acao: 'sem_acesso', modulo: 'contas'};
+    const ff: Filtro = {...f};
+    if (!ff.busca) { const l = localDoPedido(resto); if (l) ff.busca = l; }
+    const seguro = /\bseguros?\b/.test(norm(txt)), ehSeg = (g: Grupo) => norm(g.name).includes('seguro');
+    let alvoC = seguro ? contas.filter(ehSeg) : ff.tipo ? contas.filter(g => !ehSeg(g)) : contas;
+    if (!alvoC.length) alvoC = contas;
+    if (alvoC.every(ehSeg)) delete ff.tipo; // seguros não têm tipo gravado
+    const um = alvoC.length === 1 ? alvoC[0] : null;
+    // "a pagar" / "vencidas" sem período: todas as que estão em aberto, de qualquer mês.
+    const perC = per0?.code || (ff.sit === 'pend' || ff.sit === 'late' ? 'tudo' : undefined);
+    return {acao: 'pronto', sel: {sec: contas[0].secId, grp: um ? um.id : '*', per: perC, f: Object.keys(ff).length ? ff : undefined}, fmt: fmt0};
+  }
   // "visão geral", "todas as secretarias", "geral de tudo": todas as demandas que a pessoa vê.
   if (/\b(visao geral|panorama|todas as (secretarias|demandas|areas)|tudo de todas|geral de tudo|relatorio geral|todas secretarias)\b/.test(norm(txt)) && grupos.some(g => g.tipo === 'itens' && !ehModulo(g.secId)))
     return {acao: 'pronto', sel: {sec: '*', grp: '*', per: per0?.code, f: Object.keys(f).length ? f : undefined}, fmt: fmt0};
@@ -139,9 +168,16 @@ export function entender(txt: string, grupos: Grupo[], temUltima = false, now = 
   if (!alvo.grupos.length && !alvo.secretaria) {
     // "e o mês passado?" / "só os atrasados": sem área nova no pedido, vale a última escolha. Área desconhecida não reaproveita nada.
     if ((per || temF) && temUltima && !palavrasChave(resto).length) return {acao: 'continuar', per: per?.code, f: ff, fmt};
+    // Pediu uma área que existe no site, mas que esta pessoa ainda não vê pelo bot (frota, extintores, estoque).
+    const n = ' ' + norm(txt) + ' ';
+    for (const [mod, re] of RE_MODULOS) if (re.test(n) && !grupos.some(g => g.secId === 'mod:' + mod)) return {acao: 'sem_acesso', modulo: mod};
     return {acao: 'nao_achei'};
   }
-  if (alvo.grupos.length > 1) return {acao: 'qual', grupos: alvo.grupos.map(a => grupos.find(g => g.id === a.id)!).filter(Boolean), per: per?.code, f: ff, fmt};
+  if (alvo.grupos.length > 1) {
+    const gs = alvo.grupos.map(a => grupos.find(g => g.id === a.id)!).filter(Boolean);
+    if (ff && ff.tipo && !gs.some(x => x.tipo === 'contas')) { delete ff.tipo; if (!Object.keys(ff).length) ff = undefined; }
+    return {acao: 'qual', grupos: gs, per: per?.code, f: ff, fmt};
+  }
   const g = alvo.grupos[0];
   // Filtros que só valem num tipo de espaço ("água" só filtra contas; "requisições" só estoque).
   const tipos = new Set((g ? [g] : grupos.filter(x => x.secId === alvo.secretaria!.id)).map(x => x.tipo));

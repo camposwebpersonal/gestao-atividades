@@ -216,11 +216,18 @@ Ou escreva o pedido do seu jeito, por exemplo:
 🔐 <b>/vincular</b> liga este Telegram ao seu login do site: aí você pede tudo o que vê no site, e só isso.
 <b>/desvincular</b> desfaz a ligação.`;
 
+const EXEMPLO: Record<string, string> = {contas: 'contas de água de Henrique Dias a pagar pdf', frota: 'frota este mês pdf', extintores: 'extintores vencidos', estoque: 'estoque este mês'};
+
 // ── pedido escrito ("saneamento novembro só pendentes pdf") ──
 async function pedidoEscrito(chat: string, dest: Rec, st: Rec, txt: string) {
   const grupos = await meus(dest);
   const e = entender(txt, grupos, !!st.sel?.sec);
   if (e.acao === 'nao_achei') return send(chat, `Não encontrei essa área entre as que você pode ver. 🙂\nToque em <b>📊 Pedir relatório</b> para escolher pelos botões, ou escreva, por exemplo: <i>saneamento novembro pdf</i>.${dest.user_id ? '' : DICA_VINCULAR}`, MENU_KB);
+  if (e.acao === 'sem_acesso') {
+    const nome = MODULOS[e.modulo]?.label || e.modulo, ex = EXEMPLO[e.modulo] || 'contas de água a pagar pdf';
+    if (dest.user_id) return send(chat, `🔒 O seu login do site não tem acesso a <b>${esc(nome)}</b>, por isso o bot também não mostra esses relatórios. Quem administra o site pode liberar esse acesso no seu usuário.`, MENU_KB);
+    return send(chat, `🔐 <b>${esc(nome)}</b> só aparece aqui quando este Telegram está ligado ao seu login do site, para o bot mostrar exatamente o que você pode ver lá.\n\nToque no botão abaixo e confirme no site. Depois é só pedir de novo, por exemplo: <i>${esc(ex)}</i>.`, {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]});
+  }
   if (e.acao === 'continuar') {
     if (e.per) st.sel.per = e.per; if (e.f) st.sel.f = e.f; await gravarEstado(chat, dest, st);
     return st.sel.per ? (e.fmt ? gerar(chat, null, dest, st, e.fmt) : passoFormato(chat, null, dest, st)) : passoPeriodo(chat, null, dest, st);
@@ -283,6 +290,7 @@ async function aoReceber(update: Rec) {
       if (pend && sel.per) return gerar(chat, msgId, dest, st, sel.fmt || 't');
       return passoPeriodo(chat, msgId, dest, st);
     }
+    if (d === 'vinc') return vincular(chat, dest, st);
     if (d === 'bp') return passoPeriodo(chat, msgId, dest, st);
     if (d === 'pm') return show(chat, msgId, '📅 Qual mês?', {inline_keyboard: [...chunk(ultimosMeses(12).map(m => btn(m.label, 'p:' + m.code)), 3), [btn('⬅️ Voltar', 'bp')]]});
     if (d === 'pd') {
