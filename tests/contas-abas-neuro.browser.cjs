@@ -105,7 +105,7 @@ const conta = (id, local, mes, valor, pago, venc) => row({id, atividade_id: 'ccx
     const {b64} = await page.evaluate(() => window.__pdf);
     const file = os.tmpdir() + `/contas-geral-${W}.pdf`; fs.writeFileSync(file, Buffer.from(b64, 'base64'));
     const text = execFileSync('pdftotext', ['-layout', file, '-']).toString();
-    for (const piece of ['CONTROLE DE CONTAS', 'Prefeitura Municipal de Sertânia', 'conta(s) vencida(s)', 'TOTAL EM CONTAS', 'PAGO', 'PENDENTE', 'VENCIDAS', 'do valor já pago', 'Resumo por categoria', 'Detalhamento por lançamento', 'Total geral:', 'Página 1 de'])
+    for (const piece of ['CONTROLE DE CONTAS', 'PREFEITURA MUNICIPAL DE SERTÂNIA', 'conta(s) vencida(s)', 'TOTAL EM CONTAS', 'PAGO', 'PENDENTE', 'VENCIDAS', 'do valor já pago', 'Resumo por categoria', 'Detalhamento por lançamento', 'Total geral:', 'Página 1 de'])
       assert.ok(text.includes(piece), 'faltou no PDF: ' + piece);
     assert.doesNotMatch(text, /\d{2}\/\d{2}\/\d{4}/.test(text) ? /\b(0?[1-9]|1[0-2])\/(1[3-9]|2\d|3[01])\/\d{4}\b/ : /^$/, 'datas no formato dd/mm/aaaa');
   }
