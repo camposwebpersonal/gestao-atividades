@@ -297,6 +297,18 @@
   usado pelo bot: `node tools/bot-pdf-site.mjs`, publicar o site, esperar o Pages e só então publicar a função com o novo
   `site-pdf-hash.ts`. Ainda no modelo antigo: os PDFs geral, por secretaria e de cadastro do Controle de Contas
   (`contas-pdf-neuro.js`).
+- Relatórios em gráficos e tabelas pelo bot (13/12/2026, Ricardo: "PDF personalizados … gráficos com barras das quantidades
+  de lançamentos de cada secretaria … pizza do percentual de demandas atendidas e pendentes … tabela dos extintores de cada
+  lugar em dia, vencidos e que merecem atenção, com os quantitativos e as quantidades totais … uma coisa totalmente
+  inteligente"). `grafico.ts` (puro, por regras, sem IA paga): `ehPedidoGrafico` (gráfico, barras, colunas, pizza, tabela,
+  quantitativo, ranking…; "barra" sozinha NÃO, por causa de lugares como Barra do Juá) e `lerGrafico` (forma, "por/de cada X":
+  secretaria, espaço, mês, responsável, lugar, tipo, categoria, setor, fornecedor ou campo do formulário como bairro;
+  valor em reais nas contas; "atendidas e pendentes" vira divisão do gráfico, filtro só com "só/somente/apenas").
+  `montarGrafico` usa o mesmo `entender()` e só os grupos do login (`meus()`); sem área = todas as secretarias que ele vê.
+  `grafico-pdf.ts`: A4 deitada, mesmo `timbre()` do pdf.ts, painel e pílulas, barras empilhadas, colunas (meses), pizza em
+  rosca com legenda, e a tabela com subtotais por grupo (extintores: zona rural, sede, transporte) e total geral, sempre no
+  fim. Texto sobre cor escolhido pela luminância (`textoSobre`). No Telegram: legenda com os 3 maiores e botões para ver
+  em barras/pizza/colunas/tabela (`gf:*`, refaz com `st.graf.txt`). Log `formato='g'`. Teste: `tests/telegram-graficos.test.mjs`.
 - Publicar a função `telegram-bot` (desde 13/12/2026, versão 15): o `index.ts` publicado no Supabase é só uma linha que importa
   `https://raw.githubusercontent.com/camposwebpersonal/gestao-atividades/<commit>/supabase/functions/telegram-bot/index.ts`,
   fixado num commit da `main` (o Supabase baixa e empacota tudo na hora de publicar; o conteúdo não muda depois).

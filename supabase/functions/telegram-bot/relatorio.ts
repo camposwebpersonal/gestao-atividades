@@ -213,14 +213,14 @@ export async function contagens(db: any, grupos: Grupo[] | string[]) {
   return out;
 }
 
-const situacao = (r: Rec, hoje: string): {txt: string; tom: Linha['tom']} => {
+export const situacao = (r: Rec, hoje: string): {txt: string; tom: Linha['tom']} => {
   if (Number(r.concluded) === 1) return {txt: 'Concluído' + (r.conclusion_date ? ' em ' + day(r.conclusion_date) : ''), tom: 'done'};
   const prazo = String(r.deadline_date || '').slice(0, 10);
   if (prazo && prazo < hoje) return {txt: `Atrasado (prazo ${day(prazo)})`, tom: 'late'};
   if (r.status === 'andamento') return {txt: 'Em andamento', tom: 'doing'};
   return {txt: STATUS[r.status] || (r.status ? String(r.status) : 'Pendente'), tom: 'pending'};
 };
-const val = (ef: Rec, nome: string) => { const k = norm(nome); for (const [kk, v] of Object.entries(ef)) if (norm(kk) === k && v !== null && typeof v !== 'object' && String(v).trim() && !['-', '—'].includes(String(v).trim())) return String(v === true ? 'Sim' : v); return ''; };
+export const val = (ef: Rec, nome: string) => { const k = norm(nome); for (const [kk, v] of Object.entries(ef)) if (norm(kk) === k && v !== null && typeof v !== 'object' && String(v).trim() && !['-', '—'].includes(String(v).trim())) return String(v === true ? 'Sim' : v); return ''; };
 const numBR = (v: unknown) => { const s = String(v ?? '').replace(/[^\d,.-]/g, ''); if (!s) return NaN; return s.includes(',') ? Number(s.replace(/\./g, '').replace(',', '.')) : Number(s); };
 const casaSit = (tom: Linha['tom'], concluido: boolean, sit?: Situacao) => !sit || (sit === 'done' ? concluido : sit === 'pend' ? !concluido : sit === 'late' ? tom === 'late' : tom === 'doing');
 const contem = (alvo: string, txts: unknown[]) => { const k = norm(alvo); return !k || txts.some(t => norm(t).includes(k)); };

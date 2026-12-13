@@ -3,11 +3,11 @@
 // Recebe o construtor do jsPDF para poder rodar no Deno (função) e no Node (teste).
 import {frase, percentual, qtd, ROT_ITENS, MODULOS, type Relatorio, type Linha} from './relatorio.ts';
 
-type RGB = [number, number, number];
-const INK: RGB = [11, 37, 64], MUTED: RGB = [84, 100, 116], LINE: RGB = [222, 232, 228], TXT: RGB = [45, 60, 75];
-const MINT: RGB = [244, 250, 247], MINT_LINE: RGB = [214, 233, 223];
-type Humor = 'done' | 'focus' | 'alert' | 'calm';
-const HUMOR: Record<Humor, {bg: RGB; line: RGB; cor: RGB; icone: RGB}> = {
+export type RGB = [number, number, number];
+export const INK: RGB = [11, 37, 64], MUTED: RGB = [84, 100, 116], LINE: RGB = [222, 232, 228], TXT: RGB = [45, 60, 75];
+export const MINT: RGB = [244, 250, 247], MINT_LINE: RGB = [214, 233, 223];
+export type Humor = 'done' | 'focus' | 'alert' | 'calm';
+export const HUMOR: Record<Humor, {bg: RGB; line: RGB; cor: RGB; icone: RGB}> = {
   done: {bg: [236, 248, 241], line: [190, 228, 206], cor: [21, 100, 70], icone: [34, 150, 90]},
   focus: {bg: [255, 247, 230], line: [245, 215, 160], cor: [122, 72, 0], icone: [217, 140, 20]},
   alert: {bg: [255, 241, 240], line: [246, 200, 196], cor: [150, 30, 30], icone: [205, 60, 50]},
@@ -35,7 +35,7 @@ export function pdfSafe(text: unknown) {
 }
 
 // Arco em pequenos segmentos (o jsPDF não tem arco pronto). Graus, 0 = topo, sentido horário.
-function arco(doc: any, cx: number, cy: number, r: number, de: number, ate: number, cor: RGB, lw: number) {
+export function arco(doc: any, cx: number, cy: number, r: number, de: number, ate: number, cor: RGB, lw: number) {
   doc.setDrawColor(...cor); doc.setLineWidth(lw);
   try { doc.setLineCap('round'); } catch (_) { /* sem lineCap */ }
   const passos = Math.max(2, Math.ceil(Math.abs(ate - de) / 6));
@@ -49,7 +49,7 @@ function arco(doc: any, cx: number, cy: number, r: number, de: number, ate: numb
 }
 
 // Anel de progresso (a marca da tela do site) com o percentual dentro: verde cheio só em 100%.
-function anelProgresso(doc: any, cx: number, cy: number, r: number, pct: number, legenda: string) {
+export function anelProgresso(doc: any, cx: number, cy: number, r: number, pct: number, legenda: string) {
   const v = Math.max(0, Math.min(100, Number(pct) || 0)), cheio = v >= 100;
   arco(doc, cx, cy, r, 0, 360, [222, 236, 229], r * 0.3);
   if (v > 0) arco(doc, cx, cy, r, 0, 360 * v / 100, cheio ? [22, 150, 80] : [16, 140, 120], r * 0.3);
@@ -63,7 +63,7 @@ function anelProgresso(doc: any, cx: number, cy: number, r: number, pct: number,
 }
 
 // Ícones desenhados (a fonte padrão do PDF não tem emojis): ✓ feito, relógio em andamento, ! atenção, i informação.
-function iconeHumor(doc: any, cx: number, cy: number, r: number, h: Humor) {
+export function iconeHumor(doc: any, cx: number, cy: number, r: number, h: Humor) {
   doc.setFillColor(...HUMOR[h].icone); doc.circle(cx, cy, r, 'F');
   doc.setDrawColor(255, 255, 255); doc.setLineWidth(r * 0.28);
   try { doc.setLineCap('round'); } catch (_) { /* sem lineCap */ }
@@ -83,7 +83,7 @@ export function lerLogo(bytes: Uint8Array | null | undefined): Logo | null {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return {d: bytes, w: dv.getUint32(16), h: dv.getUint32(20)};
 }
-const nomeSec = (s: string) => { s = pdfSafe(s).toUpperCase(); if (!s || /\d+ AREAS?$|ÁREAS$/.test(s)) return ''; const modulo = Object.values(MODULOS).some(m => pdfSafe(m.label).toUpperCase() === s); return modulo || /^(SECRETARIA|CASA|CENTRO|FUNDO|CONSELHO|COORDENA|CONTROLE)/.test(s) ? s : 'SECRETARIA DE ' + s; };
+export const nomeSec = (s: string) => { s = pdfSafe(s).toUpperCase(); if (!s || /\d+ AREAS?$|ÁREAS$/.test(s)) return ''; const modulo = Object.values(MODULOS).some(m => pdfSafe(m.label).toUpperCase() === s); return modulo || /^(SECRETARIA|CASA|CENTRO|FUNDO|CONSELHO|COORDENA|CONTROLE)/.test(s) ? s : 'SECRETARIA DE ' + s; };
 /** Quem presta o serviço no rodapé: a secretaria (relatório de demandas) ou a área do site (contas, extintores, estoque). */
 function areaDoRelatorio(r: Relatorio) {
   if (!r.tipo || r.tipo === 'itens') return r.umGrupo || !/áreas$/.test(r.secretaria) ? nomeSec(r.secretaria) : '';
@@ -186,10 +186,18 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string, logo: Logo
   if (r.cortados) { doc.setFontSize(7); doc.setTextColor(...MUTED); doc.text('Muitos registros: este PDF traz os 3.000 primeiros. Peça um período menor ou use um filtro para ver o restante.', M, Math.min(y + 4, H - FOOT - 3)); }
 
   // ── timbre (topo) e rodapé institucional em todas as páginas ──
+  const tipoRel = !r.tipo || r.tipo === 'itens' ? 'RELATÓRIO DE DEMANDAS' : r.tipo === 'contas' ? 'RELATÓRIO DE CONTAS' : r.tipo === 'extintores' ? 'RELATÓRIO DE EXTINTORES' : 'RELATÓRIO DE ESTOQUE';
+  timbre(doc, logo, tipoRel, areaDoRelatorio(r));
+  return new Uint8Array(doc.output('arraybuffer'));
+}
+
+/** Timbre de toda folha (faixa de cima com o brasão e rodapé institucional escuro com "Página X de Y"),
+ *  igual aos PDFs do site (js/demand-pdf.js + js/pdf-rodape.js). Usado pelo relatório e pelos gráficos do bot. */
+export function timbre(doc: any, logo: Logo | null, tipoRel: string, area: string) {
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 10, BAND = 9, FOOT = 9;
   const n = doc.getNumberOfPages();
   const emitido = 'Emitido em ' + new Date().toLocaleString('pt-BR', {timeZone: 'America/Recife', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'});
-  const tipoRel = !r.tipo || r.tipo === 'itens' ? 'RELATÓRIO DE DEMANDAS' : r.tipo === 'contas' ? 'RELATÓRIO DE CONTAS' : r.tipo === 'extintores' ? 'RELATÓRIO DE EXTINTORES' : 'RELATÓRIO DE ESTOQUE';
-  const l1 = pdfSafe([ORGAO.orgao, areaDoRelatorio(r)].filter(Boolean).join('  ·  '));
+  const l1 = pdfSafe([ORGAO.orgao, area].filter(Boolean).join('  ·  '));
   const l2 = pdfSafe(['CNPJ ' + ORGAO.cnpj, ORGAO.endereco, ORGAO.telefone, ORGAO.site].join('  ·  '));
   const img = (x: number, yy: number, h: number, alias: string) => { if (!logo) return 0; const w = h * logo.w / logo.h; try { doc.addImage(logo.d, 'PNG', x, yy, w, h, alias, 'FAST'); return w; } catch (_) { return 0; } };
   for (let i = 1; i <= n; i++) {
@@ -218,7 +226,6 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string, logo: Logo
     doc.setFont('helvetica', 'normal'); doc.setFontSize(5.6); doc.setTextColor(214, 228, 236);
     doc.text(pdfSafe('Gestão de Atividades · pelo Telegram'), W - M, meio + 2.1, {align: 'right'});
   }
-  return new Uint8Array(doc.output('arraybuffer'));
 }
 
 type Col = {h: string; w?: number; right?: boolean; pill?: boolean; bold?: boolean; fixed?: boolean; keep?: boolean; tone?: RGB; min?: number};

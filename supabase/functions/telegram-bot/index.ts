@@ -15,6 +15,8 @@ import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
 import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite} from './site.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
+import {ehPedidoGrafico, montarGrafico, legendaGrafico, nomeArquivoGrafico, type Forma} from './grafico.ts';
+import {gerarPdfGrafico} from './grafico-pdf.ts';
 import {anexoRecebido, textoRecebido, botao as botaoLancar, type Ctx as CtxLancar} from './lancar-fluxo.ts';
 import {ehPergunta, limparPergunta, perguntaGeral, pedeUsuarios, respostaCurta, textoNaoEntendi, textoUsuarios} from './pergunta.ts';
 import {lerUso, nivel, pctDe, deveAvisar, textoAlerta, pedeEspaco, textoUso, TEXTO_SO_ADMIN, LIMITE_ARQUIVOS, LIMITE_BANCO, RICARDO_USER_ID} from './armazenamento.ts';
@@ -328,6 +330,12 @@ Ou escreva o pedido do seu jeito, por exemplo:
 • <i>saneamento novembro completo</i> (com subitens, observações e quem criou e editou)
 • <i>frota este ano quem criou</i>
 
+📊 <b>Gráficos e tabelas</b>: peça do seu jeito e eu mando um PDF com o timbre da Prefeitura, por exemplo:
+• <i>gráfico de barras dos lançamentos de cada secretaria</i>
+• <i>pizza das demandas atendidas e pendentes da saúde</i>
+• <i>tabela dos extintores de cada lugar, em dia, vencidos e que merecem atenção</i>
+• <i>colunas mês a mês do saneamento este ano</i> ou <i>barras por bairro dos postes</i>
+
 💬 <b>Perguntas</b>: pergunte do seu jeito, por exemplo <i>quantos pendentes no saneamento?</i>, <i>o que está atrasado?</i> ou <i>quanto deu a conta de luz em novembro?</i> Eu respondo só sobre o que o seu login vê no site.
 
 💾 <b>Espaço do site</b> (só administrador): pergunte <i>quanto espaço o site está usando?</i>
@@ -341,16 +349,66 @@ Ou escreva o pedido do seu jeito, por exemplo:
 
 const EXEMPLO: Record<string, string> = {contas: 'contas de água de Henrique Dias a pagar pdf', frota: 'frota este mês pdf', extintores: 'extintores vencidos', estoque: 'estoque este mês'};
 
+/** Área que o login da pessoa não vê: explica com carinho e, sem login ligado, oferece ligar. */
+function semAcesso(chat: string, dest: Rec, modulo: string) {
+  const nome = MODULOS[modulo]?.label || modulo, ex = EXEMPLO[modulo] || 'contas de água a pagar pdf';
+  if (dest.user_id) return send(chat, `🔒 O seu login do site não tem acesso a <b>${esc(nome)}</b>, por isso o bot também não mostra esses relatórios. Quem administra o site pode liberar esse acesso no seu usuário.`, MENU_KB);
+  return send(chat, `🔐 <b>${esc(nome)}</b> só aparece aqui quando este Telegram está ligado ao seu login do site, para o bot mostrar exatamente o que você pode ver lá.\n\nToque no botão abaixo e confirme no site. Depois é só pedir de novo, por exemplo: <i>${esc(ex)}</i>.`, {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]});
+}
+
+// ── relatório personalizado em gráficos e tabelas (Ricardo, 13/12/2026) ──
+// "gráfico de barras dos lançamentos de cada secretaria", "pizza das demandas atendidas e pendentes da saúde",
+// "tabela dos extintores de cada lugar em dia, vencidos e que merecem atenção, com os totais". Sempre só com o acesso do login.
+const FORMA_BTN: [Forma, string, string][] = [['barras', '📊 Ver em barras', 'gf:b'], ['pizza', '🥧 Ver em pizza', 'gf:p'], ['colunas', '📈 Ver em colunas', 'gf:c'], ['tabela', '📋 Só a tabela', 'gf:t']];
+async function pedidoGrafico(chat: string, dest: Rec, st: Rec, txt: string, outraForma?: Forma[]) {
+  const umaHora = new Date(Date.now() - 3600_000).toISOString();
+  const {count} = await db.from('telegram_relatorios_log').select('id', {count: 'exact', head: true}).eq('recipient_id', dest.id).gte('created_at', umaHora);
+  if ((count || 0) >= LIMITE_HORA) return send(chat, '⏳ Você já pediu muitos relatórios nesta hora. Tente de novo daqui a pouco.');
+  await tg('sendChatAction', {chat_id: chat, action: 'upload_document'});
+  const grupos = await meus(dest);
+  const r = await montarGrafico(db, grupos, txt, Date.now(), outraForma).catch(e => { console.warn('gráfico falhou:', String((e as Error)?.message || e)); return null; });
+  if (!r) return send(chat, '😕 Não consegui juntar os números agora. Tente de novo daqui a pouco, por favor.', MENU_KB);
+  if (!r.ok) {
+    if (r.motivo === 'sem_acesso') return semAcesso(chat, dest, r.modulo || '');
+    return send(chat, '🤔 Não encontrei essa área entre as que o seu login vê.\n\nTente, por exemplo:\n• <i>gráfico de barras dos lançamentos de cada secretaria</i>\n• <i>pizza das demandas atendidas e pendentes do saneamento</i>\n• <i>tabela dos extintores de cada lugar</i>', MENU_KB);
+  }
+  const d = r.dados;
+  st.graf = {txt: cut(txt, 400)}; st.await = null; await gravarEstado(chat, dest, st);
+  const titulo = cut(`Gráfico · ${d.titulo} · ${d.escopo}`, 200);
+  if (!d.total) {
+    await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo, periodo: d.periodo.label, formato: 'g', linhas: 0, status: 'enviado', detalhe: 'sem registros'});
+    return send(chat, `🔎 Não encontrei registros para <b>${esc(cut(d.titulo, 80))}</b> (${esc(d.escopo)} · ${esc(d.periodo.label)}).\n\nQue tal um período maior? Por exemplo: <i>${esc(cut(txt, 80))} este ano</i>.`, MENU_KB);
+  }
+  const atual = d.formas[0], outras = FORMA_BTN.filter(([f]) => f !== atual && (f !== 'colunas' || d.dim === 'mes'));
+  const kb = (link?: string | null) => ({inline_keyboard: [...(link ? [[{text: '📄 Abrir PDF', url: link}]] : []), ...chunk(outras.map(([, t, c]) => btn(t, c)), 2), [btn('📊 Novo relatório', 'm')]]});
+  try {
+    const pdf = gerarPdfGrafico(jsPDF, d, String(dest.nome || '').replace(/\s*\(teste\)/i, ''), await brasao());
+    const arquivo = nomeArquivoGrafico(d);
+    const form = new FormData();
+    form.append('chat_id', chat);
+    form.append('caption', legendaGrafico(d));
+    form.append('parse_mode', 'HTML');
+    form.append('reply_markup', JSON.stringify(kb()));
+    form.append('document', new Blob([pdf], {type: 'application/pdf'}), arquivo);
+    const res = await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendDocument`, {method: 'POST', body: form});
+    const out = await res.json().catch(() => ({}));
+    if (!out?.ok) throw new Error('Telegram recusou o PDF: ' + String(out?.description || res.status).slice(0, 160));
+    const fileId = out.result?.document?.file_id, sentId = out.result?.message_id;
+    if (fileId && sentId) { const link = await linkPdf(String(fileId), arquivo).catch(() => null); if (link) await tg('editMessageReplyMarkup', {chat_id: chat, message_id: sentId, reply_markup: kb(link)}); }
+    await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo, periodo: d.periodo.label, formato: 'g', linhas: d.total, status: 'enviado', detalhe: `${d.formas.join('+')} por ${d.dimLabel} · PDF ${Math.round(pdf.length / 1024)} KB`});
+  } catch (e) {
+    const msg = String((e as Error).message || e).slice(0, 220);
+    await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo, periodo: d.periodo.label, formato: 'g', linhas: d.total, status: 'erro', detalhe: msg});
+    await send(chat, '😕 Não consegui montar o PDF agora. Tente de novo daqui a pouco, por favor.', MENU_KB);
+  }
+}
+
 // ── pedido escrito ("saneamento novembro só pendentes pdf") ──
 async function pedidoEscrito(chat: string, dest: Rec, st: Rec, txt: string) {
   const grupos = await meus(dest);
   const e = entender(txt, grupos, !!st.sel?.sec);
   if (e.acao === 'nao_achei') return send(chat, textoNaoEntendi(grupos, await ehAdmin(dest), !dest.user_id) + '\n\nOu toque em <b>📊 Pedir relatório</b> para escolher pelos botões.', MENU_KB);
-  if (e.acao === 'sem_acesso') {
-    const nome = MODULOS[e.modulo]?.label || e.modulo, ex = EXEMPLO[e.modulo] || 'contas de água a pagar pdf';
-    if (dest.user_id) return send(chat, `🔒 O seu login do site não tem acesso a <b>${esc(nome)}</b>, por isso o bot também não mostra esses relatórios. Quem administra o site pode liberar esse acesso no seu usuário.`, MENU_KB);
-    return send(chat, `🔐 <b>${esc(nome)}</b> só aparece aqui quando este Telegram está ligado ao seu login do site, para o bot mostrar exatamente o que você pode ver lá.\n\nToque no botão abaixo e confirme no site. Depois é só pedir de novo, por exemplo: <i>${esc(ex)}</i>.`, {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]});
-  }
+  if (e.acao === 'sem_acesso') return semAcesso(chat, dest, e.modulo);
   if (e.acao === 'continuar') {
     if (e.per) st.sel.per = e.per; if (e.f) st.sel.f = e.f; await gravarEstado(chat, dest, st);
     return st.sel.per ? (e.fmt ? gerar(chat, null, dest, st, e.fmt) : passoFormato(chat, null, dest, st)) : passoPeriodo(chat, null, dest, st);
@@ -416,6 +474,11 @@ async function aoReceber(update: Rec) {
     }
     if (d === 'vinc') return vincular(chat, dest, st);
     if (d === 'ax' || d.startsWith('ax:')) { const [, t, ini] = d.split(':'); return anexos(chat, msgId, dest, st, (['i', 'p', 'a'].includes(t) ? t : null) as TipoAnexo | null, Number(ini) || 0); }
+    if (d.startsWith('gf:')) {
+      const f = ({b: 'barras', p: 'pizza', c: 'colunas', t: 'tabela'} as Record<string, Forma>)[d.slice(3)];
+      if (!st.graf?.txt || !f) return send(chat, 'Esse gráfico já não está guardado. Escreva o pedido de novo, por favor.', MENU_KB);
+      return pedidoGrafico(chat, dest, st, st.graf.txt, [f]);
+    }
     if (d === 'bp') return passoPeriodo(chat, msgId, dest, st);
     if (d === 'pm') return show(chat, msgId, '📅 Qual mês?', {inline_keyboard: [...chunk(ultimosMeses(12).map(m => btn(m.label, 'p:' + m.code)), 3), [btn('⬅️ Voltar', 'bp')]]});
     if (d === 'pd') {
@@ -497,6 +560,9 @@ async function aoReceber(update: Rec) {
     return passoFormato(chat, null, dest, st);
   }
   if (txt && !txt.startsWith('/') && pedeEspaco(txt)) return respostaEspaco(chat, dest);
+  // (não interrompe um lançamento que espera o valor de um campo)
+  const esperaLancar = (st.lanc && st.lanc.aguarda != null) || !!st.lancTxt?.espera;
+  if (!st.await && !esperaLancar && txt && ehPedidoGrafico(txt) && !pedeAnexo(txt) && !ehPedidoDeLancamento(txt)) return pedidoGrafico(chat, dest, st, txt);
   if (!st.await && ehPergunta(txt) && !pedeAnexo(txt) && !ehPedidoDeLancamento(txt)) return responderPergunta(chat, dest, st, txt);
   if (!st.await && await textoRecebido(lanc, chat, dest, st, txt)) return;
   if (/^\/(relatorio|relatório)\b/i.test(txt) && txt.split(/\s+/).length > 1) return pedidoEscrito(chat, dest, st, txt.replace(/^\/\S+\s*/, ''));
