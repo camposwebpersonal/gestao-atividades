@@ -59,8 +59,8 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   // 🔗 usar o mesmo arquivo em outra conta (sem enviar de novo)
   await page.click('.cca-acts >> text=Usar em outros lançamentos');
   await page.fill('#cca-busca', '10/2026');
-  await page.waitForSelector('#cca-res input[value="k1"]');
-  await page.check('#cca-res input[value="k1"]');
+  await page.waitForSelector('#cca-res input[value="conta:k1"]');
+  await page.check('#cca-res input[value="conta:k1"]');
   assert.match(await page.textContent('#cca-ligar'), /Ligar a 1 marcado/);
   await page.click('#cca-ligar');
   await page.waitForFunction(() => window.__fakeDb.anexo_links.some(l => l.entidade === 'conta' && l.entidade_id === 'k1' && l.anexo_id === 'f1'));
