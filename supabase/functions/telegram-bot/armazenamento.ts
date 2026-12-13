@@ -32,3 +32,26 @@ export function textoAlerta(uso: {arquivos: number; banco: number}, site: string
 }
 export type Uso = {arquivos: number; banco: number};
 export const lerUso = (r: Rec | null): Uso | null => (r && isFinite(Number(r.arquivos)) && isFinite(Number(r.banco)) ? {arquivos: Number(r.arquivos), banco: Number(r.banco)} : null);
+
+// Pergunta escrita sobre o espaço (pedido de 13/12/2026): "quanto espaço o site está usando?", "armazenamento", "banco de dados".
+// "Espaço" sozinho também é o nome das áreas de lançamento, então só conta junto de palavras de uso ou capacidade.
+const semAcento = (s: string) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+export function pedeEspaco(txt: string) {
+  const n = ' ' + semAcento(txt).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ') + ' ';
+  if (/ (armazenamento|storage|banco de dados|database) /.test(n)) return true;
+  return / (espaco|capacidade|disco|memoria) /.test(n) &&
+    / (site|sistema|plano|supabase|usad[oa]s?|usando|ocupad[oa]s?|livre|sobra|sobrando|resta|restando|quanto|cheio|lotad[oa]|limite) /.test(n);
+}
+export function textoUso(uso: Uso, site: string, nome = '') {
+  const pa = pctDe(uso.arquivos, LIMITE_ARQUIVOS), pb = pctDe(uso.banco, LIMITE_BANCO), maior = Math.max(pa, pb);
+  const tom = maior >= 90 ? '🔴 Está quase no limite. Vale cuidar disso hoje, para nada parar de salvar.'
+    : maior >= 70 ? '🟡 Passou do alerta preventivo de 70%. Ainda dá para resolver com calma.'
+    : '🟢 Tudo tranquilo, tem bastante folga.';
+  return [`💾 <b>Espaço do site agora</b>`, '',
+    `${nome ? `Olá, ${nome}! 👋 ` : ''}Aqui está o uso do plano grátis:`, '',
+    `📁 Arquivos (fotos e PDFs): <b>${pctTxt(pa)}</b> · ${mb(uso.arquivos)} de 1 GB`, barra(pa),
+    `🗄️ Banco de dados: <b>${pctTxt(pb)}</b> · ${mb(uso.banco)} de 500 MB`, barra(pb), '',
+    tom, 'Se passar de 70%, eu aviso você aqui sozinho. 😉', '',
+    `🔗 <a href="${site}">Abrir o site</a>`].join('\n');
+}
+export const TEXTO_SO_ADMIN = '🔒 Essa informação de espaço do site fica só com o administrador.\nSe precisar dela, é só falar com ele. 🙂\n\nPara relatórios, toque em <b>📊 Pedir relatório</b>.';

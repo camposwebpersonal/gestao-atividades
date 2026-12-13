@@ -1,0 +1,108 @@
+/* ── 📎 ANEXOS (PDF ou imagem) EM QUALQUER LANÇAMENTO (js/anexos.js) ──
+   Fundo claro → texto escuro; fundo escuro → texto branco (contraste AA). Nada espremido: textos quebram linha. */
+
+/* botão em cada conta (Lançamentos, Procurar, Vencimentos) */
+.cca-slot{display:contents}
+.cca-ver{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:5px 11px;border-radius:10px;border:1px solid #0e7490;background:#ecfeff;color:#0b3b4a;font:inherit;font-size:13px;font-weight:800;line-height:1.2;cursor:pointer;white-space:nowrap;vertical-align:middle}
+.cca-ver:hover,.cca-ver:focus-visible{background:#cffafe;color:#082f3a;outline:3px solid #a5f3fc;outline-offset:1px}
+#content .ccf-acts .cca-ver{border-color:#0e7490;background:#ecfeff;color:#0b3b4a}
+td .cca-ver{min-height:32px;padding:4px 9px;margin-right:4px;font-size:12.5px}
+
+/* janela do comprovante (acima do formulário, abaixo do ampliador de imagens e dos avisos) */
+.cca-ov{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(4,18,31,.66);backdrop-filter:blur(3px)}
+.cca-box{display:flex;flex-direction:column;gap:10px;width:min(980px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);padding:14px;border-radius:18px;background:#ffffff;color:#0f2638;box-shadow:0 30px 80px rgba(0,0,0,.35);overflow:auto}
+.cca-head{display:flex;align-items:flex-start;gap:12px}
+.cca-head-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cca-head-txt b{font-size:17px;font-weight:900;color:#0b2540}
+.cca-head-txt small{font-size:13px;font-weight:700;color:#334155;overflow-wrap:anywhere}
+.cca-x{flex:0 0 44px;width:44px;height:44px;border-radius:12px;border:1px solid #cbd9e3;background:#f8fbfd;color:#0f2638;font-size:18px;font-weight:900;cursor:pointer}
+.cca-x:hover,.cca-x:focus-visible{border-color:#0e7490;outline:3px solid #cffafe}
+.cca-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.cca-tab{max-width:100%;min-height:38px;padding:6px 12px;border-radius:10px;border:1px solid #cbd9e3;background:#ffffff;color:#0f2638;font:inherit;font-size:13px;font-weight:800;cursor:pointer;overflow-wrap:anywhere;text-align:left}
+.cca-tab.is-on{background:#0c4a6e;border-color:#0c4a6e;color:#ffffff}
+.cca-tab:focus-visible{outline:3px solid #0e7490}
+.cca-view{position:relative;display:flex;align-items:center;justify-content:center;min-height:240px;border-radius:14px;background:#eef3f7;border:1px solid #dbe5ec;overflow:hidden}
+.cca-frame{width:100%;height:min(70vh,820px);height:min(70dvh,820px);border:0;background:#ffffff}
+.cca-img{display:block;max-width:100%;max-height:70vh;max-height:70dvh;object-fit:contain;cursor:zoom-in;background:#ffffff}
+.cca-load{padding:30px;font-size:14px;font-weight:800;color:#334155}
+.cca-erro{padding:14px 16px;border-radius:12px;background:#fff1f2;border:1px solid #fecdd3;color:#881337;font-size:14px;font-weight:700;overflow-wrap:anywhere}
+.cca-pdfcard{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;padding:34px 18px;border:0;background:transparent;color:#0f2638;font:inherit;cursor:pointer;text-align:center}
+.cca-pdfcard .cca-pdf-ico{font-size:54px;line-height:1}
+.cca-pdfcard b{font-size:16px;font-weight:900;overflow-wrap:anywhere}
+.cca-pdfcard small{font-size:13.5px;font-weight:800;color:#0b5a40}
+.cca-pdfcard:focus-visible{outline:3px solid #0e7490;outline-offset:-3px}
+.cca-info{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:13px;font-weight:700;color:#334155}
+.cca-info b{color:#0b2540}
+.cca-outras{min-height:34px;padding:4px 10px;border-radius:999px;border:1px solid #a7f3d0;background:#ecfdf5;color:#064e3b;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.cca-outras:hover,.cca-outras:focus-visible{border-color:#047857;outline:3px solid #d1fae5}
+.cca-acts{display:flex;flex-wrap:wrap;gap:8px}
+.cca-b{min-height:42px;padding:7px 13px;border-radius:11px;border:1px solid #cbd9e3;background:#ffffff;color:#0f2638;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.cca-b:hover,.cca-b:focus-visible{border-color:#0e7490;outline:3px solid #cffafe}
+.cca-b-main{border-color:#0b6b50;background:#0b6b50;color:#ffffff}
+.cca-b-main:hover,.cca-b-main:focus-visible{background:#085a43;color:#ffffff;outline:3px solid #a7f3d0}
+.cca-b-main:disabled{border-color:#94a3b8;background:#e2e8f0;color:#334155;cursor:not-allowed}
+.cca-b-tirar{border-color:#fecdd3;background:#fff1f2;color:#881337}
+.cca-b-tirar:hover,.cca-b-tirar:focus-visible{border-color:#be123c;color:#881337;outline:3px solid #ffe4e6}
+.cca-links{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:#f8fbfd;border:1px solid #dbe5ec}
+.cca-links[hidden]{display:none}
+.cca-links-ttl{font-size:14.5px;font-weight:900;color:#0b2540}
+.cca-help{margin:0;font-size:13px;font-weight:600;color:#334155}
+.cca-lista{margin:0;padding-left:18px;font-size:13.5px;color:#0f2638}
+.cca-lista li{margin:3px 0;overflow-wrap:anywhere}
+.cca-lista small{color:#475569}
+.cca-busca{width:100%;min-height:42px;padding:8px 12px;border-radius:11px;border:1.5px solid #c3d3de;background:#ffffff;color:#0f2638;font:inherit;font-size:14.5px}
+.cca-busca:focus{border-color:#0e7490;outline:3px solid #cffafe}
+.cca-res{display:flex;flex-direction:column;gap:4px;max-height:260px;overflow:auto}
+.cca-sug{font-size:12.5px;font-weight:800;color:#475569}
+.cca-opt{display:flex;align-items:flex-start;gap:10px;min-height:40px;padding:7px 9px;border-radius:10px;background:#ffffff;border:1px solid #e1e9ef;color:#0f2638;font-size:13.5px;font-weight:700;cursor:pointer}
+.cca-opt:hover{border-color:#0e7490;background:#f0fdff}
+.cca-opt input{flex:0 0 auto;width:20px;height:20px;margin-top:1px;accent-color:#0e7490}
+.cca-opt span{min-width:0;overflow-wrap:anywhere}
+.cca-opt small{color:#475569;font-weight:600}
+.cca-links-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+
+/* passo "📎 Comprovante" no formulário de contas e "📎 Anexo" no formulário de item/subitem */
+.cca-sec{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding:12px;border-radius:12px;background:#f8fbfd;border:1px solid #cfe0ea;color:#0f2638}
+.cca-sec>label{font-size:13px;font-weight:900;color:#0b2540}
+.modal-box .cca-sec>label{color:#0b2540!important}
+.cca-sec.is-drag{outline:3px dashed #0e7490;outline-offset:3px;background:#f0fdff}
+.modal-box label.cca-pick-btn{color:#0f2638!important}
+.modal-box label.cca-pg{color:#064e3b!important}
+.cca-step.is-drag .ccf-grow{outline:3px dashed #0e7490;outline-offset:4px;border-radius:12px;background:#f0fdff}
+.cca-step label em,.cca-sec label em{font-style:normal;font-weight:700;color:#475569}
+.cca-pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.cca-pick-btn{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:7px 13px;border-radius:11px;border:1.5px solid #c3d3de;background:#ffffff;color:#0f2638;font:inherit;font-size:14px;font-weight:800;cursor:pointer;overflow:hidden}
+.ccf-form label.cca-pick-btn{margin:0;color:#0f2638;font-size:14px;font-weight:800}
+.cca-pick-btn:hover,.cca-pick-btn:focus-within,.cca-pick-btn:focus-visible{border-color:#0e7490;outline:3px solid #cffafe}
+.cca-file{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.cca-cam{display:none}
+@media (pointer:coarse){.cca-cam{display:inline-flex}}
+.cca-atuais{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
+.cca-chip-ver{max-width:100%;min-height:36px;padding:5px 11px;border-radius:999px;border:1px solid #0e7490;background:#ecfeff;color:#0b3b4a;font:inherit;font-size:13px;font-weight:800;cursor:pointer;overflow-wrap:anywhere;text-align:left}
+.cca-chip-ver:hover,.cca-chip-ver:focus-visible{background:#cffafe;outline:3px solid #a5f3fc}
+.cca-form-novo:empty{display:none}
+.cca-form-novo{margin-top:8px}
+.cca-pend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0;color:#064e3b}
+.cca-pend-ico{font-size:22px}
+.cca-pend-txt{flex:1 1 200px;min-width:min(200px,100%);display:flex;flex-direction:column;gap:2px}
+.cca-pend-txt b{font-size:14.5px;font-weight:900;color:#064e3b;overflow-wrap:anywhere}
+.cca-pend-txt small{font-size:12.5px;font-weight:700;color:#1f3b33}
+.ccf-form label.cca-pg,.cca-pg{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:800;color:#064e3b}
+.cca-pg input{width:74px;min-height:36px;padding:4px 8px;border-radius:9px;border:1.5px solid #a7f3d0;background:#ffffff;color:#0f2638;font:inherit;font-size:14px}
+.cca-pend-x{flex:0 0 40px;width:40px;height:40px;border-radius:10px;border:1px solid #a7f3d0;background:#ffffff;color:#064e3b;font-size:16px;font-weight:900;cursor:pointer}
+.cca-pend-x:hover,.cca-pend-x:focus-visible{border-color:#047857;outline:3px solid #d1fae5}
+.cca-ja{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px;background:#f8fbfd;border:1px solid #dbe5ec;max-height:260px;overflow:auto}
+.cca-ja b{font-size:13.5px;color:#0b2540}
+.cca-ja-b{min-height:40px;padding:7px 10px;border-radius:10px;border:1px solid #e1e9ef;background:#ffffff;color:#0f2638;font:inherit;font-size:13.5px;font-weight:800;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.cca-ja-b small{color:#475569;font-weight:600}
+.cca-ja-b:hover,.cca-ja-b:focus-visible{border-color:#0e7490;outline:3px solid #cffafe}
+.cca-dica{color:#334155!important;font-weight:600!important}
+
+@media (max-width:640px){
+  .cca-ov{padding:0;align-items:flex-end}
+  .cca-box{width:100%;max-height:100vh;max-height:100dvh;border-radius:18px 18px 0 0;padding:12px}
+  .cca-frame{height:62vh;height:62dvh}
+  .cca-acts .cca-b{flex:1 1 calc(50% - 8px)}
+  .cca-acts .cca-b-main{flex-basis:100%}
+  .cca-pick-btn{flex:1 1 auto;justify-content:center}
+}

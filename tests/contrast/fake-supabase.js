@@ -94,7 +94,13 @@ export function createClient() {
     rpc: async () => ({data: {}, error: null}),
     channel, removeChannel: () => {}, removeAllChannels: () => {},
     functions: {invoke: async (name, opts) => globalThis.__fakeInvoke ? globalThis.__fakeInvoke(name, opts) : ({data: {}, error: null})},
-    storage: {from: () => ({upload: async () => ({data: {path: 'x'}, error: null}), getPublicUrl: () => ({data: {publicUrl: 'data:,'}}), remove: async () => ({error: null})})},
+    storage: {from: bucket => ({
+      upload: async (path, body) => { (globalThis.__fakeUploads ||= []).push({bucket, path, size: body?.size, type: body?.type}); return {data: {path}, error: null}; },
+      getPublicUrl: () => ({data: {publicUrl: 'data:,'}}),
+      remove: async paths => { (globalThis.__fakeRemoved ||= []).push(...(paths || [])); return {error: null}; },
+      // link assinado simulado: imagem 1×1 ou PDF vazio, sem rede
+      createSignedUrl: async path => ({data: {signedUrl: /\.pdf$/i.test(path) ? 'data:application/pdf;base64,JVBERi0xLjQKJSVFT0YK' : 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='}, error: null})
+    })},
     auth: {
       getSession: async () => ({data: {session}, error: null}), getUser: async () => ({data: {user}, error: null}),
       onAuthStateChange: () => ({data: {subscription: {unsubscribe() {}}}}), signOut: async () => ({error: null}),
