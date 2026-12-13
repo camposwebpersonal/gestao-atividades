@@ -482,7 +482,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/universo.css?v=81e51842">
 <link rel="stylesheet" href="css/pdf-opts.css?v=6c37d0c2">
 <link rel="stylesheet" href="css/site-facil.css?v=1090bdc7">
-<link rel="stylesheet" href="css/ajuda-robo.css?v=a0772563">
+<link rel="stylesheet" href="css/ajuda-robo.css?v=e5e2bfcd">
 <link rel="stylesheet" href="css/offline-aviso.css?v=83f01e10">
 <link rel="stylesheet" href="css/contrast-guard.css?v=fdab26af">
 <link rel="preconnect" href="https://images.weserv.nl">
@@ -731,10 +731,17 @@ function _renderGlobalSearch(query){
 window.pesquisarGlobal=function(value){clearTimeout(_globalSearchTimer);_globalSearchTimer=setTimeout(()=>_renderGlobalSearch(value),70);};
 window.selecionarResultadoBuscaGlobal=function(index){_globalSearchActive=index;document.querySelectorAll('.global-search-result').forEach((button,i)=>{button.classList.toggle('active',i===index);button.setAttribute('aria-selected',String(i===index));});};
 function _focusSearchTarget(id){window.revealRow?.(id);}
+// Robozinho de ajuda (13/12/2026): mesma busca do topo, para mostrar no chat tudo onde a palavra aparece (só o que o login vê).
+window.buscaGlobalResultados=function(value){const q=String(value||'').trim();if(!q)return [];return prioritizeResults(rankSearch(_globalSearchEntries(),q,entry=>entry.search,3000).map(entry=>({...entry.record,score:entry.match.score,foundIn:entry.record.fields?foundIn(entry.record.fields,q,{exclude:['Nome']}):[]})),q);};
+window.destacarBusca=highlightSearchText;
 window.ativarResultadoBuscaGlobal=function(index){
  const entry=_globalSearchResults[index];if(!entry)return;
  _gsRememberQuery(document.getElementById('global-search')?.value);_gsRememberOpened(entry);
  window.fecharBuscaGlobal();
+ window.abrirEntradaBusca(entry);
+};
+window.abrirEntradaBusca=function(entry){
+ if(!entry)return;
  if(entry.type==='module')window.renderModulo(entry.data.id);
  else if(['group','item','subitem'].includes(entry.type)){if(entry.type==='group')window.openActivity(entry.data.id);else window.revealRecord(entry.type==='subitem'?'subitems':'items',entry.data.id);}
  else if(entry.type==='contact'){window.setView('cont');_focusSearchTarget(entry.data.id);}
@@ -5735,7 +5742,7 @@ window.importarContatosExpocose52=async function(){
   return criados;
 };
 </script>
-<script src="js/ajuda-robo.js?v=dd754939" defer></script>
+<script src="js/ajuda-robo.js?v=07fc958f" defer></script>
 <script type="module" src="js/ajuda-relatorio.js?v=38280fa8"></script>
 <script src="js/offline-aviso.js?v=55cea2e1" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>
