@@ -76,11 +76,11 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   await page.waitForFunction(() => !document.querySelector('.ccf-row[data-conta="k1"] .cca-ver'));
   assert.equal(await page.evaluate(() => (window.__fakeRemoved || []).length), 0, 'arquivo ainda usado não sai do cofre');
 
-  // 📎 no formulário ✏️ Editar: escolhe uma imagem e ela sobe ao salvar
+  // 📎 no formulário ✏️ Editar: escolhe um PDF, marca a página e ele sobe ao salvar
   await page.click('.ccf-row[data-conta="k1"] .ccf-edit');
   await page.waitForSelector('#cca-step');
-  await page.setInputFiles('.cca-pick label:first-child input[type=file]', {name: 'conta-agua-outubro.png', mimeType: 'image/png', buffer: PNG});
-  await page.waitForSelector('.cca-pend >> text=conta-agua-outubro.png');
+  await page.setInputFiles('.cca-pick label:first-child input[type=file]', {name: 'conta-agua-outubro.pdf', mimeType: 'application/pdf', buffer: Buffer.concat([PDF, Buffer.from('% outubro\n')])});
+  await page.waitForSelector('.cca-pend >> text=conta-agua-outubro.pdf');
   await page.fill('#cca-pg', '3');
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('#modal-ov .modal-box'))), []);
   await page.screenshot({path: os.tmpdir() + `/anexos-form-${W}.png`, fullPage: true});
@@ -89,7 +89,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   const up = await page.evaluate(() => window.__fakeUploads);
   assert.equal(up.length, 1);
   assert.equal(up[0].bucket, 'anexos');
-  assert.match(up[0].path, /^ccx\/\d{4}\/\d{2}\/[\w-]+\.(png|jpg)$/, 'vai para a pasta do espaço de contas');
+  assert.match(up[0].path, /^ccx\/\d{4}\/\d{2}\/[\w-]+\.pdf$/, 'vai para a pasta do espaço de contas');
   await page.waitForSelector('.ccf-row[data-conta="k1"] .cca-ver');
 
   // ＋ Lançar conta nova com PDF
