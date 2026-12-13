@@ -31,6 +31,8 @@ const COMO = /^ (como|onde|aonde|cade|qual|quais|o que|pra que|para que|tem como
 const AQUI = / (aqui|daqui|deste grupo|desse grupo|neste grupo|nesse grupo|desta tela|dessa tela|desta pagina|desta secretaria|dessa secretaria) /;
 const GERAL = / (geral|visao geral|todos os grupos|todas as secretarias|de todos|de todas|completo de tudo) /;
 const CONTAS = / (contas?|faturas?|boletos?|agua e luz|energia) /;
+const CONTA_SIT = / (pagas?|pagos?|quitad[oa]s?|a pagar|pendentes?|em aberto|nao pag[oa]s?|vencid[oa]s?|atrasad[oa]s?) /;
+const ESTOQUE = / (estoque|almoxarifado|requisicoes?) /;
 
 /** Lê a frase. Devolve null quando não é pedido de relatório. */
 export function entender(texto, now = Date.now()) {
@@ -49,8 +51,11 @@ export function entender(texto, now = Date.now()) {
     if (r.secretaria) alvo = {sec: r.secretaria.id, tipo: 'sec'};
     else if (r.grupos.length) alvo = {grupos: r.grupos.map(g => g.id), tipo: r.grupos.length > 1 ? 'escolher' : 'grupo'};
   }
-  const contas = CONTAS.test(n) && !alvo && !!ac.contas;
-  if (!forte && !(alvo && (per || SITUACAO.test(n)))) return null;
+  // Contas: "relatório das contas pagas e a pagar de Henrique Dias" vira o relatório de contas com o PDF no chat.
+  const contas = CONTAS.test(n) && !!ac.contas && (forte || CONTA_SIT.test(n)) && !(alvo && alvo.tipo !== 'geral' && !forte);
+  const estoque = !contas && ESTOQUE.test(n) && forte && gruposEstoque().length > 0;
+  if (estoque) return {texto, per, f, fmt, alvo: null, contas: false, estoque: true, palavras: palavrasChave(texto)};
+  if (!forte && !contas && !(alvo && (per || SITUACAO.test(n)))) return null;
   if (COMO.test(n) && !alvo && !contas) return null; // "como gerar o PDF": a ajuda do site explica
   return {texto, per, f, fmt, alvo, contas, palavras: palavrasChave(texto)};
 }
@@ -120,7 +125,8 @@ function perguntarLugar(p, aviso = '') {
 export function responder(texto) {
   const p = entender(texto);
   if (!p) return null;
-  if (p.contas) return {html: contasHtml()};
+  if (p.contas) return contasRel(p);
+  if (p.estoque) return estoqueRel(p);
   if (!p.alvo) {
     const aviso = p.palavras.length ? `Não achei <b>“${esc(p.palavras.join(' '))}”</b> entre os grupos que você pode ver.` : '';
     return perguntarLugar(p, aviso);
@@ -138,12 +144,6 @@ export function responder(texto) {
 /** Só o "📊 Pedir um relatório" (atalho), sem frase. */
 export function inicio() {
   return perguntarLugar({texto: '', per: null, f: {}, fmt: null, alvo: null, palavras: []});
-}
-
-function contasHtml() {
-  return `<div class="ajr-res ajr-res--info"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">🧾</span><div><small>CONTAS</small><h4>O relatório de contas fica na tela de Contas</h4></div></div>
-    <p>Lá você escolhe a aba e o mês, e toca em <b>📄 PDF</b>. Eu levo você até lá:</p>
-    <div class="ajr-actions"><button type="button" class="ajr-btn" data-rel="contas">🧾 Abrir Contas</button></div></div>`;
 }
 
 // ── o resumo na tela ──────────────────────────────────────────
@@ -201,10 +201,19 @@ function montar(p) {
   if (!varios) acts.push(`<button type="button" class="ajr-btn soft" data-rel="abrir" data-g="${esc(gids[0])}">📁 Abrir o grupo</button>`);
   if (p.per && p.per.code !== 'tudo') acts.push(`<button type="button" class="ajr-btn soft" data-rel="tudo" data-k="${k}">🗓️ Ver todo o período</button>`);
   if (acts.length) html += `<div class="ajr-actions">${acts.join('')}</div>`;
-  if (varios && c.total) html += `<p class="ajr-small">Toque em <b>📄 PDF</b> ao lado de um grupo para receber o PDF dele com o timbre.</p>`;
+  if (varios && c.total) html += `<p class="ajr-small">${p.fmt === 'p' || p.fmt === 'a' ? 'Os PDFs chegam logo abaixo. ' : ''}Toque em <b>📄 PDF</b> ao lado de um grupo para receber o PDF dele com o timbre.</p>`;
   html += `<p class="ajr-small ajr-rel-dica">Dica: escreva também o período ou a situação. Ex.: <b>“pendentes de novembro”</b>.</p></div>`;
-  const auto = !varios && c.total && (p.fmt === 'p' || p.fmt === 'a');
-  return {html, after: auto ? (card, api) => pdf(k, gids[0], api) : null, dados: c};
+  const querPdf = p.fmt === 'p' || p.fmt === 'a';
+  if (!c.total || !querPdf) return {html, after: null, dados: c};
+  if (!varios) return {html, after: (card, api) => pdf(k, gids[0], api), dados: c};
+  // Pediu PDF de vários grupos: entrega aqui mesmo os PDFs dos que têm pedidos (os 5 com mais pendências).
+  const por = new Map();
+  c.lista.forEach(x => { const o = por.get(x.g) || {t: 0, w: 0}; o.t++; if (!x.done) o.w++; por.set(x.g, o); });
+  const alvos = [...por.entries()].sort((a, b) => b[1].w - a[1].w || b[1].t - a[1].t).map(([g]) => g);
+  return {html, dados: c, after: async (card, api) => {
+    for (const g of alvos.slice(0, 5)) await pdf(k, g, api);
+    if (alvos.length > 5) api.say(`<div class="ajr-res ajr-res--info"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">📄</span><div><small>PDF</small><h4>Entreguei os 5 grupos com mais pedidos aguardando</h4></div></div><p>Os outros ${alvos.length - 5} têm o botão <b>📄 PDF</b> na lista acima.</p></div>`);
+  }};
 }
 
 // ── o PDF do site, entregue no chat ───────────────────────────
@@ -224,10 +233,8 @@ function opcoes(p, gid) {
     actCov: true, actResp: true, itemCov: true, itemResp: true, subResp: true};
 }
 
-/** Gera o PDF do grupo com o gerador do site e devolve {blob, name} sem baixar. */
-export async function capturar(gid, opts) {
-  const g = (S().secs || []).find(x => x.id === gid);
-  if (!g) throw new Error('grupo');
+/** Roda um gerador de PDF do site e devolve {blob, name} em vez de baixar o arquivo. */
+export async function capturarCom(gerar) {
   const J = W.jspdf, Orig = J?.jsPDF;
   if (!Orig) throw new Error('jspdf');
   let cap = null;
@@ -240,24 +247,36 @@ export async function capturar(gid, opts) {
   Object.keys(Orig).forEach(key => { try { Capt[key] = Orig[key]; } catch (_) {} });
   Capt.API = Orig.API;
   J.jsPDF = Capt;
-  try { await (demanda(g) ? W.gerarPdfDemanda(gid, opts) : W.gerarPdf(gid, opts)); }
+  try { await gerar(); }
   finally { if (J.jsPDF === Capt) J.jsPDF = Orig; }
   return cap;
 }
 
+/** Gera o PDF do grupo com o gerador do site e devolve {blob, name} sem baixar. */
+export async function capturar(gid, opts) {
+  const g = (S().secs || []).find(x => x.id === gid);
+  if (!g) throw new Error('grupo');
+  return capturarCom(() => demanda(g) ? W.gerarPdfDemanda(gid, opts) : W.gerarPdf(gid, opts));
+}
+
 const urls = [];
-async function pdf(k, gid, api) {
+function pdf(k, gid, api) {
   const p = pedidos.get(k);
   if (!p) return;
-  const nome = nomeGrupo(gid);
+  const tentar = `<button type="button" class="ajr-btn" data-rel="pdf" data-k="${k}" data-g="${esc(gid)}">🔁 Tentar de novo</button><button type="button" class="ajr-btn soft" data-rel="abrir" data-g="${esc(gid)}">📁 Abrir o grupo</button>`;
+  return entregar(api, nomeGrupo(gid), () => capturar(gid, opcoes(p, gid)), tentar, 'na tela do grupo');
+}
+
+/** Mostra "Preparando…" no chat, gera o PDF e troca pelo cartão do arquivo (Abrir / Baixar / Compartilhar). */
+async function entregar(api, nome, gerar, tentar, onde) {
   const box = api.say(`<div class="ajr-res ajr-res--pdf"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">📄</span><div><small>PDF</small><h4>Preparando o PDF de ${esc(nome)}…</h4></div></div><span class="ajr-typing" aria-label="Preparando"><i></i><i></i><i></i></span></div>`);
   let cap = null, erro = null;
-  try { cap = await capturar(gid, opcoes(p, gid)); } catch (e) { erro = e; console.error('ajuda-relatorio', e); }
+  try { cap = await gerar(); } catch (e) { erro = e; console.error('ajuda-relatorio', e); }
   const card = box.querySelector('.ajr-card') || box;
   if (!cap) {
     card.innerHTML = `<div class="ajr-res ajr-res--warn"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">⚠️</span><div><small>PDF</small><h4>Não consegui montar o PDF agora</h4></div></div>
-      <p>${erro ? 'O gerador de PDF ainda não carregou. Espere alguns segundos e toque de novo.' : 'Nenhum PDF foi gerado.'} Você também pode gerar na tela do grupo, em <b>📄 PDF</b>.</p>
-      <div class="ajr-actions"><button type="button" class="ajr-btn" data-rel="pdf" data-k="${k}" data-g="${esc(gid)}">🔁 Tentar de novo</button><button type="button" class="ajr-btn soft" data-rel="abrir" data-g="${esc(gid)}">📁 Abrir o grupo</button></div></div>`;
+      <p>${erro ? 'O gerador de PDF ainda não carregou. Espere alguns segundos e toque de novo.' : 'Nenhum PDF foi gerado.'} Você também pode gerar ${onde}, em <b>📄 PDF</b>.</p>
+      <div class="ajr-actions">${tentar}</div></div>`;
     api.show?.(box);
     return;
   }
@@ -279,6 +298,8 @@ export function click(btn, api) {
   if (a === 'contas') { api.close(); setTimeout(() => api.contas?.(), 40); return; }
   if (a === 'abrir') { api.close(); setTimeout(() => W.openActivity?.(g), 40); return; }
   if (a === 'pdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return pdf(k, g, api); }
+  if (a === 'cpdf' || a === 'epdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return a === 'cpdf' ? contasPdf(k, g, api) : estoquePdf(g, api); }
+  if (a === 'pergunta') { const q = btn.dataset.q; if (q && api.ask) api.ask(q); return; }
   if (a === 'share') {
     const cap = btn.closest('.ajr-card')?._pdf;
     if (cap && navigator.share) navigator.share({files: [new File([cap.blob], cap.name, {type: 'application/pdf'})], title: cap.name}).catch(() => {});
@@ -309,4 +330,112 @@ export function click(btn, api) {
   if (r.after) r.after(box, api);
 }
 
-if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, inicio, click, capturar, contar};
+// ── contas (água, luz, telefone…) ─────────────────────────────
+const ehContas = g => !!(g && (g.controle_contas == 1 || g.controle_contas === true || extra(g).controle_contas || extra(g).modulo === 'contas'));
+const pode = g => { try { return typeof W.userCanGroup === 'function' ? W.userCanGroup(g, 'acesso') === true : !!S().isAdmin; } catch (_) { return false; } };
+function gruposContas() { return (S().secs || []).filter(g => g && g.id && ehContas(g) && pode(g)); }
+// palavras que só descrevem o pedido (o resto é o lugar procurado: "Henrique Dias", "USF Centro"…)
+const SO_PEDIDO = new Set(('relatorio relatorios pdf pdfs resumo resumos balanco levantamento imprimir impressao me manda mande mandar envia envie gere gerar gera faz faca fazer quero queria preciso pode poderia por favor ver veja mostra mostre mostrar ' +
+  'conta contas fatura faturas boleto boletos pagas paga pagos pago quitadas quitados quitada quitado pagar pendente pendentes aberto aberta abertos abertas vencida vencidas vencido vencidos atrasada atrasadas atrasado atrasados nao ' +
+  'luz energia eletrica celpe neoenergia agua compesa internet telefone telefonia ' +
+  'de da do das dos e a o as os em no na nos nas com sem para pra pro por ao aos todas todos tudo toda todo ' +
+  'deste desse desta dessa este esse esta essa neste nesse nesta nessa mes meses ano anos hoje ontem semana ultimo ultimos ultima ultimas passado passada atual inteiro inteira ' +
+  'janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro jan fev mar abr mai jun jul ago set out nov dez').split(' '));
+const TIPOS = [[/ (luz|energia|eletrica|celpe|neoenergia) /, 'luz'], [/ (agua|compesa) /, 'agua'], [/ internet /, 'internet'], [/ (telefone|telefonia) /, 'telefon']];
+
+function lerContas(p) {
+  const n = ' ' + norm(p.texto) + ' ';
+  const nn = n.replace(/ (a pagar|nao pag[oa]s?|em aberto) /g, ' __p__ ');
+  const pend = /__p__| pendentes? | vencid[oa]s? | atrasad[oa]s? | abert[oa]s? /.test(nn);
+  const pago = / (pagas?|pagos?|quitad[oa]s?) /.test(nn);
+  const tiposDoSite = [...new Set((S().contas || []).map(c => c.tipo).filter(Boolean))];
+  const tipoW = TIPOS.find(([re]) => re.test(n))?.[1] || '';
+  const tipo = tipoW ? (tiposDoSite.find(t => norm(t).includes(tipoW)) || '') : '';
+  const termos = norm(p.texto).split(' ').filter(w => w && !SO_PEDIDO.has(w) && !/^\d+$/.test(w) && w.length > 1);
+  const per = p.per && p.per.code !== 'tudo' && p.per.from ? p.per : null;
+  return {busca: termos.join(' '), pago: pago && !pend ? 'pago' : pend && !pago ? 'pendente' : '', tipo,
+    de: per ? per.from.slice(0, 7) : '', ate: per ? per.to.slice(0, 7) : '', periodo: per ? per.label : '', titulo: termos.join(' ').toUpperCase()};
+}
+const real = v => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const kpiR = (v, rot, tom) => `<div class="ajr-kpi ajr-kpi--${tom}"><b>${esc(v)}</b><span>${rot}</span></div>`;
+
+function contasRel(p) {
+  const gs = gruposContas();
+  if (!gs.length || typeof W.ccRelatorioDados !== 'function') {
+    return {html: `<div class="ajr-res ajr-res--warn"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">🔒</span><div><small>CONTAS</small><h4>${gs.length ? 'Ainda estou carregando as contas' : 'Seu login não abre o Controle de Contas'}</h4></div></div><p>${gs.length ? 'Espere alguns segundos e peça de novo.' : 'Peça a quem administra o sistema para liberar o Controle de Contas.'}</p></div>`};
+  }
+  const o = lerContas(p);
+  const res = gs.map(g => ({g, d: W.ccRelatorioDados(g.id, o)})).filter(x => x.d.tot.qtd);
+  const nomeQ = o.titulo || 'todas as contas';
+  const sit = o.pago === 'pago' ? 'Só as pagas' : o.pago === 'pendente' ? 'Só as a pagar' : 'Pagas e a pagar';
+  const sub = [sit, o.tipo ? `Contas de ${o.tipo}` : 'Todos os tipos', o.periodo || 'Todo o período'].join(' · ');
+  if (!res.length) return {html: semContas(p, o, gs, nomeQ, sub)};
+  const k = guardar({contas: true, o, gids: res.map(x => x.g.id)});
+  const tot = res.reduce((a, x) => ({total: a.total + x.d.tot.total, pago: a.pago + x.d.tot.pago, qtd: a.qtd + x.d.tot.qtd}), {total: 0, pago: 0, qtd: 0});
+  const pend = tot.total - tot.pago, pct = tot.total ? Math.round(tot.pago / tot.total * 100) : 0;
+  const locais = res.flatMap(x => x.d.list.flatMap(s => s.com)).sort((a, b) => (b.total - b.pago) - (a.total - a.pago) || b.total - a.total);
+  const fr = pend > 0.004 ? `Achei <b>${plural(tot.qtd, 'conta', 'contas')}</b> em ${plural(locais.length, 'local', 'locais')}: <b>${real(tot.pago)}</b> já pagos e <b>${real(pend)}</b> a pagar.`
+    : `Achei <b>${plural(tot.qtd, 'conta', 'contas')}</b> em ${plural(locais.length, 'local', 'locais')}, somando <b>${real(tot.total)}</b>. Tudo pago ✨`;
+  let html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">🧾</span><div><small>RELATÓRIO DE CONTAS</small><h4>${esc(nomeQ)}</h4><p>${esc(sub)}</p></div></div>
+    <p class="ajr-rel-frase">${fr}</p>
+    <div class="ajr-kpis">${kpiR(real(tot.total), 'no total', 'blue')}${kpiR(real(tot.pago), 'pago', 'green')}${kpiR(real(pend), 'a pagar', pend > 0.004 ? 'amber' : 'green')}${kpiR(String(tot.qtd), 'contas', 'blue')}</div>
+    <div class="ajr-bar" role="img" aria-label="${pct}% pago"><i style="width:${pct}%"></i></div><p class="ajr-bar-txt"><b>${pct}%</b> do valor já pago</p>
+    <h5>📍 Por local</h5><ul class="ajr-rel-list">${locais.slice(0, 8).map(l => { const f = l.total - l.pago; const nPend = l.rows.filter(r => !(r.pago === true || r.pago === 'true' || r.pago === 1)).length;
+      return `<li><span><b>${esc(l.local.description || 'Local')}</b><small>${plural(l.rows.length, 'conta', 'contas')} · ${real(l.total)}${f > 0.004 ? ` · ${plural(nPend, 'a pagar', 'a pagar')}: <strong>${real(f)}</strong>` : ''}</small></span>${f > 0.004 ? '<span class="ajr-pill wait">A pagar</span>' : '<span class="ajr-pill ok">Pago</span>'}</li>`; }).join('')}</ul>
+    ${locais.length > 8 ? `<p class="ajr-small">E mais ${plural(locais.length - 8, 'local', 'locais')} no PDF.</p>` : ''}
+    <div class="ajr-actions">${res.map(x => `<button type="button" class="ajr-btn" data-rel="cpdf" data-k="${k}" data-g="${esc(x.g.id)}">📄 PDF${res.length > 1 ? ' · ' + esc(x.g.name) : ' com o timbre'}</button>`).join('')}<button type="button" class="ajr-btn soft" data-rel="contas">🧾 Abrir Contas</button></div>
+    <p class="ajr-small ajr-rel-dica">Dica: diga também o tipo e o período. Ex.: <b>“contas de luz a pagar de novembro”</b>.</p></div>`;
+  const auto = p.fmt !== 't';
+  return {html, after: auto ? async (card, api) => { for (const x of res.slice(0, 3)) await contasPdf(k, x.g.id, api); } : null};
+}
+
+function semContas(p, o, gs, nomeQ, sub) {
+  // procura locais com alguma das palavras, para sugerir
+  const termos = o.busca ? o.busca.split(' ') : [];
+  const items = new Set((S().items || []).filter(i => gs.some(g => g.id === i.atividade_id)).map(i => i.id));
+  const locais = (S().subitems || []).filter(s => items.has(s.item_id) && s.parent_type !== 'subitem');
+  const achados = termos.length ? locais.filter(l => { const t = norm(l.description); return termos.every(w => t.includes(w)); }) : [];
+  const parecidos = termos.length && !achados.length ? locais.filter(l => termos.some(w => w.length > 2 && norm(l.description).includes(w))).slice(0, 6) : [];
+  const filtrou = !!(o.pago || o.tipo || o.de);
+  const chips = [];
+  if (achados.length && filtrou) chips.push(`<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="${esc('relatório de todas as contas de ' + o.busca)}">🧾 Todas as contas de ${esc(nomeQ)}</button>`);
+  parecidos.forEach(l => chips.push(`<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="${esc(`relatório das contas ${o.pago === 'pago' ? 'pagas ' : o.pago === 'pendente' ? 'a pagar ' : ''}de ${l.description}`)}">📍 ${esc(l.description)}</button>`));
+  const h = achados.length ? `Achei ${plural(achados.length, 'local', 'locais')}, mas sem contas com esse filtro` : termos.length ? `Não achei contas de “${o.busca}”` : 'Não achei contas com esse filtro';
+  const txt = achados.length ? `Locais: ${achados.slice(0, 6).map(l => `<b>${esc(l.description)}</b>`).join(' · ')}.` : `Procurei no nome dos locais, na secretaria, na conta contrato, no relógio, no endereço e nas observações das contas.`;
+  return `<div class="ajr-res ajr-res--warn"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">🧾</span><div><small>RELATÓRIO DE CONTAS</small><h4>${esc(h)}</h4><p>${esc(sub)}</p></div></div><p>${txt}</p>
+    ${chips.length ? `<p>${parecidos.length ? 'Será um destes?' : 'Quer ver sem o filtro?'}</p><div class="ajr-quick">${chips.join('')}</div>` : ''}
+    <div class="ajr-actions"><button type="button" class="ajr-btn soft" data-rel="contas">🧾 Abrir Contas</button></div></div>`;
+}
+
+function contasPdf(k, gid, api) {
+  const p = pedidos.get(k);
+  if (!p || !p.contas) return;
+  const g = gruposContas().find(x => x.id === gid);
+  if (!g) return;
+  const nome = p.o.titulo ? `contas de ${p.o.titulo}` : g.name;
+  const tentar = `<button type="button" class="ajr-btn" data-rel="cpdf" data-k="${k}" data-g="${esc(gid)}">🔁 Tentar de novo</button><button type="button" class="ajr-btn soft" data-rel="contas">🧾 Abrir Contas</button>`;
+  return entregar(api, nome, () => capturarCom(() => W.ccRelatorioPdf(gid, {...p.o, quieto: true})), tentar, 'na tela de Contas');
+}
+
+// ── estoque ───────────────────────────────────────────────────
+function gruposEstoque() {
+  return (S().secs || []).filter(g => { if (!g?.id || !pode(g)) return false; try { return W.modForSec?.(g) === 'estoque' || g.controle_estoque == 1; } catch (_) { return g.controle_estoque == 1; } });
+}
+function estoqueRel(p) {
+  const gs = gruposEstoque();
+  const termos = norm(p.texto).split(' ').filter(w => w.length > 2 && !SO_PEDIDO.has(w) && !/^(estoque|almoxarifado|requisicoes?)$/.test(w));
+  const alvo = termos.length ? gs.filter(g => termos.every(w => norm(g.name).includes(w))) : [];
+  const lista = alvo.length ? alvo : gs;
+  if (lista.length > 1) return {html: escolhaHtml('De qual estoque você quer o PDF?', lista.slice(0, 6).map(g => `<button type="button" class="ajr-chip ajr-chip--big" data-rel="epdf" data-g="${esc(g.id)}">📦 ${esc(g.name)}</button>`))};
+  const g = lista[0];
+  return {html: `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">📦</span><div><small>RELATÓRIO DE ESTOQUE</small><h4>${esc(g.name)}</h4></div></div><p class="ajr-rel-frase">Estou montando o PDF do estoque com o timbre. Ele chega logo abaixo.</p></div>`,
+    after: (card, api) => estoquePdf(g.id, api)};
+}
+function estoquePdf(gid, api) {
+  const g = gruposEstoque().find(x => x.id === gid);
+  if (!g) return;
+  const tentar = `<button type="button" class="ajr-btn" data-rel="epdf" data-g="${esc(gid)}">🔁 Tentar de novo</button><button type="button" class="ajr-btn soft" data-rel="abrir" data-g="${esc(gid)}">📦 Abrir o estoque</button>`;
+  return entregar(api, g.name, () => capturarCom(() => W.ceGerarPdf(gid)), tentar, 'na tela do estoque');
+}
+
+if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, inicio, click, capturar, capturarCom, contar};

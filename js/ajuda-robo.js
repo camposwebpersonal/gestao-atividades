@@ -559,7 +559,7 @@
   }
   // Relatórios (js/ajuda-relatorio.js): o robô só entrega a conversa e os botões.
   function relApi() {
-    return {say: html => botMsg(html), me: meMsg, close, show: showMsg, contas: GO.contas};
+    return {say: html => botMsg(html), me: meMsg, close, show: showMsg, contas: GO.contas, ask: q => ask(q)};
   }
   function pedirRelatorio() {
     meMsg('📊 Pedir um relatório');

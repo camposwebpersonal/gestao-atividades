@@ -29,6 +29,11 @@ async function noOverflow(page, where) {
   const seed = {atividades: [{id: 'g9', name: 'MANUTENÇÃO DE ESTRADAS', demanda_secretaria_id: 'sec2', order_num: 9, extra_fields: {modulo: 'atendimentos'}, created_at: agora, updated_at: agora}],
     items: [{id: 'e1', atividade_id: 'g9', description: 'ESTRADA DO SÍTIO RIACHO — BURACOS', status: 'pendente', concluded: 0, order_num: 0, extra_fields: {solicitante: 'João Batista'}, created_at: diasAtras(20), updated_at: agora},
       {id: 'e2', atividade_id: 'g9', description: 'ESTRADA DA CAROALINA — PATROL', status: 'concluido', concluded: 1, conclusion_date: diasAtras(2), order_num: 1, extra_fields: {}, created_at: diasAtras(9), updated_at: agora}]};
+  // Controle de Contas (grupo a3 do banco simulado): locais de Henrique Dias com contas pagas e a pagar.
+  const conta = (id, sub, mes, valor, pago, tipo = 'Água') => ({id, nome: 'Conta', valor, atividade_id: 'a3', extra_fields: {subitem_id: sub, mes_ano: mes, tipo, pago, data_vencimento: '2026-' + mes.slice(0, 2) + '-10'}, created_at: agora, updated_at: agora});
+  seed.items.push({id: 'ci1', atividade_id: 'a3', description: 'UNIDADES DE SAÚDE', status: 'pendente', concluded: 0, order_num: 5, extra_fields: {}, created_at: agora, updated_at: agora});
+  seed.subitems = [['cl1', 'USF HENRIQUE DIAS'], ['cl2', 'CEMITÉRIO DE HENRIQUE DIAS'], ['cl3', 'USF CENTRO']].map(([id, d], i) => ({id, item_id: 'ci1', atividade_id: 'a3', parent_id: 'ci1', parent_type: 'item', description: d, status: 'pendente', concluded: 0, order_num: i, extra_fields: {'CONTA CONTRATO': '70' + i}, created_at: agora, updated_at: agora}));
+  seed.contas = [conta('k1', 'cl1', '10/2026', 120.5, true), conta('k2', 'cl1', '11/2026', 130, false), conta('k3', 'cl2', '11/2026', 45.9, true, 'Luz'), conta('k4', 'cl3', '11/2026', 999, false)];
   const {page, errors} = await boot(browser, {width: W, seed});
   page.setDefaultTimeout(8000);
 
@@ -183,6 +188,35 @@ async function noOverflow(page, where) {
   await noOverflow(page, 'pdf no chat');
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
   await page.screenshot({path: `${SHOTS}/3c-pdf-${W}.png`});
+  // 3d) Contas: "relatório das contas pagas e a pagar de Henrique Dias" traz o resumo e o PDF de contas ali no chat.
+  await perguntaNoBotao('Relatório PDF das contas pagas e a pagar de Henrique dias', /RELATÓRIO DE CONTAS|PDF PRONTO/);
+  await page.waitForFunction(() => /PDF PRONTO/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''), null, {timeout: 15000});
+  const relC = await page.evaluate(() => [...document.querySelectorAll('.ajr-chat .ajr-msg')].reverse().find(m => /RELATÓRIO DE CONTAS/.test(m.textContent))?.textContent || '');
+  assert.match(relC, /HENRIQUE DIAS/, 'contas: sem o lugar pedido');
+  assert.match(relC, /USF HENRIQUE DIAS/);
+  assert.match(relC, /CEMITÉRIO DE HENRIQUE DIAS/);
+  assert.doesNotMatch(relC, /USF CENTRO/, 'contas: entrou local que não foi pedido');
+  assert.match(relC, /3 contas/);
+  assert.match(relC, /R\$\s?166,40/, 'contas: total pago errado');
+  assert.match(relC, /R\$\s?130,00/, 'contas: total a pagar errado');
+  assert.doesNotMatch(relC, /fica na tela de Contas/, 'contas: voltou a mandar para outra tela');
+  const arqC = page.locator('.ajr-chat .ajr-msg:last-child .ajr-file');
+  assert.match(await arqC.innerText(), /RELATORIO-CONTAS-HENRIQUE-DIAS.*\.pdf/i);
+  const hrefC = await page.locator('.ajr-chat .ajr-msg:last-child a.ajr-btn').first().getAttribute('href');
+  assert.ok(await page.evaluate(async u => (await (await fetch(u)).blob()).size, hrefC) > 2000, 'PDF de contas vazio');
+  assert.equal(baixou, false, 'o PDF de contas baixou sozinho');
+  assert.equal(await page.evaluate(() => typeof window.jspdf.jsPDF.API), 'object');
+  // só as a pagar
+  const soPend = await page.evaluate(() => window.ajudaRelatorio.responder('contas a pagar de henrique dias')?.html || '');
+  assert.match(soPend, /Só as a pagar/);
+  assert.match(soPend, /1 conta/);
+  // lugar que não existe: diz onde procurou e sugere
+  const nada = await page.evaluate(() => window.ajudaRelatorio.responder('relatório das contas de henrique diaz')?.html || '');
+  assert.match(nada, /Não achei contas|Será um destes/);
+  await settle(page);
+  await noOverflow(page, 'contas no chat');
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
+  await page.screenshot({path: `${SHOTS}/3d-contas-${W}.png`});
   // "📊 Pedir um relatório" pergunta de onde, com opções em botões.
   await page.locator('.ajr-suggest [data-ajr="rel"]').click();
   await page.waitForFunction(() => /De qual lugar/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''));
@@ -248,6 +282,8 @@ async function noOverflow(page, where) {
   assert.deepEqual(grupos, ['g9'], 'restrito: relatório enxerga grupos demais: ' + grupos);
   const relUbs = await page.evaluate(() => window.ajudaRelatorio.responder('relatório de manutenção de ubs')?.html || '');
   assert.ok(!/RELATÓRIO PRONTO/.test(relUbs) || !/MANUTENÇÃO DE UBS/.test(relUbs), 'restrito recebe relatório de grupo que não pode ver');
+  const contasR = await page.evaluate(() => window.ajudaRelatorio.responder('relatório das contas de henrique dias')?.html || '');
+  assert.doesNotMatch(contasR, /USF HENRIQUE DIAS|R\$/, 'restrito recebe relatório de contas');
   const ids = await page.evaluate(() => window.ajudaRobo.answer('criar usuário e liberar acesso'));
   assert.ok(!ids.includes('usuarios'), 'restrito recebe resposta de administração');
 
