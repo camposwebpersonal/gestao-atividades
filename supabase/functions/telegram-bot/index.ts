@@ -9,7 +9,19 @@ import {createClient} from 'npm:@supabase/supabase-js@2';
 import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, filtrosLabel, norm, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
-import {gerarPdf} from './pdf.ts';
+import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
+
+// Brasão da Prefeitura para o timbre dos PDFs: baixado do site uma vez e guardado enquanto a função estiver de pé.
+let logoCache: Logo | null | undefined;
+async function brasao(): Promise<Logo | null> {
+  if (logoCache !== undefined) return logoCache;
+  try {
+    const res = await fetch(`${SITE}img/logo_sertania.png`, {signal: AbortSignal.timeout(5000)});
+    logoCache = res.ok ? lerLogo(new Uint8Array(await res.arrayBuffer())) : null;
+  } catch (_) { logoCache = null; }
+  if (!logoCache) logoCache = undefined; // tenta de novo no próximo PDF; este sai sem o brasão, com o resto do timbre
+  return logoCache ?? null;
+}
 
 type Rec = Record<string, any>;
 const TG_TOKEN = Deno.env.get('TELEGRAM_BOT_TOKEN') || '';
@@ -177,7 +189,7 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
   try {
     if (fmt === 't' || fmt === 'a' || !r.total) await send(chat, texto(r, dest.nome), depois(fmt === 't' && r.total > 0));
     if ((fmt === 'p' || fmt === 'a') && r.total) {
-      const pdf = gerarPdf(jsPDF, r, String(dest.nome || '').replace(/\s*\(teste\)/i, ''));
+      const pdf = gerarPdf(jsPDF, r, String(dest.nome || '').replace(/\s*\(teste\)/i, ''), await brasao());
       const form = new FormData();
       form.append('chat_id', chat);
       form.append('caption', `📄 <b>${esc(cut(r.titulo, 80))}</b>\n🗓️ ${esc(r.periodo.label)}${r.filtros ? `\n🔎 ${esc(cut(r.filtros, 120))}` : ''}\n${esc(cut(frase(r), 600))}`);

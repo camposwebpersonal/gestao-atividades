@@ -250,6 +250,7 @@
   tem o módulo (contas, frota, extintores, estoque), `entender` devolve `sem_acesso` e o bot explica, com botão para ligar
   o login quando ainda não há vínculo. Vínculo também pelo painel Avisos Telegram (`js/whatsapp-avisos.js`, campo "Login do
   site", só admin pela RLS de `whatsapp_recipients`).
+  Timbre nos PDFs (13/12/2026): `pdf.ts` desenha em toda folha a faixa de cima (brasão + "PREFEITURA MUNICIPAL DE SERTÂNIA · RELATÓRIO DE …" + "Emitido em") e o rodapé institucional escuro (brasão, órgão · secretaria ou área, CNPJ, endereço, telefone, site, "Página X de Y"), iguais a `js/demand-pdf.js` e `js/pdf-rodape.js`. O brasão vem de `img/logo_sertania.png` no site, baixado uma vez por `brasao()` em `index.ts`; sem ele o PDF sai com o resto do timbre. Os dados do órgão ficam em `ORGAO` (pdf.ts): mudou no site, mude lá também.
   Teste: `tests/telegram-relatorios.test.mjs`. O visual do PDF (`pdf.ts`) segue `docs/NEURO-UX.md`.
 
 ## Navegação coerente em TODAS as telas (regra permanente)
