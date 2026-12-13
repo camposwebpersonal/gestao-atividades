@@ -217,6 +217,7 @@
       ${blocos || '<p class="mu-empty">Ficha sem detalhes — toque em ✏️ Editar ficha para completar.</p>'}
       ${m.observacao ? `<section class="mu-sec"><h4>📝 Observações</h4><p>${esc(m.observacao)}</p></section>` : ''}
       <section class="mu-sec"><h4>🕊️ Ocorrências <em>${oc.length}</em></h4>${oc.length ? `<ol class="mu-tl">${oc.map(o => ocItem(gid, m, o, pode)).join('')}</ol>` : '<p class="mu-empty">Nenhuma ocorrência registrada ainda.</p>'}</section>
+      ${window.mulherAtendDaFicha?.(m) || ''}
     </div>`;
     window.openModal('💜 Ficha', 'Secretaria da Mulher · Mulheres cadastradas', html);
   };

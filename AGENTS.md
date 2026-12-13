@@ -158,6 +158,15 @@
   "Levantamento da Rede de Enfrentamento e Atendimento à Mulher" (I município, II OMPM, III–VIII redes com equipamentos
   ilimitados; "Existe? NÃO" recolhe o resto). Dados em `extra_fields.levantamento` (interno) + resumos legíveis; PDF igual.
   Teste: `tests/secretaria-mulher.browser.cjs` (390 e 1366).
+- ATENDIMENTOS da Secretaria da Mulher (pedido da Micheline, 13/12/2026, `js/mulher-atendimentos.js`): no grupo
+  ATENDIMENTOS (nome "ATENDIMENTOS" na secretaria da casa do `mulher_cadastro`, ou `extra_fields.mulher_atendimento:1`)
+  o 1º campo do novo lançamento é a lista buscável das mulheres de MULHERES CADASTRADAS (nome em qualquer ordem e sem
+  acento, CPF só números ou pedaço, nascimento 10/05/1990, 10/05 ou 1990). "＋ Cadastrar nova mulher" na própria lista
+  pede nome, nascimento, CPF e telefone, avisa ficha repetida (mesmo CPF ou mesmo nome + nascimento) e cria a ficha em
+  MULHERES CADASTRADAS (com `mulher_token`). O atendimento guarda só a ligação `extra_fields._mulher_id` (o "_" esconde
+  de cards/colunas/PDFs) e o nome dela como título; a ficha NUNCA é copiada para Atendimentos. A ficha mostra
+  "🗣️ Atendimentos" ligados a ela. Ganchos: `mulherAtendDecorar` (openItemModal) e `mulherAtendAntesSalvar` (saveItem).
+  Teste: `tests/mulher-atendimentos.browser.cjs` (390 e 1366).
 
 ## Comportamento dinâmico esperado
 
