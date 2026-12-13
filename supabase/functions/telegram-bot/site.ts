@@ -145,3 +145,9 @@ export async function pdfDemandasDoSite(db: any, mod: Rec, JsPDF: any, logo: Log
   return gerarNoSite(mod, JsPDF, logo, S, '', W => mod.generateDemandPdf(secId, {scope: 'todos', pickIds: null, filters: null, filterLabel,
     includeSubitems: !!f.subs, includeDone: true, includeNotes: !!f.obs, showCreated: !!f.aud, showUpdated: !!f.aud}));
 }
+
+/** Plano anual → o mesmo "Relatório do plano anual" do site (dados já filtrados pelo acesso de quem pediu). */
+export async function pdfPlanoDoSite(mod: Rec, JsPDF: any, logo: Logo | null, planos: Rec[], itens: Rec[], secNome: (id: string) => string, opts: Rec) {
+  if (!planos.length || typeof mod.gerarPlanoAnualPdf !== 'function') return null;
+  return gerarNoSite(mod, JsPDF, logo, {}, '', W => mod.gerarPlanoAnualPdf(planos, itens, secNome, opts));
+}

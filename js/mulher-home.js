@@ -131,7 +131,7 @@
           ${rede.map(e => `<${tel(e.telefone) ? `a href="tel:${tel(e.telefone)}"` : 'span'} class="mh-contato"><b>${esc(e.nome)}</b><small>${esc([e.tipo, e.telefone].filter(Boolean).join(' · ') || 'sem telefone informado')}</small></${tel(e.telefone) ? 'a' : 'span'}>`).join('')}
           ${!rede.length && lev ? `<button type="button" class="mh-contato is-add" onclick="openActivity(${arg(lev.id)})"><b>🗺️ Levantamento da rede</b><small>abrir e preencher</small></button>` : ''}
         </div></section>
-      <footer class="mh-rodape"><button type="button" onclick="mulherModoClassico(true)">▦ Ver em grade (modo clássico)</button>${window.userCanCreateGroups?.() && window.userCan?.('atendimentos', 'criar') ? `<button type="button" onclick="mulherModoClassico(true);setTimeout(()=>window.newDemandGroup?.(),60)">＋ Criar grupo</button>` : ''}<span>${esc(sec?.name || 'Secretaria da Mulher')} · Prefeitura de Sertânia</span></footer>
+      <footer class="mh-rodape"><button type="button" onclick="window.openPlanoAnual?.()">🎯 Plano anual 2027</button><button type="button" onclick="mulherModoClassico(true)">▦ Ver em grade (modo clássico)</button>${window.userCanCreateGroups?.() && window.userCan?.('atendimentos', 'criar') ? `<button type="button" onclick="mulherModoClassico(true);setTimeout(()=>window.newDemandGroup?.(),60)">＋ Criar grupo</button>` : ''}<span>${esc(sec?.name || 'Secretaria da Mulher')} · Prefeitura de Sertânia</span></footer>
     </div>`);
     if (busca) window.mulherHomeBusca(busca);
   };

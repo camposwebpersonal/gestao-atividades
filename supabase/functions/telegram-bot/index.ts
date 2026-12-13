@@ -12,7 +12,8 @@ import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
-import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite} from './site.ts';
+import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite} from './site.ts';
+import {pedePlano, lerPedidoPlano, acharPlano, filtrar, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
 import {ehPedidoGrafico, montarGrafico, legendaGrafico, nomeArquivoGrafico, type Forma} from './grafico.ts';
@@ -314,7 +315,10 @@ async function pedidoAnexos(chat: string, dest: Rec, st: Rec, txt: string) {
   return anexos(chat, null, dest, st, tipo === 'a' ? null : tipo);
 }
 
-const AJUDA = `❓ <b>Como pedir um relatório</b>
+const AJUDA = `❓ <b>PEPE · Como pedir</b>
+Eu sou o PEPE. Tudo o que o seu login vê no site eu também mando aqui: relatórios, o plano anual, fotos, faturas e PDFs.
+
+📊 <b>Relatórios</b>
 
 1. Toque em <b>📊 Pedir relatório</b>.
 2. Escolha a área, o espaço e o período.
@@ -340,7 +344,9 @@ Ou escreva o pedido do seu jeito, por exemplo:
 
 💾 <b>Espaço do site</b> (só administrador): pergunte <i>quanto espaço o site está usando?</i>
 
-📎 <b>Fotos e PDFs</b>: depois de um relatório, toque em <b>📎 Ver anexos</b> ou escreva, por exemplo, <i>manda as fotos</i> ou <i>comprovantes das contas de água</i>.
+📎 <b>Fotos, faturas e PDFs</b>: depois de um relatório, toque em <b>📎 Ver anexos</b> ou escreva, por exemplo, <i>manda as fotos</i>, <i>faturas das contas de água de novembro</i> ou <i>me dê as faturas desses lançamentos</i>. Eu mando na hora o que estiver anexado e digo quais lançamentos não têm arquivo.
+
+🎯 <b>Plano anual</b>: escreva <i>plano anual</i>, <i>plano da mulher executados</i>, <i>plano de março</i>, <i>plano atrasados</i> ou <i>plano em pdf</i>. Quem vê tudo no site também pode pedir <i>pdf completo do plano</i>.
 
 🔐 <b>/vincular</b> liga este Telegram ao seu login do site: aí você pede tudo o que vê no site, e só isso.
 <b>/desvincular</b> desfaz a ligação.
@@ -354,6 +360,111 @@ function semAcesso(chat: string, dest: Rec, modulo: string) {
   const nome = MODULOS[modulo]?.label || modulo, ex = EXEMPLO[modulo] || 'contas de água a pagar pdf';
   if (dest.user_id) return send(chat, `🔒 O seu login do site não tem acesso a <b>${esc(nome)}</b>, por isso o bot também não mostra esses relatórios. Quem administra o site pode liberar esse acesso no seu usuário.`, MENU_KB);
   return send(chat, `🔐 <b>${esc(nome)}</b> só aparece aqui quando este Telegram está ligado ao seu login do site, para o bot mostrar exatamente o que você pode ver lá.\n\nToque no botão abaixo e confirme no site. Depois é só pedir de novo, por exemplo: <i>${esc(ex)}</i>.`, {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]});
+}
+
+// ── Plano anual (Ricardo, 13/12/2026) ──
+// Cada login vê o plano das secretarias que vê no site; o PDF original do plano só vai para quem vê tudo (admin ou "Vê tudo").
+// Pedidos: "plano anual", "plano da mulher executados", "plano de março", "plano atrasados", "plano em pdf", "pdf completo do plano".
+const hojePlano = () => { const [a, m] = hojeRecife().split('-').map(Number); return {ano: a, mes: m}; };
+async function enviarPdf(chat: string, bytes: Uint8Array, arquivo: string, caption: string, kb: Rec) {
+  const form = new FormData();
+  form.append('chat_id', chat);
+  form.append('caption', caption);
+  form.append('parse_mode', 'HTML');
+  form.append('reply_markup', JSON.stringify(kb));
+  form.append('document', new Blob([bytes], {type: 'application/pdf'}), arquivo);
+  const res = await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendDocument`, {method: 'POST', body: form});
+  const out = await res.json().catch(() => ({}));
+  if (!out?.ok) throw new Error('Telegram recusou o PDF: ' + String(out?.description || res.status).slice(0, 160));
+  const fileId = out.result?.document?.file_id, sentId = out.result?.message_id;
+  if (fileId && sentId) {
+    const link = await linkPdf(String(fileId), arquivo).catch(() => null);
+    if (link) await tg('editMessageReplyMarkup', {chat_id: chat, message_id: sentId, reply_markup: {inline_keyboard: [[{text: '📄 Abrir PDF', url: link}], ...(kb.inline_keyboard || [])]}});
+  }
+}
+const b64bytes = (b64: string) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+const cbPlano = (id: string, st: StatusPlano | null, fmt: FormatoPlano, mes: number | null) => `pa:${id}:${st ? STATUS[st].cod : '*'}:${fmt}:${mes || 0}`;
+
+async function planoAnual(chat: string, msgId: number | null, dest: Rec, txt: string, pedido: PedidoPlano, planoId?: string) {
+  if (!dest.user_id) return send(chat, '🔐 O plano anual aparece aqui quando este Telegram está ligado ao seu login do site, para eu mostrar só as secretarias que você vê lá.', {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]});
+  const user = String(dest.user_id);
+  const [{data: secs}, {data: verTudo}] = await Promise.all([db.rpc('pms_plano_secretarias_de', {p_user: user}), db.rpc('pms_plano_ver_tudo_de', {p_user: user})]);
+  const visiveis: string[] = Array.isArray(secs) ? secs.map(String) : [];
+  const {data: planosRaw} = visiveis.length ? await db.from('planos').select('*').in('secretaria_id', visiveis).order('ano', {ascending: false}) : {data: []};
+  const planos: Rec[] = planosRaw || [];
+  if (!planos.length) return send(chat, '🎯 Ainda não há plano anual cadastrado para as secretarias que o seu login vê no site.', MENU_KB);
+  const {data: secRows} = await db.from('secretarias').select('id,name').in('id', [...new Set(planos.map(p => String(p.secretaria_id)))]);
+  const nomes = new Map((secRows || []).map((s: Rec) => [String(s.id), String(s.name || '').trim()]));
+  const secNome = (id: string) => nomes.get(String(id)) || 'Secretaria';
+  const plano = planoId ? planos.find(p => p.id === planoId) : acharPlano(txt, planos, secNome, pedido.ano);
+  if (planoId && !plano) return send(chat, '🔒 Esse plano não está entre os que o seu login vê no site.', MENU_KB);
+  if (!plano) {
+    const kb = {inline_keyboard: planos.slice(0, 20).map(p => [btn(cut(`🎯 ${p.ano} · ${secNome(p.secretaria_id)}`, 60), cbPlano(p.id, pedido.status, pedido.fmt, pedido.mes))])};
+    return show(chat, msgId, '🎯 <b>Plano anual</b>\nDe qual secretaria você quer ver?', kb);
+  }
+  const umaHora = new Date(Date.now() - 3600_000).toISOString();
+  const {count} = await db.from('telegram_relatorios_log').select('id', {count: 'exact', head: true}).eq('recipient_id', dest.id).gte('created_at', umaHora);
+  if ((count || 0) >= LIMITE_HORA) return send(chat, '⏳ Você já pediu muitos relatórios nesta hora. Tente de novo daqui a pouco.');
+  const sec = secNome(plano.secretaria_id), hoje = hojePlano(), filtro = rotuloFiltro(pedido);
+  const titulo = cut(`Plano anual ${plano.ano} · ${sec}${filtro ? ' · ' + filtro : ''}`, 200);
+  const log = (fmt: string, linhas: number, status: string, detalhe: string | null) => db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo, periodo: String(plano.ano), formato: fmt, linhas, status, detalhe});
+  const [{data: itensRaw}, {data: respRaw}] = await Promise.all([
+    db.from('plano_itens').select('*').eq('plano_id', plano.id).order('ordem').limit(2000),
+    db.from('plano_responsaveis').select('user_id').eq('plano_id', plano.id),
+  ]);
+  const itens: Rec[] = itensRaw || [];
+  const respIds = (respRaw || []).map((r: Rec) => String(r.user_id));
+  const {data: us} = respIds.length ? await db.from('users').select('id,display_name').in('id', respIds) : {data: []};
+  const responsaveis = (us || []).map((u: Rec) => String(u.display_name || '').trim()).filter(Boolean);
+  const kbDepois = (pdf: boolean) => ({inline_keyboard: [
+    ...(pdf ? [[btn('📄 Relatório em PDF', cbPlano(plano.id, pedido.status, 'p', pedido.mes)), btn('📝 PDF com o texto', cbPlano(plano.id, pedido.status, 'd', pedido.mes))]] : []),
+    [btn('✅ Executados', cbPlano(plano.id, 'executado', 't', null)), btn('⚙️ Em execução', cbPlano(plano.id, 'execucao', 't', null))],
+    [btn('🗓️ Em planejamento', cbPlano(plano.id, 'planejamento', 't', null)), btn('🎯 Visão geral', cbPlano(plano.id, null, 't', null))],
+    ...(verTudo === true ? [[btn('📑 PDF completo do plano', cbPlano(plano.id, null, 'o', null))]] : []),
+    ...(planos.length > 1 ? [[btn('🔁 Outro plano', 'pa')]] : []),
+  ]});
+  if (msgId) await tg('editMessageReplyMarkup', {chat_id: chat, message_id: msgId, reply_markup: {inline_keyboard: []}}).catch(() => {});
+  try {
+    if (pedido.fmt === 'o') {
+      if (verTudo !== true) {
+        await send(chat, '🔒 O PDF completo do plano fica só com quem vê tudo no site. Posso mandar o relatório do plano com o texto de cada item da sua secretaria.', {inline_keyboard: [[btn('📝 PDF com o texto', cbPlano(plano.id, null, 'd', null))]]});
+        await log('o', 0, 'negado', 'PDF original: só quem vê tudo');
+        return;
+      }
+      const {data: docs} = await db.from('plano_documentos').select('id,nome,plano_id,ano,created_at').or(`plano_id.eq.${plano.id},and(plano_id.is.null,ano.eq.${Number(plano.ano)})`).order('created_at', {ascending: false}).limit(1);
+      const doc = docs?.[0];
+      if (!doc) return send(chat, '📑 O PDF completo deste plano ainda não foi anexado no site.', kbDepois(true));
+      await tg('sendChatAction', {chat_id: chat, action: 'upload_document'});
+      const {data: arq, error} = await db.rpc('pms_plano_documento_de', {p_user: user, p_id: doc.id});
+      if (error || !arq?.base64) throw new Error('não consegui ler o PDF do plano: ' + String(error?.message || 'vazio').slice(0, 120));
+      const bytes = b64bytes(String(arq.base64));
+      await enviarPdf(chat, bytes, String(arq.nome || doc.nome || 'plano.pdf'), `📑 <b>Plano anual ${esc(plano.ano)} · ${esc(sec)}</b>\nPDF completo, como foi entregue.`, kbDepois(false));
+      await log('o', itens.length, 'enviado', `PDF original ${Math.round(bytes.length / 1024)} KB`);
+      return;
+    }
+    const lista = filtro ? filtrar(itens, pedido, Number(plano.ano), hoje) : itens;
+    if (pedido.fmt === 'p' || pedido.fmt === 'd') {
+      if (!lista.length) { await send(chat, textoPlano(plano, sec, itens, pedido, hoje, responsaveis), kbDepois(false)); await log(pedido.fmt, 0, 'enviado', 'sem itens'); return; }
+      await tg('sendChatAction', {chat_id: chat, action: 'upload_document'});
+      const mod = await codigoDoSite(SITE);
+      const doSite = mod ? await pdfPlanoDoSite(mod, jsPDF, await brasao(), [plano], lista, secNome, {completo: pedido.fmt === 'd', filtro, responsaveis: {[plano.id]: responsaveis}}) : null;
+      if (!doSite?.bytes?.length) {
+        await send(chat, '⚠️ Não consegui montar o PDF agora. Vai em texto, e você pode pedir o PDF de novo daqui a pouco.\n\n' + textoPlano(plano, sec, itens, pedido, hoje, responsaveis), kbDepois(true));
+        await log(pedido.fmt, lista.length, 'erro', 'PDF do site indisponível');
+        return;
+      }
+      const r = resumo(lista);
+      await enviarPdf(chat, doSite.bytes, doSite.nome || `PLANO-ANUAL-${plano.ano}.pdf`, `🎯 <b>Plano anual ${esc(plano.ano)} · ${esc(sec)}</b>${filtro ? `\n🔎 ${esc(filtro)}` : ''}\n${r.total} item(ns) · ${String(r.pct).replace('.', ',')}% executado`, kbDepois(false));
+      await log(pedido.fmt, lista.length, 'enviado', `PDF ${Math.round(doSite.bytes.length / 1024)} KB · modelo do site`);
+      return;
+    }
+    await show(chat, null, textoPlano(plano, sec, itens, pedido, hoje, responsaveis), kbDepois(true));
+    await log('t', lista.length, 'enviado', null);
+  } catch (e) {
+    const msg = String((e as Error).message || e).slice(0, 220);
+    await log(pedido.fmt, 0, 'erro', msg);
+    await send(chat, '⚠️ Algo deu errado ao buscar o plano anual. Tente de novo daqui a pouco.', MENU_KB);
+  }
 }
 
 // ── relatório personalizado em gráficos e tabelas (Ricardo, 13/12/2026) ──
@@ -449,7 +560,7 @@ async function aoReceber(update: Rec) {
     if (r) return send(chat, `✅ Pronto, ${esc(r.nome)}! A partir de agora você recebe aqui os avisos do Gestão de Atividades da Prefeitura de Sertânia.\n\nQuando quiser um relatório, toque em <b>📊 Pedir relatório</b> ou escreva, por exemplo, <i>saneamento novembro pdf</i>.`, MENU_KB);
   }
   const dest = await destinatario(chat);
-  if (!dest) return send(chat, 'Olá! 👋 Que bom ter você por aqui.\n\nPara começar a receber os avisos do Gestão de Atividades, abra o link de ativação que o administrador enviou para você.');
+  if (!dest) return send(chat, 'Olá! 👋 Eu sou o PEPE, o assistente do Gestão de Atividades.\n\nPara começar a receber os avisos do Gestão de Atividades, abra o link de ativação que o administrador enviou para você.');
   if (!dest.ativo) return send(chat, '⏸️ Seus avisos estão pausados no sistema, por isso os relatórios também ficam pausados por enquanto.\nO administrador pode reativar quando precisar.');
   const st = await lerEstado(chat);
   const msgId: number | null = cb?.message?.message_id || null;
@@ -473,6 +584,12 @@ async function aoReceber(update: Rec) {
       return passoPeriodo(chat, msgId, dest, st);
     }
     if (d === 'vinc') return vincular(chat, dest, st);
+    if (d === 'pa') return planoAnual(chat, msgId, dest, '', {status: null, mes: null, atrasados: false, fmt: 't', ano: null});
+    if (d.startsWith('pa:')) {
+      const [, id, s, f, m] = d.split(':');
+      const fmt = (['t', 'p', 'd', 'o'].includes(f) ? f : 't') as FormatoPlano;
+      return planoAnual(chat, msgId, dest, '', {status: statusDeCod(s), mes: Number(m) || null, atrasados: false, fmt, ano: null}, id);
+    }
     if (d === 'ax' || d.startsWith('ax:')) { const [, t, ini] = d.split(':'); return anexos(chat, msgId, dest, st, (['i', 'p', 'a'].includes(t) ? t : null) as TipoAnexo | null, Number(ini) || 0); }
     if (d.startsWith('gf:')) {
       const f = ({b: 'barras', p: 'pizza', c: 'colunas', t: 'tabela'} as Record<string, Forma>)[d.slice(3)];
@@ -562,18 +679,22 @@ async function aoReceber(update: Rec) {
   if (txt && !txt.startsWith('/') && pedeEspaco(txt)) return respostaEspaco(chat, dest);
   // (não interrompe um lançamento que espera o valor de um campo)
   const esperaLancar = (st.lanc && st.lanc.aguarda != null) || !!st.lancTxt?.espera;
+  if (!st.await && !esperaLancar && txt && (/^\/plano\b|^🎯/i.test(txt) || (!txt.startsWith('/') && pedePlano(txt) && !ehPedidoDeLancamento(txt)))) {
+    const t = txt.replace(/^\/plano\S*\s*/i, 'plano ');
+    return planoAnual(chat, null, dest, t, lerPedidoPlano(t, hojePlano().mes));
+  }
   if (!st.await && !esperaLancar && txt && ehPedidoGrafico(txt) && !pedeAnexo(txt) && !ehPedidoDeLancamento(txt)) return pedidoGrafico(chat, dest, st, txt);
   if (!st.await && ehPergunta(txt) && !pedeAnexo(txt) && !ehPedidoDeLancamento(txt)) return responderPergunta(chat, dest, st, txt);
   if (!st.await && await textoRecebido(lanc, chat, dest, st, txt)) return;
   if (/^\/(relatorio|relatório)\b/i.test(txt) && txt.split(/\s+/).length > 1) return pedidoEscrito(chat, dest, st, txt.replace(/^\/\S+\s*/, ''));
   if (/^\/(relatorio|relatório|menu)\b|^📊|^(menu|relat[oó]rios?)$/i.test(txt) || /^\/start\b/.test(txt)) {
     st.sel = {}; st.await = null; await gravarEstado(chat, dest, st);
-    if (/^\/start\b/.test(txt)) await send(chat, `Olá, ${esc(primeiroNome(dest.nome))}! 👋 Que bom ter você aqui.\nPor aqui você recebe os avisos e pede relatórios, fotos e PDFs a qualquer hora.`, MENU_KB);
+    if (/^\/start\b/.test(txt)) await send(chat, `Olá, ${esc(primeiroNome(dest.nome))}! 👋 Eu sou o <b>PEPE</b>, o assistente do Gestão de Atividades.\nPor aqui você recebe os avisos e me pede relatórios, o plano anual, fotos, faturas e PDFs a qualquer hora, sempre dentro do que o seu login vê no site.`, MENU_KB);
     return passoSecretaria(chat, null, dest, st);
   }
   if (/^\/(ajuda|help)\b|^❓|^ajuda$/i.test(txt)) return send(chat, AJUDA, MENU_KB);
   if (!txt) return;
-  if (/^(oi|ol[aá]|bom dia|boa tarde|boa noite|obrigad[oa]|valeu|ok|👍)[.! ]*$/i.test(txt)) return send(chat, `Olá, ${esc(primeiroNome(dest.nome))}! 😊 Quando precisar, toque em <b>📊 Pedir relatório</b> ou em <b>📝 Novo lançamento</b>.`, MENU_KB);
+  if (/^(oi|ol[aá]|bom dia|boa tarde|boa noite|obrigad[oa]|valeu|ok|👍)[.! ]*$/i.test(txt)) return send(chat, `Olá, ${esc(primeiroNome(dest.nome))}! 😊 Aqui é o PEPE. Quando precisar, toque em <b>📊 Pedir relatório</b> ou em <b>📝 Novo lançamento</b>, ou escreva o que quer, como <i>plano anual</i>.`, MENU_KB);
   if (pedeAnexo(txt)) return pedidoAnexos(chat, dest, st, txt);
   return pedidoEscrito(chat, dest, st, txt);
 }
@@ -616,7 +737,7 @@ async function configurar() {
   const info = await tg('getWebhookInfo'), cur = info?.result || {};
   const precisa = cur.url !== BOT_URL || !(cur.allowed_updates || []).includes('callback_query');
   const set = precisa ? await tg('setWebhook', {url: BOT_URL, secret_token: await tgSecret(), allowed_updates: ['message', 'callback_query']}) : {ok: true};
-  await tg('setMyCommands', {commands: [{command: 'relatorio', description: 'Pedir um relatório (texto ou PDF)'}, {command: 'lancar', description: 'Fazer um lançamento no site'}, {command: 'ajuda', description: 'Como pedir relatórios'}, {command: 'menu', description: 'Abrir o menu'}, {command: 'vincular', description: 'Ligar ao seu login do site'}]});
+  await tg('setMyCommands', {commands: [{command: 'relatorio', description: 'Pedir um relatório (texto ou PDF)'}, {command: 'lancar', description: 'Fazer um lançamento no site'}, {command: 'plano', description: 'Plano anual da sua secretaria'}, {command: 'ajuda', description: 'Como pedir ao PEPE'}, {command: 'menu', description: 'Abrir o menu'}, {command: 'vincular', description: 'Ligar ao seu login do site'}]});
   return {ok: !!set?.ok, bot: me.result.username, webhook: set?.ok ? 'telegram-bot' : 'falhou'};
 }
 
