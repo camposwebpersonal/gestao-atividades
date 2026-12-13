@@ -213,6 +213,12 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
       const res = await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendDocument`, {method: 'POST', body: form});
       const out = await res.json().catch(() => ({}));
       if (!out?.ok) throw new Error('Telegram recusou o PDF: ' + String(out?.description || res.status).slice(0, 160));
+      // Botão "Abrir PDF" embaixo do arquivo (Ricardo, 13/12/2026): ajuda quem não sabe onde tocar para abrir.
+      const fileId = out.result?.document?.file_id, sentId = out.result?.message_id;
+      if (fileId && sentId) {
+        const link = await linkPdf(String(fileId), arquivo).catch(() => null);
+        if (link) { const kb = depois(false); (kb.inline_keyboard as Rec[][]).unshift([{text: '📄 Abrir PDF', url: link}]); await tg('editMessageReplyMarkup', {chat_id: chat, message_id: sentId, reply_markup: kb}); }
+      }
       detalhe = `PDF ${Math.round(pdf.length / 1024)} KB · modelo do ${modelo}`;
     }
     await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo, periodo: r.periodo.label, formato: fmt, linhas: r.total, status: 'enviado', detalhe: detalhe || null});
@@ -408,6 +414,35 @@ async function aoReceber(update: Rec) {
 }
 const chunk = <T,>(a: T[], n: number) => { const out: T[][] = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
 
+// ── botão "Abrir PDF" ──
+// O link aponta para esta função com o arquivo que o Telegram já guarda e uma assinatura derivada do token (o token nunca sai daqui).
+// Vale 30 dias; quem não tem o link assinado não abre nada.
+const PDF_DIAS = 30;
+async function assinar(txt: string) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('pms-pdf:' + TG_TOKEN), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(txt));
+  return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
+}
+const nomePdf = (n: string) => (String(n || 'relatorio').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 90) || 'relatorio').replace(/(\.pdf)?$/i, '.pdf');
+async function linkPdf(fileId: string, nome: string) {
+  if (!TG_TOKEN) return null;
+  const e = String(Math.floor(Date.now() / 1000) + PDF_DIAS * 86400), n = nomePdf(nome);
+  const s = await assinar(`${fileId}|${e}|${n}`);
+  return `${BOT_URL}?pdf=${encodeURIComponent(fileId)}&e=${e}&n=${encodeURIComponent(n)}&s=${s}`;
+}
+const texto200 = (t: string, status = 200) => new Response(t, {status, headers: {'Content-Type': 'text/plain; charset=utf-8'}});
+async function abrirPdf(url: URL) {
+  const f = url.searchParams.get('pdf') || '', e = url.searchParams.get('e') || '', n = nomePdf(url.searchParams.get('n') || ''), s = url.searchParams.get('s') || '';
+  if (!TG_TOKEN || !f || !/^\d+$/.test(e) || s !== await assinar(`${f}|${e}|${n}`)) return texto200('Link inválido. Peça o relatório de novo pelo bot do Telegram.', 403);
+  if (Date.now() / 1000 > Number(e)) return texto200('Este link venceu. No Telegram, toque no próprio arquivo PDF ou peça o relatório de novo.', 410);
+  const info = await tg('getFile', {file_id: f});
+  const caminho = info?.result?.file_path;
+  if (!info?.ok || !caminho) return texto200('Não consegui abrir este PDF agora. No Telegram, toque no próprio arquivo PDF.', 502);
+  const res = await fetch(`https://api.telegram.org/file/bot${TG_TOKEN}/${caminho}`);
+  if (!res.ok || !res.body) return texto200('Não consegui abrir este PDF agora. No Telegram, toque no próprio arquivo PDF.', 502);
+  return new Response(res.body, {headers: {'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${n}"`, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff'}});
+}
+
 /** Liga o webhook nesta função (mensagens + botões) e o menu de comandos do bot. Sem dados: pode ser chamado por qualquer um. */
 async function configurar() {
   if (!TG_TOKEN) return {ok: false, erro: 'Falta o segredo TELEGRAM_BOT_TOKEN.'};
@@ -431,6 +466,7 @@ async function testeAutorizado(req: Request) {
 Deno.serve(async req => {
   const url = new URL(req.url);
   if (url.searchParams.get('setup') === '1') return json(await configurar());
+  if (url.searchParams.get('pdf')) return abrirPdf(url);
   let body: Rec = {};
   try { body = await req.json(); } catch { /* sem corpo */ }
   const tgHeader = req.headers.get('x-telegram-bot-api-secret-token');
