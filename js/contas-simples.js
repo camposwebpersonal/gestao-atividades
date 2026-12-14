@@ -100,6 +100,7 @@
     return {txt: `Vence ${isoBR(c.data_vencimento)}`, tom: 'pend', ico: '⏳'};
   }
   const temAnexo = id => (W.anexosDe ? W.anexosDe('conta', id).length : 0) > 0;
+  const anexoTitulo = id => { const l = W.anexosDe ? W.anexosDe('conta', id) : []; const f = l.some(a => a.tipo !== 'comprovante'), c = l.some(a => a.tipo === 'comprovante'); return f && c ? 'Tem fatura e comprovante' : c ? 'Tem comprovante de pagamento' : 'Tem fatura'; };
   const hl = (txt, toks) => (toks && toks.length && typeof W._ccHighlight === 'function') ? W._ccHighlight(txt, toks) : e(txt);
   function contaRow(x, toks, opt = {}){
     const c = x.c, t = tipoDe(c), info = tipoInfo(t), s = sitTexto(x);
@@ -107,20 +108,52 @@
     return `<button type="button" class="cs-row is-${x.sit}" data-cs="conta" data-v="${e(c.id)}" aria-label="${e(`${x.local?.description || 'Local'}, ${t}, ${mesLongo(c.mes_ano)}, ${money(c.valor)}, ${s.txt}`)}">
       <span class="cs-ico t-${info.cor}" aria-hidden="true">${info.ico}</span>
       <span class="cs-row-main">${opt.semLocal ? `<b class="cs-row-tit">${e(mesLongo(c.mes_ano))}</b>` : `<b class="cs-row-tit">${hl(x.local?.description || 'Local removido', toks)}</b>`}
-        <small class="cs-row-sub">${e(opt.semLocal ? t : onde)}${temAnexo(c.id) ? ' · <span class="cs-clip" title="Tem comprovante">📎</span>' : ''}</small></span>
+        <small class="cs-row-sub">${e(opt.semLocal ? t : onde)}${temAnexo(c.id) ? ` · <span class="cs-clip" title="${e(anexoTitulo(c.id))}">📎</span>` : ''}</small></span>
       <span class="cs-row-end"><b class="cs-money" title="${e(money(c.valor))}">${e(money(c.valor))}</b><em class="cs-pill is-${s.tom}">${e(s.txt)}</em></span>
     </button>`;
   }
 
   /* ── tela principal ── */
+  /* ── Voltar (pedido do Ricardo, 14/12/2026): "quando eu apertar em voltar na tela tem que voltar para tela pai".
+     A página de um local ganha um passo próprio no histórico do navegador: o Voltar do navegador, o Voltar azul da
+     barra do topo e o caminho levam de volta para todas as contas; da tela das contas, o Voltar leva à Visão geral. */
+  const localDoHistorico = secId => { const h = W.history?.state; return h && h.csSec === secId && h.csLocal ? String(h.csLocal) : ''; };
+  function irParaLocal(secId, localId, ano = ''){
+    const st = estado(secId);
+    if (!st.local) st.yLista = W.scrollY;
+    st.local = localId; st.ano = ano;
+    try {
+      const h = W.history.state || {};
+      if (h.csSec === secId && h.csLocal) W.history.replaceState({...h, csLocal: localId}, '', W.location.href);
+      else W.history.pushState({...h, csSec: secId, csLocal: localId}, '', W.location.href);
+    } catch (_) {}
+    render(secId);
+    W.scrollTo({top: 0, behavior: 'instant'});
+  }
+  function voltarParaLista(secId){
+    if (localDoHistorico(secId)) { W.history.back(); return; } // o popstate redesenha a lista
+    const st = estado(secId); st.local = ''; render(secId);
+  }
+  W.csVoltarLista = voltarParaLista;
+  W.csIrLocal = irParaLocal;
+
   function render(secId){
     const B = base(secId); if (!B.sec) return;
     const st = estado(secId, B.linhas);
     W.curSecId = secId;
     const content = document.getElementById('content'); if (!content) return;
-    const html = st.local && B.locMap.has(st.local) ? paginaLocal(secId, B, st) : inicio(secId, B, st);
-    const y = W.scrollY;
+    const doHist = localDoHistorico(secId), saiuDoLocal = !!st.local && !doHist;
+    st.local = doHist && B.locMap.has(doHist) ? doHist : '';
+    if (W.anexosCarregar && !W.anexosProntos?.()) W.anexosCarregar(); // o clipe 📎 aparece quando os anexos chegam
+    const naPagina = !!st.local;
+    const html = naPagina ? paginaLocal(secId, B, st) : inicio(secId, B, st);
+    const y = saiuDoLocal ? (st.yLista || 0) : W.scrollY;
+    if (saiuDoLocal) render.__manterRolagem = true;
     content.innerHTML = html;
+    if (naPagina) {
+      const local = B.locMap.get(st.local), alvo = JSON.stringify(secId);
+      W.setNavLeaf?.({selector: '.cs-pag', icon: '🏢', label: local.description || 'Local', back: `csVoltarLista(${alvo})`, parentGo: `csVoltarLista(${alvo})`});
+    }
     content.querySelector('.cs')?.addEventListener('click', ev => clique(secId, ev));
     content.querySelector('.cs')?.addEventListener('change', ev => mudanca(secId, ev));
     const q = content.querySelector('#cs-q');
@@ -259,13 +292,16 @@
       </details>`;
     }).join('')}</div>`;
   }
+  // 📎 no local quando alguma conta dele (de qualquer mês) tem fatura ou comprovante (pedido do Ricardo, 14/12/2026)
+  const localTemAnexo = localId => !!localId && (W.S?.contas || []).some(c => c.subitem_id === localId && temAnexo(c.id));
   function localRow(l, toks){
     const {local, xs} = l, tot = soma(xs), ab = xs.filter(x => x.sit !== 'pago'), venc = xs.filter(x => x.sit === 'vencida');
+    const clip = localTemAnexo(local?.id);
     const tipos = [...new Set(xs.map(x => tipoDe(x.c)))];
     const st = venc.length ? {t: `${venc.length} vencida${venc.length > 1 ? 's' : ''}`, c: 'late'} : ab.length ? {t: `${ab.length} a pagar`, c: 'pend'} : {t: '✓ em dia', c: 'ok'};
     return `<button type="button" class="cs-local" data-cs="local" data-v="${e(local?.id || '')}" ${local ? '' : 'disabled'}>
       <span class="cs-local-icos" aria-hidden="true">${tipos.slice(0, 3).map(t => `<i class="t-${tipoInfo(t).cor}">${tipoInfo(t).ico}</i>`).join('')}</span>
-      <span class="cs-row-main"><b class="cs-row-tit">${hl(local?.description || 'Local removido', toks)}</b><small class="cs-row-sub">${plural(xs.length, 'conta', 'contas')} · ${e(tipos.join(', '))}</small></span>
+      <span class="cs-row-main"><b class="cs-row-tit">${hl(local?.description || 'Local removido', toks)}</b><small class="cs-row-sub">${plural(xs.length, 'conta', 'contas')} · ${e(tipos.join(', '))}${clip ? ' · <span class="cs-clip" title="Tem fatura ou comprovante anexado" aria-label="tem anexo">📎</span>' : ''}</small></span>
       <span class="cs-row-end"><b class="cs-money" title="${e(money(tot))}">${e(money(tot))}</b><em class="cs-pill is-${st.c}">${e(st.t)}</em></span>
       <i class="cs-chev" aria-hidden="true">›</i>
     </button>`;
@@ -319,7 +355,6 @@
     // PDF desta página
     (W.__ccProcurar ||= {})[secId] = {lista: listaAno, total: tot, pago, nVenc: venc.length, filtrosTxt: [local.description, st.ano], titulo: local.description, frase};
     return `<div class="cs cs-pag" data-sec="${e(secId)}">
-      <button type="button" class="cs-voltar" data-cs="voltar">‹ Voltar para todas as contas</button>
       <section class="cs-hero cs-hero-local is-${humor}">
         <div class="cs-hero-txt">
           <span class="cs-ola">${setorIco(cat?.description)} ${e(cat?.description || 'Local')}${W.cadastroLinks?.cad?.(local) ? ' · 🔗 cadastro' : ''}</span>
@@ -391,7 +426,7 @@
       if (a === 'pagar') { b.disabled = true; b.textContent = 'Salvando…'; fecharConta(); manter(secId); await W.ccPagarRapido?.(c.id); return; }
       if (a === 'editar') { fecharConta(); manter(secId); return W.ccOpenLancamentoModal?.(c.id, c.subitem_id || ''); }
       if (a === 'excluir') { manter(secId); const ok = await W.ccDeleteLancamento?.(c.id); fecharConta(); return ok; }
-      if (a === 'local') { fecharConta(); const st = estado(secId); st.local = x.local.id; st.ano = anoDe(c); render(secId); W.scrollTo({top: 0, behavior: 'smooth'}); }
+      if (a === 'local') { fecharConta(); irParaLocal(secId, x.local.id, anoDe(c)); }
     });
     ov.addEventListener('keydown', ev => { if (ev.key === 'Escape') fecharConta(); });
     requestAnimationFrame(() => { ov.classList.add('is-on'); ov.querySelector('.cs-x')?.focus(); });
@@ -412,8 +447,8 @@
     const b = ev.target.closest('[data-cs]'); if (!b || b.disabled) return;
     const a = b.dataset.cs, v = b.dataset.v, st = estado(secId);
     if (a === 'conta') return abrirConta(secId, v);
-    if (a === 'local') { st.local = v; st.ano = ''; render(secId); return W.scrollTo({top: 0, behavior: 'smooth'}); }
-    if (a === 'voltar') { st.local = ''; render(secId); return W.scrollTo({top: 0, behavior: 'smooth'}); }
+    if (a === 'local') return irParaLocal(secId, v);
+    if (a === 'voltar') return voltarParaLista(secId);
     if (a === 'ano-local') { st.ano = v; return rerender(secId); }
     if (a === 'escopo') { st.escopo = v; st.limite = 80; return rerender(secId); }
     if (a === 'passo') {
@@ -456,7 +491,7 @@
   function controlesVisiveis(){
     const S = W.S; if (!S?.secs) return [];
     const n = new Map(); (S.contas || []).forEach(c => n.set(c.atividade_id, (n.get(c.atividade_id) || 0) + 1));
-    return S.secs.filter(g => ehContas(g) && (S.isAdmin || W.userCanGroup?.(g, 'acesso')))
+    return S.secs.filter(g => ehContas(g) && (W.modForSec ? W.modForSec(g) === 'contas' : true) && (S.isAdmin || W.userCanGroup?.(g, 'acesso')))
       .sort((a, b) => (/CONTROLE DE CONTAS/i.test(b.name || '') - /CONTROLE DE CONTAS/i.test(a.name || '')) || (n.get(b.id) || 0) - (n.get(a.id) || 0) || (a.order_num || 0) - (b.order_num || 0));
   }
   W.csControles = controlesVisiveis;
@@ -466,10 +501,15 @@
     // pelo menu, sempre a tela simples, do começo
     try { if (typeof _ccModoPorSecao !== 'undefined') _ccModoPorSecao.set(alvo.id, 'inicio'); } catch (_) {}
     const st = _estado.get(alvo.id); if (st) st.local = '';
+    try { const h = W.history.state; if (h && h.csLocal) { const {csSec, csLocal, ...resto} = h; W.history.replaceState(resto, '', W.location.href); } } catch (_) {}
     W.openActivity?.(alvo.id);
+    // quem chegou por um endereço antigo (#module/contas) fica com o endereço da tela das contas
+    try { if (/^#module\/contas\b/.test(W.location.hash)) W.history.replaceState({workspace: {kind: 'activity', id: alvo.id}}, '', '#activity/' + encodeURIComponent(alvo.id)); } catch (_) {}
     W.csAtualizarMenu();
     W.scrollTo({top: 0, behavior: 'instant'});
   };
+  // Não existe mais a tela "pai" do Controle de Contas: quem pedir a área abre direto a tela das contas.
+  W.csAbrirSemTelaPai = function(){ if (!controlesVisiveis().length) return false; W.abrirControleContas(); return true; };
   W.csAtualizarMenu = function(){
     const b = document.getElementById('nav-contas'); if (!b) return;
     const lista = controlesVisiveis();
@@ -480,6 +520,8 @@
     if (ativo) document.querySelectorAll('#navmenu .nav-btn.active').forEach(x => { if (x !== b) x.classList.remove('active'); });
   };
   W.addEventListener('hashchange', () => W.csAtualizarMenu());
+  // só a lista mostra o clipe dos locais; a página do local não é redesenhada (fecharia o cadastro aberto)
+  W.addEventListener('anexos-prontos', () => { const el = document.querySelector('#content > .cs, #content .cs[data-sec]'); const id = el?.dataset.sec; if (id && !el.classList.contains('cs-pag') && !document.getElementById('cs-sheet') && !document.activeElement?.closest?.('.cs input, .cs select, .cs textarea')) rerender(id); });
   W.addEventListener('popstate', () => setTimeout(() => W.csAtualizarMenu(), 0));
 
   // peças puras para os testes

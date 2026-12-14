@@ -15,7 +15,7 @@ const MODULOS = [
   {id:'atendimentos', label:'Secretarias', desc:'Áreas municipais, grupos e lançamentos organizados por secretaria.', icon:'🏛️', color:'#ef4444', modulo:'atendimentos'},
   {id:'rh', label:'RH e Empregos', desc:'BCCS, comissionados, contratos e gestão de pessoas.', icon:'👥', color:'#8b5cf6', modulo:'rh'},
   {id:'cadastros', label:'Cadastros', desc:'Associações, lideranças e listas diversas.', icon:'📋', color:'#06b6d4', modulo:'cadastros'},
-  {id:'contas', label:'Controle de Contas', desc:'Água, luz, telefone, internet, seguros e contas.', icon:'💰', color:'#10b981', modulo:'contas', flag:'controle_contas'},
+  {id:'contas', label:'Controle de Contas', desc:'Água, luz, telefone, internet, aluguel e as outras contas dos prédios.', icon:'💰', color:'#10b981', modulo:'contas', flag:'controle_contas'},
   {id:'distribuicao', label:'Controle de Distribuição', desc:'Distribuição de leite, cestas e benefícios.', icon:'🚚', color:'#14b8a6', modulo:'distribuicao', flag:'controle_distribuicao'},
   {id:'estoque', label:'Controle de Estoque', desc:'Entradas, saídas e estoque crítico de produtos.', icon:'📦', color:'#0ea5e9', modulo:'estoque', flag:'controle_estoque'},
   {id:'extintores', label:'Controle de Extintores', desc:'Inventário, validade, recarga e localização dos equipamentos.', icon:'🧯', color:'#dc2626', modulo:'extintores', especial:true},
@@ -30,11 +30,11 @@ const NOME_MODULO = {
   eventos:['expocose','expo','seminário','seminario','agenda','evento','eventos','festa','palestra'],
   projetos:['projetos','projeto'],
   obras:['cisterna','cisternas','barreiro','barreiros','barragem','barragens','infraestrutura','pontos de cisterna','demandas de barreiros','obras'],
-  frota:['veiculo','veículos','frota','ipva','seguro dos veiculos','seguro dos veículos'],
+  frota:['veiculo','veículos','frota','ipva','seguro dos veiculos','seguro dos veículos','seguro','seguros'],
   atendimentos:['urgencia','urgência','atendimento','atendimentos','ouvidoria','serviços de urgencia','servicos de urgencia','retro','perfuracao','perfuração','poco','poço','pocos','poços'],
   rh:['rh','empregos','vereadores','bcc s','bcc','comissionados','contratos','igespe','genesis','vigia','vigias'],
   cadastros:['associações','associacoes','lideranças','liderancas','lideres','cadastro'],
-  contas:['controle de contas','contas','seguro','seguros'],
+  contas:['controle de contas','contas'],
   distribuicao:['distribuição','distribuicao','distribuicao de leite','leite'],
   estoque:['estoque','controle de estoque','secretaria de saude','secretaria de saúde','farmacia','farmácia','insumos'],
   extintores:['extintor','extintores','combate a incendio','combate a incêndio'],
@@ -494,9 +494,11 @@ function _normalizedSecretaryName(value){return String(value||'').normalize('NFD
 // REGRA ÚNICA: em qual secretaria cada área (módulo) fica na navegação. Tudo que não é Controle de
 // Demandas mora em uma secretaria fixa: Extintores → DEFESA CIVIL, Frota → TRANSPORTES, o resto → ADMINISTRAÇÃO.
 function _homeSecretaryNameForModule(moduleId){return !moduleId||moduleId==='atendimentos'?'':moduleId==='extintores'?'DEFESA CIVIL':moduleId==='frota'?'TRANSPORTES':'ADMINISTRACAO';}
+// Controle de Contas é item próprio do menu principal (pedido do Ricardo, 14/12/2026): não aparece mais como área
+// dentro de Administração, nem tem tela "pai" com a lista de grupos.
 function _specialModulesForSecretary(secretary,visible=_visibleModules()){
   const name=_normalizedSecretaryName(secretary?.name);
-  return visible.filter(mod=>mod.id!=='atendimentos'&&_homeSecretaryNameForModule(mod.id)===name);
+  return visible.filter(mod=>mod.id!=='atendimentos'&&mod.id!=='contas'&&_homeSecretaryNameForModule(mod.id)===name);
 }
 // Secretaria "de casa" de um grupo/lançamento: nunca fica "sem secretaria" se o grupo tem lugar na navegação.
 // 1) secretaria do próprio grupo (Controle de Demandas); 2) secretaria onde a área dele fica;
@@ -650,6 +652,7 @@ window.renderModulos=function(){
 
 const _renderModuloBeforeRedesign=window.renderModulo;
 window.renderModulo=function(id){
+  if(id==='contas'&&window.csAbrirSemTelaPai?.())return;
   _renderSidebarModules(id);
   document.querySelectorAll('#navmenu > .nav-btn').forEach(btn=>btn.classList.remove('active'));
   const _r=_renderModuloBeforeRedesign(id);try{window.universoMundoModulo?.(id);}catch(e){console.error('[universo]',e);}return _r;

@@ -121,3 +121,15 @@ td .cca-ver{min-height:32px;padding:4px 9px;margin-right:4px;font-size:12.5px}
 .cca-campo-b.is-busy{opacity:.55;pointer-events:none;animation:ccaPulsa 1s ease-in-out infinite}
 @keyframes ccaPulsa{50%{opacity:.25}}
 .cca-campo .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+/* Fatura × Comprovante de pagamento (pedido do Ricardo, 14/12/2026): cores diferentes e texto escuro em fundo claro */
+.cca-ver + .cca-ver{margin-left:6px}
+.cca-ver.cca-ver-comprovante,#content .ccf-acts .cca-ver.cca-ver-comprovante{border-color:#15803d;background:#f0fdf4;color:#14532d}
+.cca-ver.cca-ver-comprovante:hover,.cca-ver.cca-ver-comprovante:focus-visible{background:#dcfce7;color:#052e16;outline-color:#86efac}
+.cca-tipos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cca-tipo{min-height:44px;padding:8px 10px;border-radius:12px;border:2px solid #cbd9e3;background:#ffffff;color:#0f2638;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.cca-tipo.is-on{background:#0c4a6e;border-color:#0c4a6e;color:#ffffff}
+.cca-tipo:focus-visible{outline:3px solid #0e7490;outline-offset:2px}
+.cca-tipo-esc{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.cca-tipo-op{flex:1 1 160px;display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border-radius:12px;border:2px solid #cbd9e3;background:#ffffff;color:#0f2638;font-size:14px;font-weight:800;cursor:pointer}
+.cca-tipo-op.is-on{border-color:#0c4a6e;background:#e0f2fe;color:#082f49}
+.cca-tipo-op input{width:20px;height:20px;margin:0;accent-color:#0c4a6e}
