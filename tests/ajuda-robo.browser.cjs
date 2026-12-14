@@ -282,9 +282,25 @@ async function noOverflow(page, where) {
   await aba.reload();
   await aba.waitForFunction(() => document.querySelectorAll('.pdfv-pages canvas').length >= 1, null, {timeout: 25000});
   // Endereço de um PDF que não existe mais: mensagem clara com volta ao site.
-  await aba.goto(aba.url().replace(/id=[a-z0-9]+$/, 'id=naoexiste'));
-  await aba.waitForFunction(() => /não está mais neste aparelho/.test(document.body.textContent), null, {timeout: 30000});
-  await aba.close();
+  // Voltar (14/12/2026): FECHA a aba do PDF e a pessoa cai na aba do site que já estava aberta.
+  // Nunca abre o site de novo dentro da aba do PDF (ficavam duas abas do site).
+  await Promise.all([aba.waitForEvent('close', {timeout: 8000}), aba.locator('.pdfv [data-pdfv="site"]').click()]);
+  assert.ok(aba.isClosed(), 'Voltar não fechou a aba do PDF');
+  assert.ok(!/pdf\.html/.test(page.url()), 'a aba do site saiu do site');
+  // Aba que o navegador não deixa fechar (aberta à mão): explica como fechar, sem abrir o site por cima.
+  const solta = await page.context().newPage();
+  await solta.setViewportSize(vp);
+  await solta.goto(page.url().replace(/[^/]*$/, '') + 'pdf.html?id=naoexiste');
+  await solta.evaluate(() => { history.pushState({}, '', location.href); window.close = () => {}; });
+  await solta.waitForFunction(() => /não está mais neste aparelho/.test(document.body.textContent), null, {timeout: 30000});
+  await solta.locator('[data-volta]').click();
+  await solta.waitForSelector('.pdfv-sair', {timeout: 5000});
+  assert.match(await solta.locator('.pdfv-sair').innerText(), /Feche esta aba/);
+  assert.match(solta.url(), /pdf\.html/, 'Voltar abriu o site dentro da aba do PDF');
+  assert.deepEqual(await solta.evaluate(() => window.__contrastAudit ? window.__contrastAudit(document.querySelector('.pdfv-sair')) : []), []);
+  await solta.locator('.pdfv-sair [data-sair="ok"]').click();
+  assert.equal(await solta.locator('.pdfv-sair').count(), 0, 'Entendi não fechou o aviso');
+  await solta.close();
   assert.ok(await page.locator('.ajr-win').isVisible(), 'abrir o PDF fechou o Pepe');
   assert.equal(baixou, false, 'Ver o PDF baixou o arquivo');
   // 3d) Contas: "relatório das contas pagas e a pagar de Henrique Dias" traz o resumo e o PDF de contas ali no chat.

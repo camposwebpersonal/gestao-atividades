@@ -66,6 +66,12 @@
 .pdfv-lupa button.pct{min-width:64px;font-size:14px}
 .pdfv-lupa button:hover,.pdfv-lupa button:focus-visible{background:rgba(255,255,255,.16);outline:none}
 .pdfv-dica{position:absolute;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2;max-width:86%;padding:8px 14px;border-radius:999px;background:#0c2f45;color:#ffffff;font:700 13px/1.3 system-ui,sans-serif;text-align:center;box-shadow:0 4px 14px rgba(6,28,43,.3);transition:opacity .4s}
+.pdfv-sair{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:20px;background:rgba(6,28,43,.55)}
+.pdfv-sair>div{max-width:400px;padding:22px 20px;border-radius:18px;background:#ffffff;color:#0c2f45;text-align:center;font:600 16px/1.45 system-ui,sans-serif;box-shadow:0 10px 30px rgba(6,28,43,.35)}
+.pdfv-sair h2{margin:0 0 8px;font-size:19px;color:#0c2f45}
+.pdfv-sair p{margin:0 0 14px;color:#33505f}
+.pdfv-sair .pdfv-b{width:100%;margin-top:8px;border-color:#0c2f45}
+.pdfv-sair .pdfv-b.forte{background:#0c2f45;color:#ffffff}
 .pdfv-dica.some{opacity:0;pointer-events:none}
 .pdfv-pages iframe{flex:1 1 auto;width:100%;min-height:70vh;border:0;border-radius:8px;background:#ffffff}
 .pdfv-msg{margin:auto;max-width:420px;padding:20px;border-radius:16px;background:#ffffff;color:#0c2f45;text-align:center;font:600 15px/1.45 system-ui,sans-serif;box-shadow:0 4px 18px rgba(12,47,69,.12)}
@@ -101,6 +107,7 @@
       if (!b) return;
       const a = b.dataset.pdfv;
       if (a === 'fechar') fechar();
+      else if (a === 'site') { ev.preventDefault(); voltarAoSite(); }
       else if (a === 'share') compartilhar();
       else if (a === 'mais' || a === 'menos') zoom(a === 'mais' ? 1.25 : 0.8);
       else if (a === 'ajustar') zoomPara(1);
@@ -109,6 +116,32 @@
     W.visualViewport?.addEventListener('resize', altura);
     W.addEventListener('resize', altura);
   }
+
+  // Voltar (14/12/2026): a aba do PDF foi aberta pelo site, então Voltar FECHA esta aba
+  // e a pessoa cai de volta na aba do site, onde estava. Nunca abre o site de novo aqui.
+  // Se o navegador não deixar fechar (aba restaurada, por exemplo), explica como fechar.
+  function voltarAoSite() {
+    estilo();
+    try { W.close(); } catch (_) {}
+    setTimeout(() => {
+      if (W.closed) return;
+      const box = D.createElement('div');
+      box.className = 'pdfv-sair';
+      box.innerHTML = `<div role="alertdialog" aria-labelledby="pdfv-sair-t">
+        <h2 id="pdfv-sair-t">Feche esta aba para voltar</h2>
+        <p>O navegador não deixou eu fechar esta aba sozinho. O site continua aberto na outra aba: toque no botão de abas do navegador e feche esta aqui.</p>
+        <button type="button" class="pdfv-b forte" data-sair="ok">Entendi</button>
+        <button type="button" class="pdfv-b" data-sair="site">Abrir o site nesta aba</button></div>`;
+      box.addEventListener('click', e => {
+        const k = e.target.closest('[data-sair]')?.dataset.sair;
+        if (k === 'ok' || e.target === box) box.remove();
+        else if (k === 'site') location.href = './';
+      });
+      (ov || D.body).appendChild(box);
+      box.querySelector('[data-sair="ok"]').focus({preventScroll: true});
+    }, 350);
+  }
+  W.voltarDoPdf = voltarAoSite;
 
   function podeCompartilhar(cap) {
     try { return !!(navigator.canShare && navigator.canShare({files: [new File([cap.blob], cap.name, {type: 'application/pdf'})]})); } catch (_) { return false; }
