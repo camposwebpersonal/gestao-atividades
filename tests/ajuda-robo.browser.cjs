@@ -257,6 +257,18 @@ async function noOverflow(page, where) {
   assert.match(await aba.title(), /\.pdf/i, 'aba do PDF sem o nome do arquivo');
   assert.ok(await aba.locator('.pdfv-bar a[download]').count(), 'sem botão Baixar');
   assert.ok(await aba.locator('.pdfv [data-pdfv="site"]').count(), 'sem botão de voltar ao site');
+  // Zoom de verdade (14/12/2026): botões − 100% + sempre à mostra; a página cresce e fica nítida.
+  assert.ok(await aba.locator('.pdfv-lupa [data-pdfv="mais"]').isVisible(), 'sem o botão + de zoom');
+  await aba.locator('.pdfv-lupa [data-pdfv="mais"]').click();
+  await aba.locator('.pdfv-lupa [data-pdfv="mais"]').click();
+  await aba.waitForFunction(() => /156%/.test(document.querySelector('.pdfv-lupa .pct').textContent), null, {timeout: 5000});
+  const cv2 = await aba.locator('.pdfv-pages canvas').first().boundingBox();
+  assert.ok(cv2.width > cv.width * 1.4, 'o zoom não aumentou a página: ' + JSON.stringify([cv, cv2]));
+  await aba.waitForFunction(() => { const c = document.querySelector('.pdfv-pages canvas'); return c.width >= parseFloat(c.style.width) * Math.min(devicePixelRatio, 3) * .9; }, null, {timeout: 15000});
+  assert.ok(await aba.evaluate(() => { const b = document.querySelector('.pdfv-pages'); return b.scrollWidth > b.clientWidth; }), 'com zoom não dá para arrastar para os lados');
+  await aba.locator('.pdfv-lupa .pct').click();
+  await aba.waitForFunction(() => /100%/.test(document.querySelector('.pdfv-lupa .pct').textContent), null, {timeout: 5000});
+  assert.deepEqual(await aba.evaluate(() => window.__contrastAudit ? window.__contrastAudit(document.querySelector('.pdfv')) : []), []);
   await aba.screenshot({path: `${SHOTS}/3c2-ver-pdf-${W}.png`});
   // Reabrir a aba (como o navegador faz ao restaurar): o PDF aparece de novo.
   await aba.reload();
