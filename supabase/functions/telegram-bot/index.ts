@@ -8,6 +8,7 @@
 // com fotos e localização enviadas na conversa (lancar.ts + lancar-fluxo.ts). Só com o Telegram ligado ao login.
 // Segredo: TELEGRAM_BOT_TOKEN (o mesmo dos avisos).
 import {createClient} from 'npm:@supabase/supabase-js@2';
+import {saudacaoNatal} from './natal.ts';
 import {instalarSite, rodarNoSite} from './site-modo.ts';
 import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
@@ -586,7 +587,7 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
     if (r) return send(chat, `✅ Pronto, ${esc(r.nome)}! A partir de agora você recebe aqui os avisos do Gestão de Atividades da Prefeitura de Sertânia.\n\nQuando quiser um relatório, toque em <b>📊 Pedir relatório</b> ou escreva, por exemplo, <i>saneamento novembro pdf</i>.`, MENU_KB);
   }
   const dest = destFixo || await destinatario(chat);
-  if (!dest) return send(chat, 'Olá! 👋 Eu sou o PEPE, o assistente do Gestão de Atividades.\n\nPara começar a receber os avisos do Gestão de Atividades, abra o link de ativação que o administrador enviou para você.');
+  if (!dest) return send(chat, saudacaoNatal() + 'Olá! 👋 Eu sou o PEPE, o assistente do Gestão de Atividades.\n\nPara começar a receber os avisos do Gestão de Atividades, abra o link de ativação que o administrador enviou para você.');
   if (!dest.ativo) return send(chat, '⏸️ Seus avisos estão pausados no sistema, por isso os relatórios também ficam pausados por enquanto.\nO administrador pode reativar quando precisar.');
   const st = await lerEstado(chat);
   const msgId: number | null = cb?.message?.message_id || null;
@@ -718,12 +719,12 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
   if (/^\/(relatorio|relatório)\b/i.test(txt) && txt.split(/\s+/).length > 1) return pedidoEscrito(chat, dest, st, txt.replace(/^\/\S+\s*/, ''));
   if (/^\/(relatorio|relatório|menu)\b|^📊|^(menu|relat[oó]rios?)$/i.test(txt) || /^\/start\b/.test(txt)) {
     st.sel = {}; st.await = null; await gravarEstado(chat, dest, st);
-    if (/^\/start\b/.test(txt)) await send(chat, `Olá, ${esc(primeiroNome(dest.nome))}! 👋 Eu sou o <b>PEPE</b>, o assistente do Gestão de Atividades.\nPor aqui você recebe os avisos e me pede relatórios, o plano anual, fotos, faturas e PDFs a qualquer hora, sempre dentro do que o seu login vê no site.`, MENU_KB);
+    if (/^\/start\b/.test(txt)) await send(chat, `${saudacaoNatal()}Olá, ${esc(primeiroNome(dest.nome))}! 👋 Eu sou o <b>PEPE</b>, o assistente do Gestão de Atividades.\nPor aqui você recebe os avisos e me pede relatórios, o plano anual, fotos, faturas e PDFs a qualquer hora, sempre dentro do que o seu login vê no site.`, MENU_KB);
     return passoSecretaria(chat, null, dest, st);
   }
   if (/^\/(ajuda|help)\b|^❓|^ajuda$/i.test(txt)) return send(chat, AJUDA, MENU_KB);
   if (!txt) return;
-  if (/^(oi|ol[aá]|bom dia|boa tarde|boa noite|obrigad[oa]|valeu|ok|👍)[.! ]*$/i.test(txt)) return send(chat, `Olá, ${esc(primeiroNome(dest.nome))}! 😊 Aqui é o PEPE. Quando precisar, toque em <b>📊 Pedir relatório</b> ou em <b>📝 Novo lançamento</b>, ou escreva o que quer, como <i>plano anual</i>.`, MENU_KB);
+  if (/^(oi|ol[aá]|bom dia|boa tarde|boa noite|obrigad[oa]|valeu|ok|👍)[.! ]*$/i.test(txt)) return send(chat, `${saudacaoNatal()}Olá, ${esc(primeiroNome(dest.nome))}! 😊 Aqui é o PEPE. Quando precisar, toque em <b>📊 Pedir relatório</b> ou em <b>📝 Novo lançamento</b>, ou escreva o que quer, como <i>plano anual</i>.`, MENU_KB);
   if (pedeAnexo(txt)) return pedidoAnexos(chat, dest, st, txt);
   return pedidoEscrito(chat, dest, st, txt);
 }

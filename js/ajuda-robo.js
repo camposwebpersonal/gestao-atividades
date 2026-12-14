@@ -44,16 +44,43 @@
   const canSeeSec = id => { try { return W.userCanSeeSecretaria?.(id) === true || (W.secretaryDestinationCount?.(id) || 0) > 0; } catch (_) { return false; } };
   const hasCamera = () => typeof W.openFieldCapture === 'function' && workGroups().length > 0;
 
+  // ── Natal (14/12/2026): de 1º de dezembro a 6 de janeiro (Dia de Reis), no horário do Recife,
+  // o Pepe usa gorro de Papai Noel em todo lugar. Liga e desliga sozinho, todo ano.
+  // Para conferir fora da época: ?natal=1 (liga) ou ?natal=0 (desliga) no endereço.
+  function diaRecife(d = new Date()) {
+    try {
+      const p = new Intl.DateTimeFormat('en-US', {timeZone: 'America/Recife', month: 'numeric', day: 'numeric'}).formatToParts(d);
+      return {m: +p.find(x => x.type === 'month').value, dia: +p.find(x => x.type === 'day').value};
+    } catch (_) { return {m: d.getMonth() + 1, dia: d.getDate()}; }
+  }
+  function ehNatal(d = new Date()) {
+    try {
+      const f = new URLSearchParams(location.search).get('natal');
+      if (f === '1' || f === '0') return f === '1';
+    } catch (_) {}
+    const {m, dia} = diaRecife(d);
+    return m === 12 || (m === 1 && dia <= 6);
+  }
+  W.pepeNatal = ehNatal;
+  // Gorro: aba branca sobre a testa, cone vermelho caído para a direita e pompom branco.
+  const GORRO = `<g class="ajr-gorro">
+        <path d="M27 21 C31 3 62 -3 86 6 C99 11 106 21 107 34 C101 27 95 23 88 22 Z" fill="#d62828"/>
+        <path d="M58 4 C72 3 84 6 92 12 C84 9 72 8 62 9 Z" fill="#ff5a5a" opacity=".7"/>
+        <circle cx="106" cy="36" r="7.5" fill="#ffffff" stroke="#d9dee3" stroke-width="1.5"/>
+        <rect x="18" y="15" width="84" height="14" rx="7" fill="#ffffff" stroke="#d9dee3" stroke-width="1.5"/>
+      </g>`;
+
   // ── o robô (desenho próprio) ─────────────────────────────────
   let uid = 0;
   function botSvg() {
     const id = 'ajrg' + (++uid);
+    const natal = ehNatal();
     return `<svg viewBox="0 0 120 120" aria-hidden="true" focusable="false"><defs>
       <linearGradient id="${id}h" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22c3b4"/><stop offset="1" stop-color="#0b6aa8"/></linearGradient>
       <linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1fb3a6"/><stop offset="1" stop-color="#0d5f93"/></linearGradient></defs>
       <g class="ajr-bot-body">
-        <line x1="60" y1="20" x2="60" y2="8" stroke="#0d5f93" stroke-width="4" stroke-linecap="round"/>
-        <circle class="ajr-antenna-dot" cx="60" cy="7" r="6" fill="#fbbf24"/>
+        ${natal ? '' : `<line x1="60" y1="20" x2="60" y2="8" stroke="#0d5f93" stroke-width="4" stroke-linecap="round"/>
+        <circle class="ajr-antenna-dot" cx="60" cy="7" r="6" fill="#fbbf24"/>`}
         <rect x="14" y="44" width="10" height="20" rx="5" fill="#0d5f93"/><rect x="96" y="44" width="10" height="20" rx="5" fill="#0d5f93"/>
         <rect x="20" y="20" width="80" height="62" rx="24" fill="url(#${id}h)"/>
         <rect x="30" y="31" width="60" height="40" rx="17" fill="#0a2a43"/>
@@ -66,6 +93,7 @@
         <path class="ajr-arm" d="M84 92 q14 -2 18 -18" fill="none" stroke="#0d5f93" stroke-width="7" stroke-linecap="round"/>
         <circle class="ajr-arm" cx="103" cy="72" r="6" fill="#22c3b4"/>
         <path d="M36 92 q-12 4 -14 14" fill="none" stroke="#0d5f93" stroke-width="7" stroke-linecap="round"/>
+        ${natal ? GORRO : ''}
       </g></svg>`;
   }
 
@@ -620,6 +648,7 @@
   function greet(again) {
     if (!again) chat.innerHTML = '';
     botMsg(`<h4>${esc(saudacao())}</h4>
+      ${ehNatal() ? `<p class="ajr-natal">🎅 ${diaRecife().m === 1 ? 'Feliz Ano Novo' : 'Feliz Natal'}! Estou de gorro, mas trabalhando normalmente.</p>` : ''}
       <p>Eu sou o <b>Pepe</b>, o assistente do site. <b>Como posso ajudar?</b></p>
       <p>Escreva aqui embaixo do seu jeito. Ex.: <i>“${esc(exemploCurto())}”</i>. Eu respondo na hora e entrego o <b>PDF com o timbre</b> aqui mesmo.</p>
       <p class="ajr-dica-atalhos">⚡ Prefere tocar? As opções prontas estão em <button type="button" class="ajr-link" data-tab="atalhos">Atalhos</button>, lá em cima.</p>
