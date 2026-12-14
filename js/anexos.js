@@ -307,8 +307,8 @@
     return [r.description || (ent === 'item' ? 'Lançamento' : 'Subitem'), pai?.description].filter(Boolean).join(' · ');
   }
   function descDe(ent, id){ const r = registro(ent, id), c = campoNome(ent, id); return (c ? `Campo "${c}" · ` : '') + descLanc(ent, r); }
-  function fechar(){ const o = document.getElementById('cca-ov'); if (o) o.remove(); document.removeEventListener('keydown', teclaV); V.ent = V.id = null; }
-  function teclaV(ev){ if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); fechar(); } }
+  function fechar(){ const o = document.getElementById('cca-ov'); if (o) o.remove(); document.removeEventListener('keydown', teclaV, true); V.ent = V.id = null; } // mesma fase (true) do addEventListener: senão o Esc continua preso e não fecha a ficha da conta
+  function teclaV(ev){ if (ev.key === 'Escape' && document.getElementById('cca-ov')) { ev.preventDefault(); ev.stopPropagation(); fechar(); } }
   W.ccaFechar = W.anexoFechar = fechar;
   const atual = () => { const l = doTipo(M.get(chave(V.ent, V.id)) || [], V.tipo); return l[V.idx] || null; };
   const reabrir = (idx = V.idx) => W.anexoVer(V.ent, V.id, idx, V.tipo);
