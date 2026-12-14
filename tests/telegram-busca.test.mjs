@@ -56,3 +56,14 @@ assert.match(na, /Procurei/);
 assert.match(na, /joao neto/);
 assert.doesNotMatch(na, /entender/);
 console.log('telegram-busca: ok');
+
+// Regra da busca (Ricardo, 14/12/2026): "postes" faz parte do nome do grupo → o grupo vem antes dos lançamentos.
+{
+  const bp = achar('postes', G, itens, subs);
+  const tp = textoBusca(bp, G, 'https://exemplo');
+  assert.ok(bp.espacos.some(g => g.id === 'g2'), 'acha o grupo POSTES');
+  assert.match(tp, /aparece em 1 espaço/, 'o resumo começa pelo grupo');
+  assert.ok(tp.indexOf('Grupos com esse nome') > -1 && tp.indexOf('Grupos com esse nome') < (tp.indexOf('Lançamentos') === -1 ? Infinity : tp.indexOf('Lançamentos')), 'grupo antes dos lançamentos');
+  const tj = textoBusca(achar('joão', G, itens, subs), G, 'https://exemplo');
+  assert.doesNotMatch(tj, /Grupos com esse nome/, 'sem grupo com o nome, a ordem continua a mesma');
+}

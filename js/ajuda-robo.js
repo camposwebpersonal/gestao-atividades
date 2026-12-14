@@ -891,14 +891,29 @@
     };
   }
   const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  // Todas as palavras digitadas (sem acento, maiúscula ou plural) estão no nome? "postes" → "POSTES E LUMINÁRIAS".
+  const PALAVRA_VAZIA = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'a', 'o', 'as', 'os', 'em', 'no', 'na', 'nos', 'nas', 'pdf', 'relatorio']);
+  const raiz = w => w.length > 3 ? w.replace(/(oes|aes|ais|eis|ns|s)$/, '') : w;
+  function nomeTemBusca(q) {
+    const ws = norm(q).split(' ').filter(w => w.length > 1 && !PALAVRA_VAZIA.has(w)).map(raiz);
+    return nome => { if (!ws.length) return false; const n = norm(nome).split(' ').map(raiz); return ws.every(w => n.some(x => x.startsWith(w))); };
+  }
   function tudoHtml(q, pl, partes, total, hits) {
     const {lugares, lanc, pessoas} = partes;
-    const L = [...pl, ...lugares].slice(0, 6);
+    // Regra da busca (Ricardo, 14/12/2026): quando o que foi digitado faz parte do nome de um grupo, área ou lugar,
+    // esse lugar vem primeiro, em destaque, e os lançamentos vêm depois.
+    const nomeBate = nomeTemBusca(q);
+    const vistos = new Set();
+    const L = [...pl, ...lugares].filter(p => { const k = norm(p.t) + '|' + (p.id || ''); if (vistos.has(k)) return false; vistos.add(k); return true; })
+      .map((p, i) => ({p, i, b: nomeBate(p.t)})).sort((a, b) => (b.b - a.b) || (a.i - b.i)).map(x => x.p).slice(0, 6);
+    const lugaresPrimeiro = L.some(p => nomeBate(p.t));
     const conta = [L.length && plural(L.length, 'lugar', 'lugares'), lanc.length && plural(lanc.length, 'lançamento', 'lançamentos'), pessoas.length && plural(pessoas.length, 'contato', 'contatos')].filter(Boolean);
     const resumo = conta.length > 1 ? conta.slice(0, -1).join(', ') + ' e ' + conta.at(-1) : conta[0];
     let body = `<p class="ajr-found-sum">Achei <b>${esc(resumo)}</b> com <mark>${esc(q.slice(0, 60))}</mark>. Toque em <b>Abrir</b> para ir direto:</p>`;
+    const lugaresHtml = L.length ? `<h5 class="ajr-found-h">${lugaresPrimeiro ? '📁 Grupos e áreas com esse nome' : '📍 Lugares e áreas'}</h5>${placesHtml(L)}` : '';
+    if (lugaresPrimeiro) body += lugaresHtml;
     if (lanc.length) body += `<h5 class="ajr-found-h">📝 Lançamentos</h5>${linhasHtml(lanc.slice(0, 6), q, 'lanc')}${lanc.length > 6 ? `<p class="ajr-small">E mais ${plural(lanc.length - 6, 'lançamento', 'lançamentos')}.</p>` : ''}`;
-    if (L.length) body += `<h5 class="ajr-found-h">📍 Lugares e áreas</h5>${placesHtml(L)}`;
+    if (!lugaresPrimeiro) body += lugaresHtml;
     if (pessoas.length) body += `<h5 class="ajr-found-h">👤 Pessoas e contatos</h5>${linhasHtml(pessoas.slice(0, 4), q, 'pes')}`;
     if (total > 6 || lanc.length > 6) body += `<div class="ajr-actions">${actBtn({l: `🔎 Ver todos os ${total} resultados organizados`, go: () => GO.busca(q)})}</div>`;
     if (hits.length) body += `<p class="ajr-small" style="margin-top:10px">Se a sua dúvida é como usar o site:</p>${chips(hits.slice(0, 3))}`;
