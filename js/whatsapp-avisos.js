@@ -286,11 +286,15 @@ window.waTelegram = id => {
   const r = state.recipients.find(x => x.id === id); if (!r) return;
   const link = tgLink(r);
   if (!link) return toast(state.telegram?.error || 'O robô do Telegram ainda não está configurado.', 'error', 8000);
+  // No Telegram o link vai à parte (o próprio Telegram junta link e texto na mensagem).
+  const conviteTg = `Olá, ${r.nome}! Para receber os avisos do Gestão de Atividades da Prefeitura de Sertânia aqui no Telegram, abra o link acima e toque em Iniciar.`;
   const convite = `Olá, ${r.nome}! Para receber os avisos do Gestão de Atividades da Prefeitura de Sertânia no Telegram, abra este link e toque em Iniciar: ${link}`;
   window.openModal('📲 Link do Telegram', '', `<div class="wa-form"><p class="wa-note">Mande este link para <b>${esc(r.nome)}</b>. Ao abrir e tocar em <b>Iniciar</b>, a pessoa passa a receber os avisos.</p>
     <label>Link de ativação<input readonly value="${esc(link)}" onclick="this.select()"></label>
     <div class="wa-form-actions"><button type="button" class="wa-btn ghost" onclick="navigator.clipboard?.writeText(${esc(JSON.stringify(link))}).then(()=>window.toast?.('Link copiado.','success'))">📋 Copiar</button>
-    <a class="wa-btn whatsapp" href="https://wa.me/${esc(r.telefone)}?text=${encodeURIComponent(convite)}" target="_blank" rel="noopener">💬 Mandar pelo WhatsApp</a></div></div>`);
+    <div class="wa-envio"><a class="wa-btn whatsapp" href="https://wa.me/${esc(r.telefone)}?text=${encodeURIComponent(convite)}" target="_blank" rel="noopener">💬 Mandar pelo WhatsApp</a>
+    <a class="wa-btn telegram" href="https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(conviteTg)}" target="_blank" rel="noopener">✈️ Mandar pelo Telegram</a></div>
+    <p class="wa-note">No Telegram, escolha <b>${esc(r.nome)}</b> na lista de conversas e toque em Enviar.</p></div></div>`);
 };
 
 window.waTest = async id => {

@@ -8,7 +8,7 @@ const {boot} = require('./contrast/run.cjs');
 const W = Number(process.env.W || 390);
 const msg = '🆕 *NOVO LANÇAMENTO*\n━━━━━━━━━━━━━━\n📌 *UBS NOVA SERTÂNIA — TROCA DO TELHADO*\n🏛️ SECRETARIA DE SAÚDE\n📁 MANUTENÇÃO DE UBS\n\n🚦 Pendente · 🔴 Urgente\n▫️ Telefone: (87) 99999-0000\n💬 _Infiltração na sala de vacina_\n\n📍 *Localização*\nGoogle Maps: https://www.google.com/maps?q=-8.070000,-37.260000\nPonto no mapa do sistema: https://camposwebpersonal.github.io/gestao-atividades/#mapa/items/i1\n\n🔗 *Abrir no sistema:* https://camposwebpersonal.github.io/gestao-atividades/#foco/items/i1\n\n✍️ Lançado por *RCAMPOS*\n🕒 06/11/2026 às 11:52\n_Gestão de Atividades · Prefeitura de Sertânia_';
 const seed = {
-  whatsapp_recipients: [{id: 'w1', nome: 'Ricardo (teste)', telefone: '5587974005690', escopo: 'todos', escopo_id: null, eventos: 'todos', ativo: true, apikey_ok: false, created_at: new Date().toISOString()}],
+  whatsapp_recipients: [{id: 'w1', nome: 'Ricardo (teste)', telefone: '5587974005690', escopo: 'todos', escopo_id: null, eventos: 'todos', ativo: true, apikey_ok: false, telegram_code: 'cod12345678', created_at: new Date().toISOString()}],
   whatsapp_log: [{id: 1, created_at: new Date().toISOString(), nome: 'Ricardo (teste)', telefone: '5587974005690', titulo: 'UBS NOVA SERTÂNIA — TROCA DO TELHADO', mensagem: msg, status: 'aguardando-chave', detalhe: 'Destinatário ainda sem a chave da CallMeBot.'}],
   aviso_resumos_config: [{id: 1, diario_ativo: true, diario_hora: '18:00:00', semanal_ativo: true, semanal_dia: 5, semanal_hora: '17:00:00', mensal_ativo: true, mensal_hora: '17:00:00', enviar_sem_movimento: true}],
   aviso_resumos_execucoes: [],
@@ -98,6 +98,21 @@ const resumo = '🗞️ *RESUMO DO DIA*\n📅 sábado, 12/12/2026\n\n📊 *EM N�
   assert.equal(await page.evaluate(() => document.querySelector('.pipa-fraction-quick button.is-on')?.dataset.pct), '33');
   const fr = await page.evaluate(() => [...document.querySelectorAll('.pipa-fraction-quick button')].map(b => b.textContent.trim()));
   assert.deepEqual(fr, ['¼', '⅓', '½ meio pipa', '⅔', '¾']);
+
+  // Convite pelo Telegram: ao lado do WhatsApp há o botão que abre o compartilhamento do Telegram com o link do bot.
+  await page.evaluate(() => { window.__fakeInvoke = async (name, opts) => ({data: opts?.body?.action === 'preview' ? {ok: true, text: 'x', provider: 'telegram', telegram: {username: 'PepeSertaniaBot'}} : {ok: true}, error: null}); });
+  await page.evaluate(() => window.openWhatsappAvisos());
+  await page.waitForFunction(() => /Link do Telegram|Reativar Telegram/.test(document.querySelector('.wa-rec')?.textContent || ''));
+  await page.evaluate(() => window.waTelegram('w1'));
+  const tg = page.locator('.wa-envio .wa-btn.telegram');
+  await tg.waitFor({state: 'visible'});
+  assert.match(await tg.innerText(), /Mandar pelo Telegram/);
+  const href = await tg.getAttribute('href');
+  assert.ok(href.startsWith('https://t.me/share/url?url=' + encodeURIComponent('https://t.me/PepeSertaniaBot?start=cod12345678')), href);
+  const [bz, bt] = [await page.locator('.wa-envio .wa-btn.whatsapp').boundingBox(), await tg.boundingBox()];
+  assert.ok(bz.height >= 44 && bt.height >= 44, 'botões pequenos para o dedo');
+  assert.ok(bt.x + bt.width <= page.viewportSize().width, 'botão do Telegram fora da tela');
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit ? window.__contrastAudit(document.querySelector('.wa-envio')) : []), []);
 
   await browser.close();
   assert.deepEqual(errors, [], 'erros de JavaScript: ' + errors.join(' | '));
