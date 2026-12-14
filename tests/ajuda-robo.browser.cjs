@@ -257,6 +257,14 @@ async function noOverflow(page, where) {
   assert.match(await aba.title(), /\.pdf/i, 'aba do PDF sem o nome do arquivo');
   assert.ok(await aba.locator('.pdfv-bar a[download]').count(), 'sem botão Baixar');
   assert.ok(await aba.locator('.pdfv [data-pdfv="site"]').count(), 'sem botão de voltar ao site');
+  // Botões da barra com texto escrito e visíveis no celular (14/12/2026): Voltar, Baixar, Compartilhar.
+  for (const [sel, txt] of [['.pdfv [data-pdfv="site"]', 'Voltar'], ['.pdfv-bar a[download]', 'Baixar']]) {
+    const b = aba.locator(sel).first();
+    assert.ok(await b.isVisible(), 'botão escondido: ' + txt);
+    assert.match(await b.innerText(), new RegExp(txt), 'botão sem o texto ' + txt);
+    const bb = await b.boundingBox();
+    assert.ok(bb.height >= 44 && bb.x >= -1 && bb.x + bb.width <= vp.width + 1, 'botão ' + txt + ' fora da tela ou pequeno: ' + JSON.stringify(bb));
+  }
   // Zoom de verdade (14/12/2026): botões − 100% + sempre à mostra; a página cresce e fica nítida.
   assert.ok(await aba.locator('.pdfv-lupa [data-pdfv="mais"]').isVisible(), 'sem o botão + de zoom');
   await aba.locator('.pdfv-lupa [data-pdfv="mais"]').click();
