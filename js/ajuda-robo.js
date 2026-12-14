@@ -648,7 +648,7 @@
   function greet(again) {
     if (!again) chat.innerHTML = '';
     botMsg(`<h4>${esc(saudacao())}</h4>
-      ${ehNatal() ? `<p class="ajr-natal">🎅 ${diaRecife().m === 1 ? 'Feliz Ano Novo' : 'Feliz Natal'}! Estou de gorro, mas trabalhando normalmente.</p>` : ''}
+      
       <p>Eu sou o <b>Pepe</b>, o assistente do site. <b>Como posso ajudar?</b></p>
       <p>Escreva aqui embaixo do seu jeito. Ex.: <i>“${esc(exemploCurto())}”</i>. Eu respondo na hora e entrego o <b>PDF com o timbre</b> aqui mesmo.</p>
       <p class="ajr-dica-atalhos">⚡ Prefere tocar? As opções prontas estão em <button type="button" class="ajr-link" data-tab="atalhos">Atalhos</button>, lá em cima.</p>
