@@ -204,7 +204,9 @@
         const r = await window.addDoc(window.collection(window.db, 'items'), {atividade_id: cad.id, description: nome, observacao: '', extra_fields: extra, item_icon: '💜', item_color: '#7c3aed', order_num: mulheres().length, concluded: 0, created_at: window.serverTimestamp()});
         st.criada = r.id;
         // já entra na lista local: se o atendimento falhar, a ficha não é criada duas vezes
-        (S().items || []).push({id: r.id, atividade_id: cad.id, description: nome, extra_fields: extra, ...extra});
+        // (o aviso de gravação local do site às vezes já pôs a ficha na lista: não repete o mesmo id)
+        const lista = S().items || [];
+        if (!lista.some(i => i.id === r.id)) lista.push({id: r.id, atividade_id: cad.id, description: nome, extra_fields: extra, ...extra});
       } catch (e) { window.toast('Não foi possível cadastrar a mulher: ' + (window.friendlyDbError?.(e) || e.message || e), 'error', 8000); return false; }
     }
     st.sel = st.criada; st.nova = null;
