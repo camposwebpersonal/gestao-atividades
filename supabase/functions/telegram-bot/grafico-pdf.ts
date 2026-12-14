@@ -4,6 +4,7 @@
 import {pdfSafe, timbre, iconeHumor, nomeSec, HUMOR, INK, MUTED, LINE, TXT, MINT, MINT_LINE, type RGB, type Logo, type Humor} from './pdf.ts';
 import {fraseGrafico, fmtPct, qtdSerie, PALETA, type Dados, type Cat} from './grafico.ts';
 import {reais} from './relatorio.ts';
+import {canal} from './site-modo.ts';
 
 const fmtN = (n: number) => n.toLocaleString('pt-BR');
 // luminância relativa (WCAG) para escolher texto branco ou escuro sobre uma cor
@@ -40,19 +41,22 @@ const medida = (d: Dados, cat: Cat) => (d.valor ? cat.valor || 0 : cat.total);
 const rotuloMedida = (d: Dados, v: number) => (d.valor ? reais(v) : fmtN(v));
 
 /** Junta o que passa do limite em "Outros (N)". */
-function topo(d: Dados, max: number): Cat[] {
-  const cats = d.cats.slice();
+function topo(d: Dados, max: number, lista?: Cat[]): Cat[] {
+  const cats = (lista || d.cats).slice();
   if (cats.length <= max) return cats;
   const ord = cats.slice().sort((a, b) => medida(d, b) - medida(d, a));
   const fica = new Set(ord.slice(0, max - 1)), resto = ord.slice(max - 1);
-  const outros: Cat = {nome: `Outros (${resto.length})`, v: d.series.map((_, i) => resto.reduce((a, x) => a + x.v[i], 0)), total: resto.reduce((a, x) => a + x.total, 0), valor: resto.reduce((a, x) => a + (x.valor || 0), 0)};
+  const outros: Cat = {nome: `Outros ${resto.length} ${resto.length === 1 ? 'item' : 'itens'}`, pai: resto[0]?.pai, v: d.series.map((_, i) => resto.reduce((a, x) => a + x.v[i], 0)), total: resto.reduce((a, x) => a + x.total, 0), valor: resto.reduce((a, x) => a + (x.valor || 0), 0)};
   return [...(d.dim === 'mes' ? cats.filter(x => fica.has(x)) : ord.slice(0, max - 1)), outros];
 }
 
 // ── barras deitadas e empilhadas (uma linha por categoria) ──
 function barras(c: Ctx, d: Dados) {
   const {doc, M, CW} = c;
-  const cats = topo(d, 60);
+  // com dois agrupamentos ("por localidade e secretaria"): um bloco por secretaria, cada um com os maiores e "Outros"
+  const pais = [...new Set(d.cats.map(x => x.pai || ''))];
+  const blocos = pais.length > 1 ? pais.map(p => ({pai: p, cats: topo(d, pais.length > 6 ? 8 : 15, d.cats.filter(x => (x.pai || '') === p))})) : [{pai: '', cats: topo(d, 40)}];
+  const cats = blocos.flatMap(b => b.cats);
   const max = Math.max(1, ...cats.map(x => medida(d, x)));
   const rowH = cats.length <= 8 ? 7.2 : cats.length <= 16 ? 5.8 : cats.length <= 30 ? 4.9 : 4.4, barH = rowH * 0.62;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7.4);
@@ -61,7 +65,20 @@ function barras(c: Ctx, d: Dados) {
   caber(c, 14 + Math.min(cats.length, 6) * rowH);
   secao(c, d.dim === 'situacao' ? 'Gráfico de barras' : `Gráfico de barras por ${d.dimLabel}`, d.valor ? 'valor em reais' : `quantidade de ${d.unidade[1]}`);
   if (d.series.length > 1 && !d.valor && d.dim !== 'situacao') legenda(c, d.series.map(s => ({t: s.label, cor: s.cor})));
+  const primeiro = new Map(blocos.map(b => [b.cats[0], b]));
   for (const cat of cats) {
+    const bl = primeiro.get(cat);
+    if (bl && bl.pai) {
+      // cabeçalho do bloco: nome da secretaria e o total dela (fundo claro, texto escuro)
+      caber(c, 7 + rowH * Math.min(bl.cats.length, 3));
+      const todos = d.cats.filter(x => (x.pai || '') === bl.pai), tot = todos.reduce((a, x) => a + medida(d, x), 0);
+      doc.setFillColor(238, 246, 250); doc.roundedRect(M, c.y, CW, 5.6, 1.2, 1.2, 'F');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(7.8); doc.setTextColor(...INK);
+      doc.text(pdfSafe(bl.pai), M + 2.4, c.y + 3.9);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2); doc.setTextColor(...MUTED);
+      doc.text(pdfSafe(`${todos.length} ${todos.length === 1 ? 'item' : 'itens'} · ${rotuloMedida(d, tot)}`), M + CW - 2.4, c.y + 3.9, {align: 'right'});
+      c.y += 6.6;
+    }
     if (caber(c, rowH)) { secao(c, 'Gráfico de barras (continuação)'); }
     const yy = c.y, mid = yy + rowH / 2;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.4); doc.setTextColor(...TXT);
@@ -115,6 +132,36 @@ function colunas(c: Ctx, d: Dados) {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(cats.length > 18 ? 5.4 : 6.4); doc.setTextColor(...TXT);
     doc.text(doc.splitTextToSize(pdfSafe(cat.nome), Math.max(slot - 1, 8)).slice(0, 2), cx, base + 3.4, {align: 'center'});
   });
+  c.y = base + 10;
+}
+
+// ── linha (evolução mês a mês): pontos ligados, com o valor em cima de cada ponto ──
+function linha(c: Ctx, d: Dados) {
+  const {doc, M, CW} = c;
+  const cats = d.dim === 'mes' ? topo(d, 36) : topo(d, 24), hPlot = 58;
+  caber(c, hPlot + 26);
+  secao(c, d.dim === 'mes' ? 'Gráfico de linha mês a mês' : `Gráfico de linha por ${d.dimLabel}`, d.valor ? 'valor em reais' : `quantidade de ${d.unidade[1]}`);
+  const multi = !d.valor && d.series.length > 1 && d.dim !== 'situacao';
+  if (multi) legenda(c, [{t: 'Total', cor: [12, 47, 69] as RGB}, ...d.series.map(s => ({t: s.label, cor: s.cor}))]);
+  const max = Math.max(1, ...cats.map(x => medida(d, x)));
+  const x0 = M + 12, plotW = CW - 16, base = c.y + 4 + hPlot;
+  doc.setDrawColor(...LINE); doc.setLineWidth(0.15);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(6.2); doc.setTextColor(...MUTED);
+  for (let i = 0; i <= 4; i++) { const yy = base - (hPlot * i) / 4; doc.line(x0, yy, x0 + plotW, yy); if (!d.valor) doc.text(fmtN(Math.round((max * i) / 4)), x0 - 1.5, yy + 0.8, {align: 'right'}); }
+  const slot = plotW / Math.max(1, cats.length), px = (k: number) => x0 + slot * k + slot / 2, py = (v: number) => base - (v / max) * hPlot;
+  const traco = (vals: number[], cor: RGB, w: number, rotulos: boolean) => {
+    doc.setDrawColor(...cor); doc.setLineWidth(w);
+    for (let k = 1; k < vals.length; k++) doc.line(px(k - 1), py(vals[k - 1]), px(k), py(vals[k]));
+    doc.setFillColor(...cor);
+    vals.forEach((v, k) => { doc.circle(px(k), py(v), w * 1.6, 'F'); });
+    if (!rotulos) return;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(cats.length > 14 ? 5.4 : 6.4); doc.setTextColor(...INK);
+    vals.forEach((v, k) => { if (cats.length > 18 && k % 2) return; doc.text(d.valor ? reais(v).replace('R$ ', '') : fmtN(v), px(k), py(v) - 2.2, {align: 'center'}); });
+  };
+  if (multi) d.series.forEach((s, i) => traco(cats.map(x => x.v[i] || 0), s.cor, 0.45, false));
+  traco(cats.map(x => medida(d, x)), [12, 47, 69], 0.7, true);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(cats.length > 18 ? 5.4 : 6.4); doc.setTextColor(...TXT);
+  cats.forEach((cat, k) => doc.text(doc.splitTextToSize(pdfSafe(cat.nome), Math.max(slot - 1, 8)).slice(0, 2), px(k), base + 3.4, {align: 'center'}));
   c.y = base + 10;
 }
 
@@ -259,7 +306,7 @@ export function gerarPdfGrafico(JsPDF: any, d: Dados, pedidoPor: string, logo: L
   pills.forEach(p => { const t = pdfSafe(p.t), w = doc.getTextWidth(t) + 6.2; if (fw + w > tw && filas[filas.length - 1].length) { filas.push([]); fw = 0; } filas[filas.length - 1].push({t, c: p.c, w}); fw += w + 1.6; });
   const quando = new Date().toLocaleString('pt-BR', {timeZone: 'America/Recife', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'});
   doc.setFont('helvetica', 'normal');
-  const sub = doc.splitTextToSize(pdfSafe(`${d.escopo}  ·  ${d.semPeriodo ? d.periodo.label : 'Período: ' + d.periodo.label}  ·  Pedido por ${String(pedidoPor).replace(/\s*pelo telegram\s*$/i, '')} pelo Telegram em ${quando}`), tw).slice(0, 2);
+  const sub = doc.splitTextToSize(pdfSafe(`${d.escopo}  ·  ${d.semPeriodo ? d.periodo.label : 'Período: ' + d.periodo.label}  ·  Pedido por ${String(pedidoPor).replace(/\s*pelo (telegram|site)\s*$/i, '')} pelo ${canal()} em ${quando}`), tw).slice(0, 2);
   doc.setFont('helvetica', 'bold');
   const ext = d.filtros ? doc.splitTextToSize(pdfSafe('Filtros: ' + d.filtros), tw).slice(0, 2) : [];
   const hp = 3 + tl.length * 4.9 + filas.length * 5.9 + sub.length * 3.3 + ext.length * 3.3 + 2.4;
@@ -301,6 +348,7 @@ export function gerarPdfGrafico(JsPDF: any, d: Dados, pedidoPor: string, logo: L
       if (f === 'barras') barras(c, d);
       else if (f === 'colunas') colunas(c, d);
       else if (f === 'pizza') pizza(c, d);
+      else if (f === 'linha') linha(c, d);
       else if (f === 'tabela') tabela(c, d);
     }
   }

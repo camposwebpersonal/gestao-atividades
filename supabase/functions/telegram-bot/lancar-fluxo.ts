@@ -8,6 +8,7 @@
 import {formulario, lerLancamento, acharEspaco, cabecaDoPedido, ehPedidoDeLancamento, linhasFicha, faltando, registro, geoDoTelegram, ajustar, mostrar, iconeCampo, hojeRecife, type Campo, type Valores, type Espaco} from './lancar.ts';
 import {CAMPOS_CONTA, ICONE_TIPO, montarLocais, histDe, lerConta, lerFatura, lerFaturas, completar, ajustarConta, acharLocal, nomeLocal, ehConta, ehContaSemVerbo, registroConta, mesCurto, valorBR, type Local, type Hist} from './conta.ts';
 import {arquivoDaMsg, baixar, guardarAnexo, paginasPdf, type Pend} from './lancar-arquivos.ts';
+import {canal} from './site-modo.ts';
 
 type Rec = Record<string, any>;
 export type Ctx = {
@@ -492,7 +493,7 @@ async function gravarFotos(ctx: Ctx, dest: Rec, itemId: string, fotos: (Pend | R
       if (up.error) { console.error('foto', up.error); continue; }
       const url = ctx.db.storage.from('gestao-imagens').getPublicUrl(key).data.publicUrl;
       const ordem = jaTem + n;
-      await ctx.db.from('entity_images').insert({id: crypto.randomUUID(), entity_type: 'item', entity_id: itemId, is_representative: ordem === 0, imgbb_url: url, title: '', obs: f.caption || 'Enviada pelo Telegram', order_num: ordem,
+      await ctx.db.from('entity_images').insert({id: crypto.randomUUID(), entity_type: 'item', entity_id: itemId, is_representative: ordem === 0, imgbb_url: url, title: '', obs: f.caption || 'Enviada pelo ' + canal(), order_num: ordem,
         latitude: geo?.latitude ?? null, longitude: geo?.longitude ?? null, accuracy_meters: geo?.accuracy ?? null, maps_url: geo?.maps_url ?? null, captured_at: new Date(Number(f.t) || Date.now()).toISOString(),
         created_by: dest.user_id, created_by_name: autor, updated_by: dest.user_id, updated_by_name: autor});
       n++;

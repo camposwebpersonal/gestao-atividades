@@ -49,7 +49,7 @@ jobs:
           node-version: 22
       - name: Ferramentas de teste
         run: |
-          npm install --no-save --no-audit --no-fund playwright jspdf@2.5.1 jspdf-autotable@3.8.2 leaflet@1.9.4  # mesmas versões que o site carrega
+          npm install --no-save --no-audit --no-fund playwright jspdf@2.5.1 jspdf-autotable@3.8.2 leaflet@1.9.4 pdfjs-dist@3.11.174  # mesmas versões que o site carrega
           npx playwright install --with-deps chromium
           sudo apt-get install -y -qq poppler-utils   # pdftotext, usado nos testes de PDF
       - name: Servidores locais

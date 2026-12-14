@@ -21,6 +21,7 @@ async function boot(browser, {width: w = width, seed = null, tz = undefined} = {
     if (url.includes('esm.sh/@supabase') || url.includes('/js/vendor/supabase-js.mjs')) return route.fulfill({contentType: 'application/javascript', path: DIR + '/fake-supabase.js'});
     if (LIBS && url.includes('leaflet') && url.includes('/dist/')) return route.fulfill({path: LIBS + 'leaflet/dist/' + url.split('/dist/')[1].split('?')[0]});
     if (LIBS && url.includes('jspdf.umd')) return route.fulfill({path: LIBS + 'jspdf/dist/jspdf.umd.min.js'});
+    if (LIBS && url.includes('/pdf.js/') && /pdf(\.worker)?\.min\.js/.test(url)) return route.fulfill({contentType: 'application/javascript', path: LIBS + 'pdfjs-dist/build/' + url.split('/').pop().split('?')[0]});
     if (LIBS && url.includes('jspdf.plugin.autotable')) return route.fulfill({path: LIBS + 'jspdf-autotable/dist/jspdf.plugin.autotable.min.js'});
     if (url.startsWith(BASE)) return route.continue();
     if (url.startsWith('data:') || url.startsWith('blob:')) return route.continue();

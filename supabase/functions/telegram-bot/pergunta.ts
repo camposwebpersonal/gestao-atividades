@@ -2,16 +2,11 @@
 // "quantos usuários tem o site?". Responde curto, com os números, sempre dentro do que o login de quem pergunta pode ver no site.
 // A primeira linha (a que aparece na notificação do celular) nunca traz nome de pessoa nem dado pessoal.
 import {norm} from './periodo.ts';
+import {ehPergunta, pedeUsuarios} from './periodo.ts';
+export {ehPergunta, pedeUsuarios};
 import {frase, MODULOS, ehModulo, type Grupo, type Relatorio} from './relatorio.ts';
 type Rec = Record<string, any>;
 
-const ABRE = /^(quant[oa]s?|qual|quais|tem|temos|tinha|existe|existem|ha|como (esta|estao|anda|andam|ficou|ficaram|ta|tao)|o que|oque|cade|quem|me (diz|diga|fala|fale|conta|conte|mostra|mostre|informa|informe)|sabe|voce sabe|pode me (dizer|falar|informar)|gostaria de saber|quero saber|preciso saber|qtd|qtos|qtas|situacao|status|resumo|total) /;
-/** É uma pergunta (e não um pedido de relatório, de fotos ou de lançamento)? */
-export function ehPergunta(txt: string) {
-  const t = String(txt || '').trim();
-  if (!t || t.startsWith('/') || t.length > 300) return false;
-  return /\?\s*$/.test(t) || ABRE.test(norm(t) + ' ');
-}
 
 // Palavras de pergunta que só atrapalham a procura do espaço.
 const VAZIAS = /\b(quant[oa]s?|qual|quais|temos|tem|tinha|existe[m]?|ha|como|esta|estao|anda|andam|ficou|ficaram|ta|tao|o que|oque|cade|me|diz|diga|fala|fale|conte|mostra|mostre|informa|informe|sabe|voce|pode|dizer|falar|informar|gostaria|quero|preciso|saber|de saber|qtd|qtos|qtas|situacao|status|resumo|ainda|hoje em dia|ai|la|no total|total de|numero de|quantidade de|registrad[oa]s?|cadastrad[oa]s? no site)\b/g;
@@ -20,8 +15,6 @@ export const limparPergunta = (txt: string) => norm(txt).replace(/\bme (conta|co
 /** Fala de forma geral (sem nomear área): "quantos lançamentos pendentes?", "o que está atrasado?". */
 export const perguntaGeral = (txt: string) => / (lancamentos?|demandas?|pendencias?|pendentes?|atrasad[oa]s?|vencid[oa]s?|em aberto|abert[oa]s?|conclu[a-z]*|aguardando|solicitac[a-z]*|pedidos?|tudo|geral|atividades?) /.test(' ' + norm(txt) + ' ');
 
-/** "quantos usuários", "quem tem acesso ao site", "logins". */
-export const pedeUsuarios = (txt: string) => / (usuarios?|logins?|quem (tem|teria) acesso|contas de acesso|administradores?|admins?) /.test(' ' + norm(txt) + ' ');
 
 const esc = (t: unknown) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const n = (v: number, um: string, varios: string) => `${v} ${v === 1 ? um : varios}`;

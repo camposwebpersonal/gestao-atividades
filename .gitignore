@@ -17,5 +17,5 @@ pbatransportes/
 supabase/.temp/
 
 # Ferramentas de teste (instaladas no CI)
-node_modules/
+node_modules
 package-lock.json

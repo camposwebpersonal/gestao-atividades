@@ -31,6 +31,7 @@ assert.match(g.resto, /extintores/);
 assert.equal(lerGrafico('barras por bairro do saneamento').dim, 'campo');
 assert.equal(lerGrafico('barras por bairro do saneamento').campo, 'bairro');
 assert.equal(lerGrafico('gráfico de colunas mês a mês').dim, 'mes');
+// título com a palavra certa ("responsável", "lugar")
 assert.equal(lerGrafico('pizza só dos pendentes por espaço').so, true);
 assert.ok(lerGrafico('gráfico do valor das contas por tipo').valor);
 
@@ -143,6 +144,88 @@ pdf(dd, '6-contas-valor');
 assert.ok(!(await montarGrafico(db, G.filter(x => x.tipo !== 'itens'), 'barras de cada secretaria', NOW)).ok);
 assert.match(nomeArquivoGrafico(dd), /^Grafico_.*\.pdf$/);
 
+// ---- contas "por localidade e secretaria" (pedido do Ricardo, 14/12/2026): item = secretaria/setor, subitem = lugar
+{
+  const L = ['ESCOLA MUNICIPAL SÍTIO NOVO', 'ESCOLA RURAL CAROÁ', 'CRECHE PINGO', 'USF HENRIQUE DIAS', 'HOSPITAL MARIA ALICE', 'CRAS', 'ILUMINAÇÃO PÚBLICA', 'POÇOS DO MUNICÍPIO'];
+  const S = {0: 'S1', 1: 'S1', 2: 'S1', 3: 'S2', 4: 'S2', 5: 'S3', 6: 'S4', 7: 'S4'};
+  const contas2 = [];
+  L.forEach((nome, i) => { for (let k = 0; k <= i; k++) contas2.push({id: `k${i}-${k}`, atividade_id: 'gk', valor: 100 * (i + 1), extra_fields: JSON.stringify({tipo: k % 2 ? 'Água' : 'Luz', item_id: S[i], subitem_id: 'U' + i, mes_ano: '11/2026', data_vencimento: '2026-11-20', pago: k % 3 !== 0})}); });
+  const t2 = {...tables, contas: contas2, items: [{id: 'S1', description: 'ESCOLAS'}, {id: 'S2', description: 'UNIDADES DE SAÚDE'}, {id: 'S3', description: 'ASSISTÊNCIA SOCIAL'}, {id: 'S4', description: 'SECRETARIAS'}], subitems: L.map((d, i) => ({id: 'U' + i, description: d}))};
+  const db2 = {from(t) { const b0 = db.from.call({}, t); return b0; }};
+  const salva = {...tables}; Object.assign(tables, t2);
+  const pedidos = [
+    'Gráfico de barras dos custos de contas por localidade e secretaria',
+    'Eu quero um gráfico de barras dos custos de contas por localidade e secretaria',
+    'gráfico de barras do valor das contas por lugar e por secretaria',
+    'barras dos gastos com contas por prédio e secretaria',
+    'quero um gráfico com os custos das contas de cada localidade separado por secretaria',
+  ];
+  for (const ped of pedidos) {
+    assert.ok(ehPedidoGrafico(ped), ped);
+    const rr = await montarGrafico(db2, G, ped, NOW);
+    assert.ok(rr.ok, ped);
+    const d2 = rr.dados;
+    assert.equal(d2.dim, 'local', ped);
+    assert.ok(d2.valor, ped);
+    assert.doesNotMatch(d2.titulo, /campo|Não informado/i, ped);
+    assert.match(d2.titulo, /^Valor das contas por (localidade|lugar|predio|prédio) e secretaria$/, ped + ' → ' + d2.titulo);
+    assert.ok(d2.cats.every(c => c.pai && c.pai !== 'Não informado' && c.nome !== 'Não informado'), ped);
+    assert.deepEqual([...new Set(d2.cats.map(c => c.pai))], ['SECRETARIAS', 'UNIDADES DE SAÚDE', 'ASSISTÊNCIA SOCIAL', 'ESCOLAS'], ped);
+    assert.equal(d2.total, 36); assert.equal(d2.valorTotal, contas2.reduce((a, c) => a + c.valor, 0));
+    const sec = d2.cats.filter(c => c.pai === 'SECRETARIAS').map(c => [c.nome, c.valor]);
+    assert.deepEqual(sec, [['POÇOS DO MUNICÍPIO', 6400], ['ILUMINAÇÃO PÚBLICA', 4900]], ped);
+  }
+  let d3 = (await montarGrafico(db2, G, pedidos[0], NOW)).dados;
+  pdf(d3, '7-contas-localidade-secretaria');
+  // só por secretaria: o setor do cadastro (não "CONTROLE DE CONTAS")
+  d3 = (await montarGrafico(db2, G, 'gráfico de pizza do valor das contas por secretaria', NOW)).dados;
+  assert.deepEqual(d3.cats.map(c => c.nome), ['SECRETARIAS', 'UNIDADES DE SAÚDE', 'ASSISTÊNCIA SOCIAL', 'ESCOLAS']);
+  assert.match(d3.titulo, /por secretaria$/);
+  d3 = (await montarGrafico(db2, G, 'barras dos custos das contas por localidade', NOW)).dados;
+  assert.equal(d3.cats[0].nome, 'POÇOS DO MUNICÍPIO'); assert.match(d3.titulo, /por localidade$/); assert.ok(!d3.cats.some(c => c.pai));
+  d3 = (await montarGrafico(db2, G, 'barras das contas por fornecedor', NOW)).dados;
+  assert.equal(d3.dim, 'fornecedor');
+  d3 = (await montarGrafico(db2, G, 'colunas do valor das contas mês a mês', NOW)).dados;
+  assert.equal(d3.dim, 'mes');
+  // gráfico de linha (pedido do Ricardo, 14/12/2026): evolução mês a mês
+  for (const ped of ['gráfico de linha dos gastos com energia', 'gráfico em linha do valor das contas', 'curva dos gastos com contas de água', 'evolução em linha dos gastos com contas']) {
+    assert.ok(ehPedidoGrafico(ped), ped);
+    const r = await montarGrafico(db2, G, ped, NOW); assert.ok(r.ok, ped);
+    assert.equal(r.dados.dim, 'mes', ped); assert.equal(r.dados.formas[0], 'linha', ped);
+  }
+  d3 = (await montarGrafico(db2, G, 'gráfico de linha dos gastos com energia', NOW)).dados;
+  assert.ok(d3.valor); pdf(d3, '9-contas-linha');
+  // ranking dos lugares: por lugar, pelo valor, mesmo sem "por"
+  for (const ped of ['ranking dos lugares que mais gastam com água', 'gráfico dos prédios que mais gastam', 'quais locais gastam mais com luz em gráfico']) {
+    assert.ok(ehPedidoGrafico(ped), ped);
+    const r = await montarGrafico(db2, G, ped, NOW); assert.ok(r.ok, ped);
+    assert.equal(r.dados.dim, 'local', ped + ' → ' + r.dados.dim); assert.ok(r.dados.valor, ped); assert.doesNotMatch(r.dados.titulo, /lugare|predio |locai/, r.dados.titulo);
+  }
+  // um tipo só ("contas de água"): separa por lugar, não por tipo (daria uma barra só)
+  d3 = (await montarGrafico(db2, G, 'gráfico das contas de água', NOW)).dados;
+  assert.equal(d3.dim, 'local');
+  // agrupamento que não existe: pergunta em vez de entregar um gráfico errado
+  const rq = await montarGrafico(db2, G, 'gráfico de barras das contas por vereador', NOW);
+  assert.equal(rq.ok, false); assert.equal(rq.motivo, 'agrupamento'); assert.equal(rq.palavra, 'vereador'); assert.ok(rq.opcoes.includes('localidade'));
+  // "por favor" não é agrupamento
+  assert.ok((await montarGrafico(db2, G, 'gráfico de barras das contas por tipo por favor', NOW)).ok);
+  Object.assign(tables, salva);
+}
+// leitura de dois agrupamentos
+g = lerGrafico('barras por localidade e secretaria'); assert.deepEqual([g.dim, g.campo, g.dim2], ['campo', 'localidade', 'secretaria']);
+g = lerGrafico('barras dos lançamentos por espaço e por responsável'); assert.deepEqual([g.dim, g.dim2], ['espaco', 'responsavel']);
+g = lerGrafico('barras por secretaria e depois por mês'); assert.deepEqual([g.dim, g.dim2], ['secretaria', 'mes']);
+g = lerGrafico('pizza por bairro'); assert.equal(g.dim2, null);
+assert.doesNotMatch(lerGrafico('gráfico dos prédios que mais gastam').resto, /predios/);
+// lançamentos por espaço e secretaria: blocos por secretaria
+dd = (await montarGrafico(db, G, 'barras dos lançamentos por espaço e secretaria', NOW)).dados;
+assert.equal(dd.dim, 'espaco'); assert.deepEqual([...new Set(dd.cats.map(c => c.pai))], ['INFRAESTRUTURA', 'SAÚDE', 'DEFESA CIVIL']);
+pdf(dd, '8-espacos-por-secretaria');
+
+// títulos com a palavra certa, com acento e no singular
+for (const [ped, re] of [['barras dos lançamentos por responsável', /por responsável$/], ['barras dos lançamentos por responsavel', /por responsável$/], ['barras dos lançamentos por espaço', /por espaço$/], ['barras dos lançamentos por espacos', /por espaço$/]]) {
+  const r = await montarGrafico(db, G, ped, NOW); assert.ok(r.ok, ped); assert.match(r.dados.titulo, re, ped + ' → ' + r.dados.titulo);
+}
 // texto sempre legível sobre as cores (branco no escuro, escuro no claro)
 assert.deepEqual(textoSobre([30, 128, 84]), [255, 255, 255]);
 assert.notDeepEqual(textoSobre([230, 165, 50]), [255, 255, 255]);

@@ -4,6 +4,9 @@
 // Tudo por regras (sem inteligência artificial paga): rótulos dos campos do próprio espaço + jeitos comuns de falar.
 // Funções puras (sem banco), testadas em tests/telegram-lancar.test.mjs.
 import {norm, hojeRecife, br, palavrasChave, pontuar} from './periodo.ts';
+import {ehPedidoDeLancamento} from './periodo.ts';
+import {canal} from './site-modo.ts';
+export {ehPedidoDeLancamento};
 
 type Rec = Record<string, any>;
 export type TipoCampo = 'texto' | 'data' | 'numero' | 'opcoes' | 'multi' | 'sim' | 'urgencia';
@@ -98,14 +101,6 @@ const COMANDO = new Set(['cadastre', 'cadastrar', 'cadastra', 'cadastro', 'cadas
   'mais', 'um', 'uma', 'novo', 'nova', 'outro', 'outra', 'pedido', 'pedidos', 'solicitacao', 'solicitacoes', 'demanda', 'demandas', 'atendimento', 'atendimentos', 'espaco', 'grupo', 'controle', 'lista', 'fila', 'na', 'no', 'nos', 'nas', 'em', 'de', 'do', 'da', 'dos', 'das',
   'para', 'pra', 'pro', 'o', 'a', 'os', 'as', 'e', 'ai', 'aqui', 'ali', 'la', 'sistema', 'site', 'me', 'voce', 'vc', 'pode', 'poderia', 'quero', 'queria', 'preciso', 'precisamos', 'gostaria', 'ola', 'oi', 'bom', 'dia', 'boa', 'tarde', 'noite', 'claude', 'bot', 'tem', 'temos', 'chegou', 'segue', 'seguinte', 'que', 'com']);
 
-/** O texto é um pedido para cadastrar algo (e não um pedido de relatório)? */
-export function ehPedidoDeLancamento(txt: string) {
-  const n = ' ' + norm(txt) + ' ';
-  if (/^ ?\/(lancar|lançar|novo|cadastrar)\b/i.test(String(txt).trim())) return true;
-  if (/ (relatorio|pdf|quantos|quantas|listar|lista de|mostre|mostrar|me mostra|me manda|ver os|ver as) /.test(n) && !/ (cadastr|lanc[ae] |registr[ae] |adicion|inclu[ai])/.test(n)) return false;
-  return /^ (por favor |pfv |pf |claude |bot )?(cadastr[a-z]*|lanc[ae]|lancar|registr[ae]|registrar|adicion[ae]|adicionar|inclu[ai]|incluir|anot[ae]|anotar|cri[ae]|criar|abr[ae]|abrir|coloqu?e|colocar|bot[ae]|botar|insir[ae]|inserir|salv[ae]|salvar|nov[oa] (pedido|solicitacao|demanda|lancamento|atendimento|registro)|mais (um|uma) (pedido|solicitacao|demanda|lancamento|atendimento|registro|cadastro)|tenho (um|uma) (pedido|solicitacao|demanda)|chegou (um|uma) (pedido|solicitacao|demanda)|preciso (cadastrar|lancar|registrar)|quero (cadastrar|lancar|registrar)|pode (cadastrar|lancar|registrar)|(registre|cadastre|lance) ) /.test(n)
-    || / (cadastre|cadastrar|lance|lancar|registre|registrar|adicione|adicionar|inclua|incluir) (no|na|nos|nas|em|um|uma|mais|o|a|este|esse|essa|esta|isso|isto) /.test(n);
-}
 
 // ── palavras do texto, com posição no original ──
 type Tok = {o: string; n: string; ini: number; fim: number; corte: '' | ',' | '.'};
@@ -439,7 +434,7 @@ export function registro(grupo: Rec, campos: Campo[], valores: Valores, extras: 
   ef.show_external_geolocation = !!extra(grupo).default_external_geolocation;
   return {
     atividade_id: grupo.id,
-    description: String(valores.description || '').trim() || 'Lançamento pelo Telegram',
+    description: String(valores.description || '').trim() || 'Lançamento pelo ' + canal(),
     observacao: typeof valores.observacao === 'string' ? valores.observacao : '',
     responsaveis: typeof valores.responsaveis === 'string' ? valores.responsaveis.toUpperCase() : '',
     start_date: typeof valores.start_date === 'string' && valores.start_date ? valores.start_date : extras.hoje,

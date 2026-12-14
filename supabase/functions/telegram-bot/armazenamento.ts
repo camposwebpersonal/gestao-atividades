@@ -1,6 +1,8 @@
 // Aviso no Telegram do Ricardo quando o espaço do plano grátis do Supabase passa de 70% (pedido de 13/12/2026).
 // O agendador do banco chama ?armazenamento=1 uma vez por dia; a função só manda mensagem quando o nível sobe
 // (70%, 80%, 90%) ou, no mesmo nível, uma vez por semana. Sem dados sensíveis: só os percentuais.
+import {pedeEspaco} from './periodo.ts';
+export {pedeEspaco};
 type Rec = Record<string, any>;
 export const LIMITE_ARQUIVOS = 1024 ** 3;       // 1 GB de arquivos no plano grátis
 export const LIMITE_BANCO = 500 * 1024 ** 2;    // 500 MB de banco no plano grátis
@@ -33,15 +35,6 @@ export function textoAlerta(uso: {arquivos: number; banco: number}, site: string
 export type Uso = {arquivos: number; banco: number};
 export const lerUso = (r: Rec | null): Uso | null => (r && isFinite(Number(r.arquivos)) && isFinite(Number(r.banco)) ? {arquivos: Number(r.arquivos), banco: Number(r.banco)} : null);
 
-// Pergunta escrita sobre o espaço (pedido de 13/12/2026): "quanto espaço o site está usando?", "armazenamento", "banco de dados".
-// "Espaço" sozinho também é o nome das áreas de lançamento, então só conta junto de palavras de uso ou capacidade.
-const semAcento = (s: string) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-export function pedeEspaco(txt: string) {
-  const n = ' ' + semAcento(txt).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ') + ' ';
-  if (/ (armazenamento|storage|banco de dados|database) /.test(n)) return true;
-  return / (espaco|capacidade|disco|memoria) /.test(n) &&
-    / (site|sistema|plano|supabase|usad[oa]s?|usando|ocupad[oa]s?|livre|sobra|sobrando|resta|restando|quanto|cheio|lotad[oa]|limite) /.test(n);
-}
 export function textoUso(uso: Uso, site: string, nome = '') {
   const pa = pctDe(uso.arquivos, LIMITE_ARQUIVOS), pb = pctDe(uso.banco, LIMITE_BANCO), maior = Math.max(pa, pb);
   const tom = maior >= 90 ? '🔴 Está quase no limite. Vale cuidar disso hoje, para nada parar de salvar.'

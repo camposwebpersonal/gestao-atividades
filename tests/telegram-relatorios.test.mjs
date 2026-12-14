@@ -70,6 +70,8 @@ assert.equal(acharAlvo('infra', grupos, secs).secretaria?.id, 's1');
   assert.equal(e.sel.grp, 'm1');
   e = entender('contas de agua vencidas', G, false, NOW);
   assert.deepEqual([e.sel.sec, e.sel.f.tipo, e.sel.f.sit], ['mod:contas', 'Água', 'late']);
+  e = entender('relatório das contas pagas e a pagar de Henrique Dias', G, false, NOW);
+  assert.deepEqual([e.acao, e.sel.per, e.sel.f?.sit, e.sel.f?.busca], ['pronto', 'tudo', undefined, 'henrique dias']);
   assert.equal(entender('e o mes passado?', G, true, NOW).acao, 'continuar');
   assert.equal(entender('cemiterios', G, false, NOW).acao, 'nao_achei');
   // contas: tipo + local, "a pagar" sem período = todas em aberto, seguros sem tipo
@@ -169,6 +171,9 @@ assert.ok(!comum.some(g => g.id === 'gm'), 'login sem acesso à Secretaria da Mu
 
 // ---- filtros escritos
 assert.deepEqual(lerFiltros('saneamento novembro só pendentes pdf').f, {sit: 'pend'});
+// as duas situações juntas = todas (Ricardo pediu "contas pagas e a pagar de Henrique Dias", 14/12/2026)
+for (const t of ['contas pagas e a pagar de henrique dias', 'pendentes e concluídos da infraestrutura', 'a pagar e pagas', 'concluídos e não concluídos']) assert.equal(lerFiltros(t).f.sit, undefined, t);
+for (const [t, s] of [['contas a pagar', 'pend'], ['contas não pagas', 'pend'], ['contas pagas', 'done'], ['não concluídos', 'pend'], ['contas vencidas', 'late']]) assert.equal(lerFiltros(t).f.sit, s, t);
 assert.equal(lerFiltros('obras responsável nego em dezembro').f.resp, 'nego');
 assert.equal(lerFiltros('iluminação bairro centro este mês').f.busca, 'centro');
 assert.deepEqual(lerFiltros('contas de energia vencidas').f, {sit: 'late', tipo: 'Luz'});

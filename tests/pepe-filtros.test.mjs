@@ -233,9 +233,10 @@ for (const {texto, perf, pg, mes} of pedidosPocos) {
   assert.match(B.texto(r), /🔎 Situação da perfuração: Executadas · Situação do pagamento: Pagamento pendente/);
   const {jsPDF} = await import('jspdf').catch(() => ({}));
   if (jsPDF) {
-    const vistos = [], orig = jsPDF.API.text;
-    jsPDF.API.text = function (t, ...a) { vistos.push([].concat(t).join(' ')); return orig.call(this, t, ...a); };
-    try { assert.ok(gerarPdf(jsPDF, r, 'Teste').length > 2000); } finally { jsPDF.API.text = orig; }
+    const vistos = [];
+    const J = function (...a) { const d = new jsPDF(...a), o = d.text.bind(d); d.text = (t, ...x) => { vistos.push([].concat(t).join(' ')); return o(t, ...x); }; return d; };
+    Object.assign(J, jsPDF); J.API = jsPDF.API;
+    assert.ok(gerarPdf(J, r, 'Teste').length > 2000);
     const todo = vistos.join('\n');
     casos++; assert.match(todo, /Filtros: Situação da perfuração: Executadas · Situação do pagamento: Pagamento/, 'PDF do Telegram mostra o filtro no topo');
     casos++; assert.ok(!/Solicitadas \(a executar\) \(/.test(todo), 'PDF do Telegram sem a tabela de solicitadas');

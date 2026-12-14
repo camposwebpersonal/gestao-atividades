@@ -199,9 +199,11 @@ window.planoDocumento = async id => {
   const {data, error} = await supabase.rpc('pms_plano_documento', {p_id: id});
   if (error || !data?.base64) return toast(error?.message || 'O PDF não foi encontrado.', 'error', 7000);
   const bin = atob(data.base64), bytes = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
-  const url = URL.createObjectURL(new Blob([bytes], {type: data.mime || 'application/pdf'}));
-  const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener';
-  if (!window.open(url, '_blank')) { a.download = data.nome || 'plano-anual.pdf'; a.click(); }
+  const blob = new Blob([bytes], {type: data.mime || 'application/pdf'}), nome = data.nome || 'plano-anual.pdf';
+  // Abre dentro do site (js/pdf-viewer.js): sem aba "blob:" que fica para trás em branco no celular.
+  if (window.verPdf) return window.verPdf(blob, nome);
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 120000);
 };
 

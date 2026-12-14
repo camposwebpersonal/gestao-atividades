@@ -1,6 +1,8 @@
 // Plano anual pelo PEPE (bot do Telegram): entende o pedido escrito e monta o texto.
 // Os dados chegam prontos e já filtrados pelo acesso do login de quem pede (index.ts): aqui nada é buscado.
 import {norm} from './periodo.ts';
+import {pedePlano} from './periodo.ts';
+export {pedePlano};
 
 type Rec = Record<string, any>;
 export type StatusPlano = 'planejamento' | 'execucao' | 'executado';
@@ -18,12 +20,6 @@ export const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho'
 const MESES_N = MESES.map(m => norm(m));
 const esc = (t: unknown) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** "plano anual", "plano da mulher", "plano 2027 executados", "pdf completo do plano"… (não pega "plano grátis" do espaço do site). */
-export function pedePlano(txt: string) {
-  const t = norm(txt);
-  if (/\bplanos? (gratis|gratuito|free|pago|de saude|do supabase)\b/.test(t)) return false;
-  return /\bplanos? (anua(l|is)|de acao|de trabalho|20\d\d|da|do|de|das|dos)\b|\bplanejamento anual\b|^planos?$|^planos? |\bplanos?$/.test(t);
-}
 
 export type PedidoPlano = {status: StatusPlano | null; mes: number | null; atrasados: boolean; fmt: FormatoPlano; ano: number | null};
 
