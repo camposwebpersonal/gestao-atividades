@@ -46,6 +46,39 @@
   const secretariaDo = (local, cat) => (F().secretariaDo ? F().secretariaDo(local, cat) : (cat?.description || 'Sem secretaria'));
   const setorIco = nome => { const n = norm(nome); return /SAUDE|HOSPITAL|USF|POSTO/.test(n) ? '🩺' : /ESCOLA|EDUCA|CRECHE/.test(n) ? '📚' : /ASSIST|SOCIAL|CRAS|CREAS/.test(n) ? '🤝' : /SECRETARIA|GABINETE|PREFEITURA/.test(n) ? '🏛️' : /SEGURO|VEICULO|FROTA/.test(n) ? '🚗' : /ILUMINA|POSTE/.test(n) ? '🌙' : '🏢'; };
 
+  /* ── onde fica e de qual secretaria (pedido do Ricardo, 14/12/2026): "super super super organizado separado por distritos
+     e se for da área urbana identifica direitinho tudo" + "dentro de cada distrito ou área urbana vc separa também tudo organizado
+     por secretaria". A região vem do campo "Região" do cadastro; sem ele, do nome, do endereço e do distrito (js/regiao-local.js). */
+  const RG = () => W.regiaoLocal;
+  const _rgCache = new WeakMap();
+  function regiaoDe(local){
+    if (!local) return RG()?.REGIOES?.sem || {chave: 'sem', nome: 'Local sem região no cadastro', curto: 'Sem região', ico: '❔', ordem: 5};
+    if (_rgCache.has(local)) return _rgCache.get(local);
+    let r;
+    try {
+      const cad = W.cadastroLinks?.fields ? W.cadastroLinks.fields(local) : null;
+      const ef = Object.assign({}, cad && typeof cad === 'object' ? cad : {}, local.extra_fields && typeof local.extra_fields === 'object' ? local.extra_fields : {});
+      r = RG() ? RG().regiaoDoLocal({description: local.description, extra_fields: ef}) : null;
+    } catch (_) { r = null; }
+    r = r || {chave: 'sem', nome: 'Local sem região no cadastro', curto: 'Sem região', ico: '❔', ordem: 5};
+    _rgCache.set(local, r);
+    return r;
+  }
+  const ordemRegiao = (a, b) => a.ordem - b.ordem || String(a.nome).localeCompare(String(b.nome), 'pt-BR');
+  // secretaria responsável: "Unidade Vinculada" do cadastro; sem ela, a categoria vira a secretaria certa
+  const SEC_DA_CAT = {'ESCOLAS': 'EDUCAÇÃO', 'UNIDADES DE SAUDE': 'SAÚDE', 'ASSISTENCIA SOCIAL': 'ASSISTÊNCIA SOCIAL', 'SECRETARIAS': ''};
+  function secretariaNome(local, cat){
+    const bruto = String(secretariaDo(local, cat) || '').trim(), n = norm(bruto), nc = norm(cat?.description);
+    let nome = bruto;
+    if (n === nc && nc in SEC_DA_CAT) nome = SEC_DA_CAT[nc];
+    if (/^GABINETE/.test(norm(nome))) nome = 'GABINETE';
+    if (/^SECRETARIA (MUNICIPAL )?DE /.test(norm(nome))) nome = nome.replace(/^secretaria (municipal )?de /i, '');
+    if (!nome) return 'Outros locais';
+    return RG()?.nomeBonito ? RG().nomeBonito(nome) : nome;
+  }
+  const secIco = nome => { const n = norm(nome); return /SAUDE/.test(n) ? '🩺' : /EDUCA/.test(n) ? '📚' : /ASSIST|SOCIAL/.test(n) ? '🤝' : /HIDRIC|AGUA/.test(n) ? '💧' : /INFRA|OBRAS/.test(n) ? '🏗️' : /AGRIC/.test(n) ? '🌾' : /CULTURA|ESPORTE/.test(n) ? '🎭' : /SEGURAN|MOBILID/.test(n) ? '🚦' : /FINAN/.test(n) ? '💰' : /ADMIN|GABINETE|PREFEIT/.test(n) ? '🏛️' : /MULHER/.test(n) ? '💜' : /OUTROS/.test(n) ? '📦' : '🏢'; };
+  W.csRegiaoDe = regiaoDe; W.csSecretariaNome = secretariaNome;
+
   /* ── dados ── */
   function base(secId){
     const S = W.S || {secs: [], items: [], subitems: [], contas: []};
@@ -63,7 +96,8 @@
       const hoje = new Date(), atual = hoje.getFullYear() * 12 + hoje.getMonth();
       const meses = [...new Set((linhas || []).map(x => mesNum(x.c.mes_ano)).filter(n => n >= 0))].sort((a, b) => b - a);
       const mes = meses.includes(atual) ? atual : (meses.find(n => n <= atual) ?? meses[0] ?? atual);
-      _estado.set(secId, {escopo: 'mes', mes, q: '', sit: '', tipo: '', ver: 'local', local: '', ano: '', limite: 80, fechados: new Set()});
+      // abre no ANO (pedido do Ricardo, 14/12/2026: "onde fica selecionado inicialmente por padrão o card de mês eu quero que seja o card de ano")
+      _estado.set(secId, {escopo: 'ano', mes, q: '', sit: '', tipo: '', regiao: '', ver: 'local', local: '', ano: '', limite: 80, fechados: new Set()});
     }
     return _estado.get(secId);
   }
@@ -81,7 +115,7 @@
     const toks = F().tokens ? F().tokens(st.q) : norm(st.q).split(/\s+/).filter(Boolean);
     const casa = (x) => !toks.length || (F().textoBusca && F().casa ? F().casa(F().textoBusca(x.c, x.local, x.cat), toks) : toks.every(t => norm([x.local?.description, x.cat?.description, x.c.tipo, x.c.mes_ano, x.c.observacao, x.c.valor].join(' ')).includes(t)));
     const periodo = linhas.filter(x => noPeriodo(st, x) && casa(x));
-    const porTipo = periodo.filter(x => !st.tipo || tipoDe(x.c) === st.tipo);
+    const porTipo = periodo.filter(x => (!st.tipo || tipoDe(x.c) === st.tipo) && (!st.regiao || regiaoDe(x.local).chave === st.regiao));
     const visiveis = porTipo.filter(x => !st.sit || (st.sit === 'aberta' ? x.sit !== 'pago' : x.sit === st.sit));
     return {periodo, porTipo, visiveis, toks};
   }
@@ -215,20 +249,26 @@
     // fichas
     const cont = {'': porTipo.length, aberta: abertas.length, vencida: vencidas.length, pago: pagas.length};
     const chip = (v, ico, txt, tom) => (v && !cont[v] && st.sit !== v) ? '' : `<button type="button" class="cs-chip ${tom || ''} ${st.sit === v ? 'is-on' : ''}" aria-pressed="${st.sit === v}" data-cs="sit" data-v="${v}"><span aria-hidden="true">${ico}</span>${txt}<b>${cont[v].toLocaleString('pt-BR')}</b></button>`;
-    const tiposCont = {}; periodo.forEach(x => { const t = tipoDe(x.c); tiposCont[t] = (tiposCont[t] || 0) + 1; });
+    const tiposCont = {}; periodo.filter(x => !st.regiao || regiaoDe(x.local).chave === st.regiao).forEach(x => { const t = tipoDe(x.c); tiposCont[t] = (tiposCont[t] || 0) + 1; });
     const tipos = Object.keys(tiposCont).sort((a, b) => tiposCont[b] - tiposCont[a]);
     if (st.tipo && !tipos.includes(st.tipo)) tipos.unshift(st.tipo);
-    const chipsTipo = tipos.length > 1 || st.tipo ? `<div class="cs-chips" role="group" aria-label="Tipo de conta"><button type="button" class="cs-chip ${!st.tipo ? 'is-on' : ''}" aria-pressed="${!st.tipo}" data-cs="tipo" data-v="">Todos os tipos</button>${tipos.map(t => `<button type="button" class="cs-chip t-${tipoInfo(t).cor} ${st.tipo === t ? 'is-on' : ''}" aria-pressed="${st.tipo === t}" data-cs="tipo" data-v="${e(t)}"><span aria-hidden="true">${tipoInfo(t).ico}</span>${e(t)}<b>${(tiposCont[t] || 0).toLocaleString('pt-BR')}</b></button>`).join('')}</div>` : '';
+    // a tela tem sempre a mesma arrumação (pedido do Ricardo, 14/12/2026): a fileira de tipos aparece mesmo com um tipo só
+    const chipsTipo = tipos.length || st.tipo ? `<div class="cs-chips" role="group" aria-label="Tipo de conta"><button type="button" class="cs-chip ${!st.tipo ? 'is-on' : ''}" aria-pressed="${!st.tipo}" data-cs="tipo" data-v="">Todos os tipos</button>${tipos.map(t => `<button type="button" class="cs-chip t-${tipoInfo(t).cor} ${st.tipo === t ? 'is-on' : ''}" aria-pressed="${st.tipo === t}" data-cs="tipo" data-v="${e(t)}"><span aria-hidden="true">${tipoInfo(t).ico}</span>${e(t)}<b>${(tiposCont[t] || 0).toLocaleString('pt-BR')}</b></button>`).join('')}</div>` : '';
+    // 📍 onde fica: área urbana, cada distrito, zona rural…
+    const regCont = new Map(); periodo.filter(x => !st.tipo || tipoDe(x.c) === st.tipo).forEach(x => { const r = regiaoDe(x.local); const g = regCont.get(r.chave) || {r, n: 0}; g.n++; regCont.set(r.chave, g); });
+    const regs = [...regCont.values()].sort((a, b) => ordemRegiao(a.r, b.r));
+    const regSel = st.regiao && regCont.get(st.regiao)?.r;
+    const chipsRegiao = regs.length ? `<div class="cs-chips cs-chips-reg" role="group" aria-label="Onde fica"><span class="cs-chips-lbl" aria-hidden="true">📍 Onde fica</span><button type="button" class="cs-chip ${!st.regiao ? 'is-on' : ''}" aria-pressed="${!st.regiao}" data-cs="regiao" data-v="">Todos os lugares</button>${regs.map(g => `<button type="button" class="cs-chip cs-chip-reg ${st.regiao === g.r.chave ? 'is-on' : ''}" aria-pressed="${st.regiao === g.r.chave}" data-cs="regiao" data-v="${e(g.r.chave)}"><span aria-hidden="true">${g.r.ico}</span>${e(g.r.curto || g.r.nome)}<b>${g.n.toLocaleString('pt-BR')}</b></button>`).join('')}${st.regiao && !regSel ? `<button type="button" class="cs-chip is-on" aria-pressed="true" data-cs="regiao" data-v="">✕ Lugar escolhido</button>` : ''}</div>` : '';
     const chipsSit = `<div class="cs-chips" role="group" aria-label="Situação">${chip('', '📋', 'Todas')}${chip('aberta', '⏳', 'A pagar', 'is-pend')}${chip('vencida', '🔴', 'Vencidas', 'is-late')}${chip('pago', '✅', 'Pagas', 'is-paid')}</div>`;
 
     // corpo
     const verSeg = (v, txt) => `<button type="button" class="cs-seg-b ${st.ver === v ? 'is-on' : ''}" aria-pressed="${st.ver === v}" data-cs="ver" data-v="${v}">${txt}</button>`;
-    const corpo = !visiveis.length ? `<p class="cs-vazio">🌿 ${porTipo.length ? 'Nenhuma conta com essa escolha.' : st.q ? 'Nada encontrado com essa busca.' : `Nenhuma conta em ${e(per.toLowerCase())}.`}${st.sit || st.tipo || st.q ? ' <button type="button" data-cs="limpar">✕ Limpar a escolha</button>' : ''}</p>`
+    const corpo = !visiveis.length ? `<p class="cs-vazio">🌿 ${porTipo.length ? 'Nenhuma conta com essa escolha.' : st.q ? 'Nada encontrado com essa busca.' : `Nenhuma conta em ${e(per.toLowerCase())}.`}${st.sit || st.tipo || st.q || st.regiao ? ' <button type="button" data-cs="limpar">✕ Limpar a escolha</button>' : ''}</p>`
       : st.ver === 'lista' ? lista(secId, st, visiveis, toks) : porLocal(secId, B, st, visiveis, toks);
 
     // PDF usa o mesmo desenho do relatório "Contas encontradas" (site e bot do Telegram)
     (W.__ccProcurar ||= {})[secId] = {lista: visiveis, total: soma(visiveis), pago: soma(visiveis.filter(x => x.sit === 'pago')), nVenc: visiveis.filter(x => x.sit === 'vencida').length,
-      filtrosTxt: [st.q ? `“${st.q.trim()}”` : per, st.tipo, st.sit && {aberta: 'A pagar', vencida: 'Vencidas', pago: 'Pagas'}[st.sit]].filter(Boolean), titulo, frase};
+      filtrosTxt: [st.q ? `“${st.q.trim()}”` : per, regSel && (regSel.curto || regSel.nome), st.tipo, st.sit && {aberta: 'A pagar', vencida: 'Vencidas', pago: 'Pagas'}[st.sit]].filter(Boolean), titulo, frase};
 
     const porta = (acao, ico, tit, sub) => `<button type="button" class="cs-porta" data-cs="${acao}"><span class="cs-porta-ico" aria-hidden="true">${ico}</span><span><b>${tit}</b><small>${sub}</small></span></button>`;
     const admin = W.S?.isAdmin;
@@ -255,6 +295,7 @@
         <input id="cs-q" type="search" value="${e(st.q)}" placeholder="Procure: escola, CAPS, luz, 15,15, nº da fatura…" autocomplete="off" enterkeyhint="search"></label>
       ${chipsSit}
       ${chipsTipo}
+      ${chipsRegiao}
       <div class="cs-barra"><span class="cs-barra-txt">${visiveis.length ? plural(visiveis.length, 'conta', 'contas') : ''}</span><div class="cs-seg cs-ver" role="group" aria-label="Ver por">${verSeg('local', '🏢 Por local')}${verSeg('lista', '📋 Lista')}</div></div>
       ${corpo}
       <section class="cs-mais" aria-label="Mais ferramentas">
@@ -272,23 +313,40 @@
     </div>`;
   }
 
-  // 🏢 por local, agrupado por setor (categoria)
+  // 🏢 por local: ONDE FICA (área urbana, cada distrito, zona rural…) → SECRETARIA → prédio/local (pedido do Ricardo, 14/12/2026)
   function porLocal(secId, B, st, visiveis, toks){
     const porLoc = new Map();
     for (const x of visiveis) { const k = x.local?.id || 'sem'; if (!porLoc.has(k)) porLoc.set(k, []); porLoc.get(k).push(x); }
-    const porCat = new Map();
-    for (const [k, xs] of porLoc) { const cat = xs[0].cat, ck = cat?.id || 'sem'; if (!porCat.has(ck)) porCat.set(ck, {cat, locais: []}); porCat.get(ck).locais.push({local: xs[0].local, xs}); }
-    const ordemCat = [...porCat.values()].sort((a, b) => (a.cat?.order_num || 0) - (b.cat?.order_num || 0) || String(a.cat?.description || '').localeCompare(String(b.cat?.description || ''), 'pt-BR'));
+    const porReg = new Map();
+    for (const [, xs] of porLoc) {
+      const local = xs[0].local, r = regiaoDe(local), sec = secretariaNome(local, xs[0].cat);
+      if (!porReg.has(r.chave)) porReg.set(r.chave, {r, secs: new Map()});
+      const g = porReg.get(r.chave);
+      if (!g.secs.has(sec)) g.secs.set(sec, []);
+      g.secs.get(sec).push({local, xs});
+    }
+    const regioes = [...porReg.values()].sort((a, b) => ordemRegiao(a.r, b.r));
     const peso = l => l.xs.some(x => x.sit === 'vencida') ? 0 : l.xs.some(x => x.sit !== 'pago') ? 1 : 2;
-    return `<div class="cs-setores">${ordemCat.map(g => {
-      const nome = g.cat?.description || 'Sem setor', ck = g.cat?.id || 'sem';
-      const xs = g.locais.flatMap(l => l.xs), tot = soma(xs), ab = xs.filter(x => x.sit !== 'pago').length, venc = xs.filter(x => x.sit === 'vencida').length;
-      g.locais.sort((a, b) => peso(a) - peso(b) || String(a.local?.description || '').localeCompare(String(b.local?.description || ''), 'pt-BR'));
+    const situ = xs => { const venc = xs.filter(x => x.sit === 'vencida').length, ab = xs.filter(x => x.sit !== 'pago').length; return venc ? {c: 'late', t: `${venc} vencida${venc > 1 ? 's' : ''}`} : ab ? {c: 'pend', t: `${ab} a pagar`} : {c: 'ok', t: '✓ em dia'}; };
+    const nLoc = g => [...g.secs.values()].reduce((n, ls) => n + ls.length, 0);
+    // índice rápido: um toque leva ao bloco do lugar
+    const indice = regioes.length > 1 ? `<nav class="cs-reg-indice" aria-label="Ir para o lugar">${regioes.map(g => { const xs = [...g.secs.values()].flat().flatMap(l => l.xs), s = situ(xs); return `<button type="button" class="cs-reg-ir is-${s.c}" data-cs="ir-regiao" data-v="${e(g.r.chave)}"><span aria-hidden="true">${g.r.ico}</span><b>${e(g.r.curto || g.r.nome)}</b><small>${plural(nLoc(g), 'local', 'locais')}</small></button>`; }).join('')}</nav>` : '';
+    return `${indice}<div class="cs-setores cs-regioes">${regioes.map(g => {
+      const ck = 'r:' + g.r.chave, xsReg = [...g.secs.values()].flat().flatMap(l => l.xs), s = situ(xsReg);
       const aberto = !st.fechados.has(ck) || st.q;
-      return `<details class="cs-setor" data-cat="${e(ck)}" ${aberto ? 'open' : ''}>
-        <summary><span class="cs-setor-ico" aria-hidden="true">${setorIco(nome)}</span><span class="cs-setor-nome"><b>${e(nome)}</b><small>${plural(g.locais.length, 'local', 'locais')} · ${e(money(tot))}</small></span>
-          <span class="cs-setor-st ${venc ? 'is-late' : ab ? 'is-pend' : 'is-ok'}">${venc ? `${venc} vencida${venc > 1 ? 's' : ''}` : ab ? `${ab} a pagar` : '✓ em dia'}</span><i class="cs-seta-d" aria-hidden="true"></i></summary>
-        <div class="cs-locais">${g.locais.map(l => localRow(l, toks)).join('')}</div>
+      const secs = [...g.secs.entries()].sort((a, b) => (a[0] === 'Outros locais') - (b[0] === 'Outros locais') || a[0].localeCompare(b[0], 'pt-BR'));
+      const dica = g.r.chave === 'sem' ? `<p class="cs-reg-dica">💡 Estes locais não dizem onde ficam. Abra o local, toque em “✏️ Editar local” e preencha o campo <b>Região</b> (por exemplo: Área urbana, Albuquerque Né, Zona rural).</p>` : '';
+      return `<details class="cs-setor cs-regiao reg-${e(g.r.chave.replace(/[^a-z0-9]+/gi, '-'))}" data-cat="${e(ck)}" ${aberto ? 'open' : ''}>
+        <summary><span class="cs-setor-ico cs-reg-ico" aria-hidden="true">${g.r.ico}</span><span class="cs-setor-nome"><b>${e(g.r.nome)}</b><small>${plural(g.secs.size, 'secretaria', 'secretarias')} · ${plural(nLoc(g), 'local', 'locais')} · ${e(money(soma(xsReg)))}</small></span>
+          <span class="cs-setor-st is-${s.c}">${e(s.t)}</span><i class="cs-seta-d" aria-hidden="true"></i></summary>
+        ${dica}<div class="cs-secrs">${secs.map(([nome, ls]) => {
+          ls.sort((a, b) => peso(a) - peso(b) || String(a.local?.description || '').localeCompare(String(b.local?.description || ''), 'pt-BR'));
+          const xs = ls.flatMap(l => l.xs), ss = situ(xs);
+          return `<section class="cs-secr" aria-label="${e(`${nome}, ${g.r.curto || g.r.nome}`)}">
+            <header class="cs-secr-cab"><span class="cs-secr-ico" aria-hidden="true">${secIco(nome)}</span><span class="cs-secr-nome"><b>${e(nome)}</b><small>${plural(ls.length, 'local', 'locais')} · ${e(money(soma(xs)))}</small></span><em class="cs-pill is-${ss.c}">${e(ss.t)}</em></header>
+            <div class="cs-locais">${ls.map(l => localRow(l, toks)).join('')}</div>
+          </section>`;
+        }).join('')}</div>
       </details>`;
     }).join('')}</div>`;
   }
@@ -357,7 +415,7 @@
     return `<div class="cs cs-pag" data-sec="${e(secId)}">
       <section class="cs-hero cs-hero-local is-${humor}">
         <div class="cs-hero-txt">
-          <span class="cs-ola">${setorIco(cat?.description)} ${e(cat?.description || 'Local')}${W.cadastroLinks?.cad?.(local) ? ' · 🔗 cadastro' : ''}</span>
+          <span class="cs-ola">${(() => { const r = regiaoDe(local), sn = secretariaNome(local, cat); return `${r.ico} ${e(r.curto || r.nome)} · ${secIco(sn)} ${e(sn)}`; })()}${W.cadastroLinks?.cad?.(local) ? ' · 🔗 cadastro' : ''}</span>
           <h2 class="cs-titulo cs-titulo-local">${e(local.description || 'Local')}</h2>
           <p class="cs-frase">${e(frase)}</p>
           <div class="cs-hero-acts"><button type="button" class="cs-lancar" data-cs="lancar-aqui">＋ Lançar conta aqui</button>${W.S?.isAdmin ? `<button type="button" class="cs-ver-venc" data-cs="editar-local">✏️ Editar local</button>` : ''}</div>
@@ -459,9 +517,11 @@
     }
     if (a === 'sit') { st.sit = st.sit === v ? '' : v; if (st.sit && !v) st.sit = ''; st.limite = 80; return rerender(secId); }
     if (a === 'tipo') { st.tipo = st.tipo === v ? '' : v; st.limite = 80; return rerender(secId); }
+    if (a === 'regiao') { st.regiao = st.regiao === v ? '' : v; st.limite = 80; return rerender(secId); }
+    if (a === 'ir-regiao') { const alvo = document.querySelector(`.cs-regiao[data-cat="r:${CSS.escape(v)}"]`); if (alvo) { alvo.open = true; alvo.scrollIntoView({behavior: 'smooth', block: 'start'}); } return; }
     if (a === 'ver') { st.ver = v; return rerender(secId); }
     if (a === 'mais') { st.limite += 80; return rerender(secId); }
-    if (a === 'limpar') { st.sit = ''; st.tipo = ''; st.q = ''; return rerender(secId); }
+    if (a === 'limpar') { st.sit = ''; st.tipo = ''; st.q = ''; st.regiao = ''; return rerender(secId); }
     if (a === 'limpar-busca') { st.q = ''; return rerender(secId); }
     if (a === 'lancar') { manter(); return W.ccLancar ? W.ccLancar({secId}) : W.ccOpenLancamentoModal?.(null, ''); }
     if (a === 'lancar-aqui') { manter(); return W.ccLancar ? W.ccLancar({secId, localId: st.local}) : W.ccOpenLancamentoModal?.(null, st.local); }
