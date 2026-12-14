@@ -50,6 +50,12 @@ const conta = (id, local, cat, tipo, mesAno, valor, pago, venc, extra = {}) => r
   assert.match(page.url(), /#activity\/ccx/);
   assert.ok(await page.evaluate(() => document.getElementById('nav-contas').classList.contains('active')), 'menu marca o item');
   await page.screenshot({path: os.tmpdir() + `/contas-simples-topo-${W}.png`});
+  // abre no ANO (pedido de 14/12), com a fileira de tipos e a de lugares sempre lá
+  assert.ok(await page.locator('[data-cs="escopo"][data-v="ano"].is-on').count(), 'começa no Ano');
+  assert.ok(await page.locator('.cs-chips[aria-label="Tipo de conta"]').count(), 'fileira de tipos sempre aparece');
+  assert.ok(await page.locator('.cs-chips-reg').count(), 'fileira Onde fica');
+  await page.click('[data-cs="escopo"][data-v="mes"]');
+  await page.waitForSelector('[data-cs="escopo"][data-v="mes"].is-on');
   // abertura: a situação em uma frase (uma vencida)
   assert.match(await txt('.cs-titulo'), /1 conta vencida pede atenção/);
   assert.match(await txt('.cs-outros'), /FUNDO DE SAÚDE/, 'atalho para o outro controle de contas');
@@ -67,9 +73,21 @@ const conta = (id, local, cat, tipo, mesAno, valor, pago, venc, extra = {}) => r
   assert.match(await txt('.cs-num.is-total'), /R\$ 1\.902\.666,00/);
   assert.match(await txt('.cs-num.is-paid'), /R\$ 320,40/);
   assert.match(await txt('.cs-nums .cs-num:nth-child(3)'), /1 vencida/);
-  // por local: setores e locais
-  assert.equal(await page.locator('.cs-setor').count(), 2);
-  assert.match(await txt('.cs-setor[data-cat="cat-esc"] .cs-setor-st'), /1 vencida/);
+  // por local: ONDE FICA (área urbana, distrito) → SECRETARIA → locais
+  assert.equal(await page.locator('.cs-regiao').count(), 2);
+  assert.match(await txt('.cs-regiao:nth-child(1) > summary'), /área urbana/i, 'a sede vem primeiro');
+  const distrito = '.cs-regiao[data-cat="r:d:ALBUQUERQUE NE"]';
+  assert.match(await txt(`${distrito} > summary`), /Albuquerque Né/);
+  assert.match(await txt(`${distrito} .cs-setor-st`), /1 vencida/);
+  assert.match(await txt(`${distrito} .cs-secr-cab`), /Educação/);
+  assert.match(await txt('.cs-regiao.reg-urbana .cs-secr-cab'), /Saúde/);
+  assert.equal(await page.locator('.cs-reg-ir').count(), 2, 'índice dos lugares');
+  // escolher um lugar filtra a tela toda (números inclusive)
+  await page.click('.cs-chip-reg:has-text("Albuquerque")');
+  await page.waitForFunction(() => document.querySelectorAll('.cs-regiao').length === 1);
+  assert.match(await txt('.cs-num.is-total'), /R\$ 15,15/);
+  await page.click('[data-cs="regiao"][data-v=""]');
+  await page.waitForFunction(() => document.querySelectorAll('.cs-regiao').length === 2);
   // ficha "Vencidas"
   await page.click('.cs-chip.is-late');
   await page.waitForFunction(() => document.querySelectorAll('.cs-local').length === 1);
@@ -176,7 +194,7 @@ const conta = (id, local, cat, tipo, mesAno, valor, pago, venc, extra = {}) => r
   // nada vaza, nada espremido
   for (const width of [360, 390, 480, 768, 1024, 1366, 1920]) {
     await page.setViewportSize({width, height: 900}); await page.waitForTimeout(250);
-    const bad = await page.evaluate(() => [...document.querySelectorAll('.cs-num, .cs-local, .cs-row, .cs-chip, .cs-hero, .cs-setor > summary, .cs-porta, .cs-periodo')].filter(c => c.offsetParent).flatMap(card => {
+    const bad = await page.evaluate(() => [...document.querySelectorAll('.cs-num, .cs-local, .cs-row, .cs-chip, .cs-hero, .cs-setor > summary, .cs-secr-cab, .cs-reg-ir, .cs-porta, .cs-periodo')].filter(c => c.offsetParent).flatMap(card => {
       const c = card.getBoundingClientRect();
       return [...card.querySelectorAll('b,small,span,em,button,select')].filter(el => { const r = el.getBoundingClientRect(); if (!r.width) return false; const lh = parseFloat(getComputedStyle(el).lineHeight) || 18; return r.right > c.right + 1 || r.left < c.left - 1 || (el.matches('b.cs-num-val,b.cs-money') && el.scrollWidth > el.clientWidth + 1) || (el.textContent.trim().length > 12 && r.width < 60 && r.height > lh * 2.5); }).map(el => `${card.className}: "${el.textContent.trim().slice(0, 40)}"`);
     }));
