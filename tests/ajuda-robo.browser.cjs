@@ -284,13 +284,14 @@ async function noOverflow(page, where) {
   // Endereço de um PDF que não existe mais: mensagem clara com volta ao site.
   // Voltar (14/12/2026): FECHA a aba do PDF e a pessoa cai na aba do site que já estava aberta.
   // Nunca abre o site de novo dentro da aba do PDF (ficavam duas abas do site).
+  const semPdf = aba.url().replace(/id=[a-z0-9]+$/, 'id=naoexiste');
   await Promise.all([aba.waitForEvent('close', {timeout: 8000}), aba.locator('.pdfv [data-pdfv="site"]').click()]);
   assert.ok(aba.isClosed(), 'Voltar não fechou a aba do PDF');
   assert.ok(!/pdf\.html/.test(page.url()), 'a aba do site saiu do site');
   // Aba que o navegador não deixa fechar (aberta à mão): explica como fechar, sem abrir o site por cima.
   const solta = await page.context().newPage();
   await solta.setViewportSize(vp);
-  await solta.goto(page.url().replace(/[^/]*$/, '') + 'pdf.html?id=naoexiste');
+  await solta.goto(semPdf);
   await solta.evaluate(() => { history.pushState({}, '', location.href); window.close = () => {}; });
   await solta.waitForFunction(() => /não está mais neste aparelho/.test(document.body.textContent), null, {timeout: 30000});
   await solta.locator('[data-volta]').click();
