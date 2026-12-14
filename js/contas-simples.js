@@ -520,7 +520,8 @@
     if (ativo) document.querySelectorAll('#navmenu .nav-btn.active').forEach(x => { if (x !== b) x.classList.remove('active'); });
   };
   W.addEventListener('hashchange', () => W.csAtualizarMenu());
-  W.addEventListener('anexos-prontos', () => { const el = document.querySelector('#content > .cs, #content .cs[data-sec]'); const id = el?.dataset.sec; if (id && !document.getElementById('cs-sheet') && !document.activeElement?.closest?.('.cs input, .cs select, .cs textarea')) rerender(id); });
+  // só a lista mostra o clipe dos locais; a página do local não é redesenhada (fecharia o cadastro aberto)
+  W.addEventListener('anexos-prontos', () => { const el = document.querySelector('#content > .cs, #content .cs[data-sec]'); const id = el?.dataset.sec; if (id && !el.classList.contains('cs-pag') && !document.getElementById('cs-sheet') && !document.activeElement?.closest?.('.cs input, .cs select, .cs textarea')) rerender(id); });
   W.addEventListener('popstate', () => setTimeout(() => W.csAtualizarMenu(), 0));
 
   // peças puras para os testes
