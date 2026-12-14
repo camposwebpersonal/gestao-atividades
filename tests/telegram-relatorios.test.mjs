@@ -70,6 +70,8 @@ assert.equal(acharAlvo('infra', grupos, secs).secretaria?.id, 's1');
   assert.equal(e.sel.grp, 'm1');
   e = entender('contas de agua vencidas', G, false, NOW);
   assert.deepEqual([e.sel.sec, e.sel.f.tipo, e.sel.f.sit], ['mod:contas', 'Água', 'late']);
+  e = entender('relatório das contas pagas e a pagar de Henrique Dias', G, false, NOW);
+  assert.deepEqual([e.acao, e.sel.per, e.sel.f?.sit, e.sel.f?.busca], ['pronto', 'tudo', undefined, 'henrique dias']);
   assert.equal(entender('e o mes passado?', G, true, NOW).acao, 'continuar');
   assert.equal(entender('cemiterios', G, false, NOW).acao, 'nao_achei');
   // contas: tipo + local, "a pagar" sem período = todas em aberto, seguros sem tipo

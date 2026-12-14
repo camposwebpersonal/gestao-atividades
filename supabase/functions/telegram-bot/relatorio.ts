@@ -186,7 +186,8 @@ export function entender(txt: string, grupos: Grupo[], temUltima = false, now = 
     if (alvoC.every(ehSeg)) delete ff.tipo; // seguros não têm tipo gravado
     const um = alvoC.length === 1 ? alvoC[0] : null;
     // "a pagar" / "vencidas" sem período: todas as que estão em aberto, de qualquer mês.
-    const perC = per0?.code || (ff.sit === 'pend' || ff.sit === 'late' ? 'tudo' : undefined);
+    // um lugar dito ("contas pagas e a pagar de Henrique Dias"): todas as contas dele, de qualquer mês.
+    const perC = per0?.code || (ff.sit === 'pend' || ff.sit === 'late' || ff.busca ? 'tudo' : undefined);
     return {acao: 'pronto', sel: {sec: contas[0].secId, grp: um ? um.id : '*', per: perC, f: Object.keys(ff).length ? ff : undefined}, fmt: fmt0};
   }
   // "visão geral", "todas as secretarias", "geral de tudo": todas as demandas que a pessoa vê.

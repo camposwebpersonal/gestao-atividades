@@ -216,6 +216,7 @@ g = lerGrafico('barras por localidade e secretaria'); assert.deepEqual([g.dim, g
 g = lerGrafico('barras dos lançamentos por espaço e por responsável'); assert.deepEqual([g.dim, g.dim2], ['espaco', 'responsavel']);
 g = lerGrafico('barras por secretaria e depois por mês'); assert.deepEqual([g.dim, g.dim2], ['secretaria', 'mes']);
 g = lerGrafico('pizza por bairro'); assert.equal(g.dim2, null);
+assert.doesNotMatch(lerGrafico('gráfico dos prédios que mais gastam').resto, /predios/);
 // lançamentos por espaço e secretaria: blocos por secretaria
 dd = (await montarGrafico(db, G, 'barras dos lançamentos por espaço e secretaria', NOW)).dados;
 assert.equal(dd.dim, 'espaco'); assert.deepEqual([...new Set(dd.cats.map(c => c.pai))], ['INFRAESTRUTURA', 'SAÚDE', 'DEFESA CIVIL']);

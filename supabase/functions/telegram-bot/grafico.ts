@@ -76,7 +76,8 @@ export function lerGrafico(txt: string): PedidoGrafico {
   if (!dim && / (mes a mes|evolucao|ao longo d[oa]s? meses|por mes|mensal) /.test(n)) dim = 'mes';
   if (!dim && / (das|de todas as|entre as) secretarias /.test(n)) dim = 'secretaria';
   // "ranking dos lugares que mais gastam", "quais prédios gastam mais": o substantivo já diz como separar
-  if (!dim) { const m3 = n.match(/ (?:dos|das|os|as|quais|qual|entre os|entre as|nos|nas) (lugares|locais|localidades|predios|comunidades|escolas|unidades|setores|fornecedores|empresas|responsaveis|equipes|espacos|grupos|tipos|bairros) /); if (m3) { const r3 = lerDim(m3[1]); if (r3.dim) { dim = r3.dim; campo = r3.campo; palavra = SINGULAR[m3[1]] || m3[1]; } } }
+  let tiraNome = '';
+  if (!dim) { const m3 = n.match(/ (?:dos|das|os|as|quais|qual|entre os|entre as|nos|nas) (lugares|locais|localidades|predios|comunidades|escolas|unidades|setores|fornecedores|empresas|responsaveis|equipes|espacos|grupos|tipos|bairros) /); if (m3) { const r3 = lerDim(m3[1]); if (r3.dim) { dim = r3.dim; campo = r3.campo; palavra = SINGULAR[m3[1]] || m3[1]; tiraNome = m3[1]; } } }
   if (!dim && formas.includes('linha')) dim = 'mes'; // linha é a evolução no tempo
   const valor = / (valor(es)?|gastos?|gasto total|custos?|reais|quanto (custou|custaram|gastou|gastamos|pagamos|deu)|soma|somatorio|dinheiro|gastam|gastaram|gastou|gasta|custam|custaram|custa|consome|consomem) /.test(n);
   const femininas = / (demandas?|solicitac[a-z]*|ocorrencias?|requisic[a-z]*|contas?|faturas?) /.test(n);
@@ -93,6 +94,7 @@ export function lerGrafico(txt: string): PedidoGrafico {
   // tira as palavras do gráfico para não atrapalhar a procura do espaço
   let resto = n.replace(/ (quero|queria|gostaria|preciso|me|manda|mande|envia|envie|faz|faca|fazer|gera|gere|gerar|cria|crie|criar|monta|monte|montar|mostra|mostre|um|uma|uns|umas|o|a|os|as|com|de|do|da|dos|das|em|no|na|nos|nas|e|ou|por favor|pdf|relatorio|relatorios|personalizado|personalizada|grafico|graficos|barras?|colunas?|verticais|horizontais|pizza|torta|rosca|donut|tabelas?|quadro|planilha|formato|quantitativos?|quantidades?|qtd|numeros?|totais|total|geral|subtotais?|percentual|percentuais|porcentagem|porcentagens|ranking|comparativo|visual|linhas?|curvas?|tendencia|evolucao|mais|menos|gastam|gastaram|gasta|custam|custa|consome|consomem|quais|qual|cada|todos?|todas?|lancamentos?|demandas?|registros?|itens|que|quantos|quantas|mostrando|mostre|separando|separado|com os|sobre|referente|valor|valores|gastos?|custos?|reais|soma|incendio|merecem|merece|atencao|atendid[oa]s?|pendentes?|conclu[a-z]*|atrasad[oa]s?|em atraso|vencid[oa]s?|em dia|resolvid[oa]s?|aguardando|ate hoje|lugar|lugares|locais)(?= )/g, ' ');
   if (dim === 'secretaria') resto = resto.replace(/ secretarias? /g, ' ');
+  if (tiraNome) resto = (' ' + resto + ' ').replace(' ' + tiraNome + ' ', ' ');
   resto = resto.replace(/\s+/g, ' ').trim();
   if (dim2 === 'secretaria' || dim === 'secretaria') resto = resto.replace(/ secretarias? /g, ' ');
   resto = resto.replace(/\s+/g, ' ').trim();
