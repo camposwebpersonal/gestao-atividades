@@ -333,7 +333,6 @@ a.ajr-btn{text-decoration:none}
 .ajr-didyou s{color:#6b5a33}
 
 /* Natal (1º/dez a 6/jan): linha de boas festas e gorro do Pepe com leve balanço */
-.ajr-natal{margin:0 0 8px;padding:6px 10px;border-radius:10px;background:#fdecec;color:#8a1414;font-weight:700}
 .ajr-anim .ajr-gorro{transform-origin:60px 22px;animation:ajr-gorro 3.2s ease-in-out infinite}
 @keyframes ajr-gorro{0%,100%{transform:rotate(0)}50%{transform:rotate(-3deg)}}
 @media (prefers-reduced-motion:reduce){.ajr-gorro{animation:none!important}}
