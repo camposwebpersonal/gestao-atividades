@@ -28,7 +28,7 @@ const BUILTIN: Campo[] = [
 ];
 const REMOVIVEIS = new Set(['start_date', 'responsaveis', 'solicitante', 'urgencia', 'prioritario', 'deadline_date', 'observacao']);
 /** Campos do sistema que nunca viram pergunta nem campo do bot. */
-const INTERNOS = /^(show_|item_show_|sub_show_|default_|geo_location$|pipa_|registro_tipo$|origem$|modulo$|contas_local_id$|mulher_|old_id$)/i;
+const INTERNOS = /^(show_|item_show_|sub_show_|default_|geo_location$|pipa_|registro_tipo$|origem$|modulo$|contas_local_id$|mulher_|old_id$|nomes_antigos$)/i;
 
 const extra = (r: Rec | null): Rec => { try { const v = r?.extra_fields; const p = typeof v === 'string' ? JSON.parse(v) : v; const q = typeof p === 'string' ? JSON.parse(p) : p; return q && typeof q === 'object' && !Array.isArray(q) ? q : {}; } catch { return {}; } };
 

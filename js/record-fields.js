@@ -6,7 +6,7 @@
 
 const SYSTEM_KEYS = new Set([
   'id', 'extra_fields', 'created_at', 'updated_at', 'created_by', 'created_by_name', 'updated_by', 'updated_by_name',
-  'audit_created_at', 'audit_updated_at', 'sync_at', 'old_id', 'parent_id', 'parent_type', 'is_placeholder',
+  'audit_created_at', 'audit_updated_at', 'sync_at', 'old_id', 'nomes_antigos', 'parent_id', 'parent_type', 'is_placeholder',
   'show_conclusion_date', 'show_external_geolocation', 'geo_location', 'latitude', 'longitude', 'accuracy', 'captured_at',
   'verba', 'verba_obs', 'verbas_list', 'origem_verba', 'documentacao', 'documentacao_obs', 'licitacao', 'licitacao_obs',
   'urgencia', 'prioritario', 'solicitante', 'registro_tipo', 'modulo', 'controle_pocos', 'transfer_history',
