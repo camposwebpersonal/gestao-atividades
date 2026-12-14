@@ -1,7 +1,7 @@
 # Cópia de segurança semanal do site de gestão de atividades no Dropbox.
 # O plano grátis do Supabase não guarda backup do banco; este fluxo guarda:
 #   banco.tar.gz    → papéis, estrutura e dados do banco (supabase db dump) + contagem de linhas
-#   arquivos.tar.gz → fotos e arquivos dos buckets públicos do Storage
+#   arquivos.tar.gz → fotos e anexos do Storage (buckets públicos e privados, como "anexos")
 #   codigo.zip      → o código do site neste commit
 #   LEIA-ME.md      → como restaurar (cópia de docs/BACKUP.md)
 # Destino: Dropbox → Aplicativos/<app> → AAAA-MM-DD/. Ficam as 8 cópias mais novas.
@@ -73,16 +73,36 @@ jobs:
           echo "tabelas com dados: $(wc -l < out/banco/contagens.tsv)"
           test -s out/banco/schema.sql && test -s out/banco/data.sql && test -s out/banco/contagens.tsv
 
-      - name: Fotos e arquivos do Storage (buckets públicos)
+      - name: Fotos e anexos do Storage (buckets públicos e privados)
         run: |
           set -euo pipefail
+          mkdir -p arquivos
+          # Públicos (fotos): baixados pelo endereço público.
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -At -F $'\t' -c \
             "select o.bucket_id, o.name from storage.objects o join storage.buckets b on b.id = o.bucket_id where b.public and o.name is not null order by 1, 2" > lista.tsv
+          echo "arquivos públicos: $(wc -l < lista.tsv)"
+          python3 tools/backup/baixar_arquivos.py publicos "$SUPABASE_PROJECT_REF" lista.tsv arquivos
+          # Privados (anexos etc.): senha de uso único gravada (como hash) no banco e trocada por
+          # links assinados de 30 min na Edge Function backup-arquivos. Sem chave extra.
           privados=$(psql "$SUPABASE_DB_URL" -At -c "select count(*) from storage.objects o join storage.buckets b on b.id = o.bucket_id where not b.public")
-          echo "arquivos públicos listados: $(wc -l < lista.tsv)"
-          if [ "$privados" != "0" ]; then echo "::warning::$privados arquivo(s) em bucket privado não entram nesta cópia."; fi
-          mkdir -p arquivos
-          python3 tools/backup/baixar_arquivos.py "$SUPABASE_PROJECT_REF" lista.tsv arquivos
+          echo "arquivos privados: $privados"
+          if [ "$privados" != "0" ]; then
+            TOKEN=$(openssl rand -hex 32)
+            echo "::add-mask::$TOKEN"
+            echo "insert into public.backup_tokens(token_hash) values (encode(sha256(convert_to(:'t', 'UTF8')), 'hex'));" \
+              | psql "$SUPABASE_DB_URL" -q -v ON_ERROR_STOP=1 -v t="$TOKEN" -f -
+            printf '{"token":"%s"}' "$TOKEN" > pedido.json
+            if curl -sS --fail-with-body -X POST -H 'Content-Type: application/json' --data @pedido.json \
+                 "https://$SUPABASE_PROJECT_REF.supabase.co/functions/v1/backup-arquivos" -o privados.json; then
+              python3 tools/backup/baixar_arquivos.py privados privados.json arquivos
+            else
+              # O banco e as fotos seguem para o Dropbox; o fluxo termina com ❌ para avisar.
+              echo "::error::A função backup-arquivos não respondeu: os arquivos privados (anexos) ficaram fora desta cópia."
+              touch faltaram-anexos
+            fi
+            rm -f pedido.json privados.json
+          fi
+          du -sh arquivos
 
       - name: Montar o pacote
         id: pacote
@@ -106,6 +126,9 @@ jobs:
 
       - name: Manter só as cópias mais novas
         run: python3 tools/backup/dropbox.py prune "$MANTER_COPIAS"
+
+      - name: Avisar se faltaram os anexos
+        run: if [ -e faltaram-anexos ]; then echo "::error::Cópia enviada sem os anexos privados (veja o passo do Storage)."; exit 1; fi
 
   conferir:
     name: Conferir que a cópia restaura
