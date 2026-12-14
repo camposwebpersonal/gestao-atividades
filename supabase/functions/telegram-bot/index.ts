@@ -856,6 +856,10 @@ async function noSite(req: Request, body: Rec) {
   const uid = u.user.id;
   const {data: pessoa} = await db.from('users').select('id,display_name,email').eq('id', uid).maybeSingle();
   if (!pessoa) return jsonSite(req, {ok: false, erro: 'login sem cadastro no site'}, 403);
+  return jsonSite(req, ...await conversaSite(uid, pessoa, body));
+}
+/** Uma vez a conversa do site (também usada pelo teste do administrador, sem mandar nada ao Telegram). */
+async function conversaSite(uid: string, pessoa: Rec, body: Rec): Promise<[Rec, number]> {
   const {data: recs} = await db.from('whatsapp_recipients').select('*').eq('user_id', uid).order('ativo', {ascending: false}).limit(1);
   const rec = recs?.[0] || null, chatId = 'site:' + uid;
   const dest: Rec = {...(rec || {}), id: rec?.id ?? null, nome: rec?.nome || pessoa.display_name || pessoa.email || 'você', user_id: uid, ativo: true, telegram_chat_id: chatId};
@@ -866,10 +870,10 @@ async function noSite(req: Request, body: Rec) {
   try {
     const msgs = await rodarNoSite(Date.now() * 100, () => aoReceber(update, dest));
     const st = await lerEstado(chatId);
-    return jsonSite(req, {ok: true, msgs, espera: !!(st.await || st.lanc || st.lote || st.lancTxt?.espera)});
+    return [{ok: true, msgs, espera: !!(st.await || st.lanc || st.lote || st.lancTxt?.espera)}, 200];
   } catch (e) {
     console.error('telegram-bot site', e);
-    return jsonSite(req, {ok: false, erro: String((e as Error).message || e).slice(0, 200)}, 500);
+    return [{ok: false, erro: String((e as Error).message || e).slice(0, 200)}, 500];
   }
 }
 
@@ -893,6 +897,15 @@ Deno.serve(async req => {
     return json({ok: true});
   }
   if (await testeAutorizado(req)) {
+    if (body.site) { // como o Pepe do site responderia a este login (nada vai ao Telegram)
+      const {data: r} = await db.from('whatsapp_recipients').select('user_id').eq('id', body.recipient_id).maybeSingle();
+      const {data: pessoa} = r?.user_id ? await db.from('users').select('id,display_name,email').eq('id', r.user_id).maybeSingle() : {data: null};
+      if (!pessoa) return json({ok: false, erro: 'destinatário sem login'}, 400);
+      const [out, st] = await conversaSite(String(r!.user_id), pessoa, body);
+      // deno-lint-ignore no-explicit-any
+      if (!body.b64) for (const m of (out.msgs || []) as any[]) if (m.b64) { m.bytes = Math.round(m.b64.length * 3 / 4); m.inicio = atob(m.b64.slice(0, 12)); delete m.b64; }
+      return json(out, st);
+    }
     const {data: r} = await db.from('whatsapp_recipients').select('telegram_chat_id').eq('id', body.recipient_id).maybeSingle();
     if (!r?.telegram_chat_id) return json({ok: false, erro: 'destinatário sem Telegram'}, 400);
     const chat = {id: r.telegram_chat_id, type: 'private'};
