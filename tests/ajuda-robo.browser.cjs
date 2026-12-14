@@ -102,14 +102,14 @@ async function noOverflow(page, where) {
   await page.screenshot({path: `${SHOTS}/2-assistente-${W}.png`});
 
   // 3) Pergunta escrita do jeito da pessoa.
-  await page.fill('.ajr-ask input', 'como gerar o relatório em pdf');
-  await page.press('.ajr-ask input', 'Enter');
+  await page.fill('.ajr-ask .ajr-campo', 'como gerar o relatório em pdf');
+  await page.press('.ajr-ask .ajr-campo', 'Enter');
   await page.waitForFunction(() => /PDF/.test(document.querySelector('.ajr-chat .ajr-msg:not(.me):last-child h4')?.textContent || ''));
-  await page.fill('.ajr-ask input', 'quero apagar um pedido');
-  await page.press('.ajr-ask input', 'Enter');
+  await page.fill('.ajr-ask .ajr-campo', 'quero apagar um pedido');
+  await page.press('.ajr-ask .ajr-campo', 'Enter');
   await page.waitForFunction(() => /excluir/i.test(document.querySelector('.ajr-chat .ajr-msg:not(.me):last-child h4')?.textContent || ''));
-  await page.fill('.ajr-ask input', 'agricultura');
-  await page.press('.ajr-ask input', 'Enter');
+  await page.fill('.ajr-ask .ajr-campo', 'agricultura');
+  await page.press('.ajr-ask .ajr-campo', 'Enter');
   await page.waitForFunction(() => /AGRICULTURA/.test(document.querySelector('.ajr-chat .ajr-msg:not(.me):last-child')?.textContent || ''));
   await settle(page);
 
@@ -119,7 +119,7 @@ async function noOverflow(page, where) {
   const press = () => (W < 900 ? sendBtn.tap() : sendBtn.click());
   async function perguntaNoBotao(q, re) {
     const antes = await page.locator('.ajr-chat .ajr-msg').count();
-    await page.fill('.ajr-ask input', q);
+    await page.fill('.ajr-ask .ajr-campo', q);
     await press();
     await page.waitForFunction(([n, src]) => {
       const ms = document.querySelectorAll('.ajr-chat .ajr-msg');
@@ -135,7 +135,7 @@ async function noOverflow(page, where) {
       return {seen: bottom - top, chat: chat.height, vh: innerHeight};
     });
     assert.ok(vis.seen >= Math.min(60, vis.chat - 10), `resposta para "${q}" ficou fora da tela: ` + JSON.stringify(vis));
-    assert.equal(await page.inputValue('.ajr-ask input'), '', 'a caixa de pergunta não foi limpa');
+    assert.equal(await page.inputValue('.ajr-ask .ajr-campo'), '', 'a caixa de pergunta não foi limpa');
   }
   await perguntaNoBotao('solicitação de luminária', /Entendi|Achei|registrar/);
   await perguntaNoBotao('solicitação de estrada', /registrar/);
@@ -180,12 +180,12 @@ async function noOverflow(page, where) {
   assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-chip', {hasText: 'neto'}).count() >= 1, 'sem sugestão de palavra parecida');
   assert.equal(await page.locator('.ajr-chat .ajr-msg:last-child', {hasText: 'Não consegui entender'}).count(), 0);
   await page.evaluate(() => { delete globalThis.__fakeRpc; });
-  await page.fill('.ajr-ask input', '   ');
+  await page.fill('.ajr-ask .ajr-campo', '   ');
   await press();
   await page.locator('.ajr-ask-hint').waitFor({state: 'visible'});
-  await page.fill('.ajr-ask input', 'a');
+  await page.fill('.ajr-ask .ajr-campo', 'a');
   await page.locator('.ajr-ask-hint').waitFor({state: 'detached'});
-  await page.fill('.ajr-ask input', '');
+  await page.fill('.ajr-ask .ajr-campo', '');
   await settle(page);
   await noOverflow(page, 'conversa');
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-win'))), []);
@@ -203,7 +203,7 @@ async function noOverflow(page, where) {
   await noOverflow(page, 'relatório');
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
   await page.screenshot({path: `${SHOTS}/3b-relatorio-${W}.png`});
-  await perguntaNoBotao('pendentes de manutenção de estradas em pdf', /RELATÓRIO PRONTO|PDF PRONTO/);
+  await perguntaNoBotao('pendentes de manutenção de estradas em pdf', /Preparando o PDF|PDF PRONTO/);
   await page.waitForFunction(() => /PDF PRONTO/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''), null, {timeout: 15000});
   const arq = page.locator('.ajr-chat .ajr-msg:last-child .ajr-file');
   assert.match(await arq.innerText(), /\.pdf/i);
@@ -217,30 +217,56 @@ async function noOverflow(page, where) {
   await noOverflow(page, 'pdf no chat');
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
   await page.screenshot({path: `${SHOTS}/3c-pdf-${W}.png`});
-  // "👁️ Ver o PDF" abre dentro do site, sem aba "blob:" nova (no celular ela ficava em branco para trás).
-  assert.equal(await page.locator('.ajr-chat a[target="_blank"]').count(), 0, 'PDF ainda abre em aba nova');
-  let abaNova = 0;
-  const contaAba = () => { abaNova++; };
-  page.context().on('page', contaAba);
-  await page.locator('.ajr-chat .ajr-msg:last-child [data-rel="ver"]').click();
-  await page.locator('.pdfv').waitFor({state: 'visible'});
-  await page.waitForFunction(() => document.querySelectorAll('.pdfv-pages canvas').length >= 1, null, {timeout: 20000});
-  const cv = await page.locator('.pdfv-pages canvas').first().boundingBox();
+  // Antes do PDF não aparece mais o quadro do relatório (14/12/2026): só o aviso do PDF, com o filtro aplicado.
+  assert.doesNotMatch(await page.locator('.ajr-chat .ajr-msg:last-child').innerText(), /RELATÓRIO PRONTO/, 'o quadro do relatório voltou antes do PDF');
+  assert.equal(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-kpi').count(), 0, 'números do relatório antes do PDF');
+  // Teclado depois de um PDF: tocar de novo no campo deixa o campo à vista (sem a barra de senha/cartão do navegador).
+  assert.equal(await page.locator('.ajr-ask .ajr-campo').evaluate(el => el.tagName), 'TEXTAREA', 'campo voltou a ser input (traz a barra de preenchimento do navegador)');
+  await page.locator('.ajr-ask .ajr-campo').focus();
+  await page.waitForTimeout(250);
+  {
+    const askB = await page.locator('.ajr-ask').boundingBox();
+    assert.ok(askB && askB.y + askB.height <= vp.height + 1, 'campo de escrever fora da tela depois do PDF: ' + JSON.stringify(askB));
+  }
+  await page.locator('.ajr-ask .ajr-campo').evaluate(el => el.blur());
+  // "👁️ Ver o PDF" abre em OUTRA ABA (pdf.html?id=…), com o PDF guardado no aparelho:
+  // se o navegador reabrir a aba depois, o PDF continua lá (antes ficava uma aba "blob:" em branco).
+  assert.equal(await page.locator('.ajr-chat a[target="_blank"]').count(), 0, 'link solto para aba "blob:"');
+  const [aba] = await Promise.all([
+    page.context().waitForEvent('page', {timeout: 15000}),
+    page.locator('.ajr-chat .ajr-msg:last-child [data-rel="ver"]').click()
+  ]);
+  await aba.waitForLoadState('domcontentloaded');
+  assert.match(aba.url(), /\/pdf\.html\?id=[a-z0-9]+$/, 'aba do PDF com endereço errado: ' + aba.url());
+  await aba.setViewportSize(vp);
+  await aba.waitForFunction(() => document.querySelectorAll('.pdfv-pages canvas').length >= 1, null, {timeout: 25000});
+  const cv = await aba.locator('.pdfv-pages canvas').first().boundingBox();
   assert.ok(cv.width >= Math.min(260, vp.width - 40) && cv.x >= -1 && cv.x + cv.width <= vp.width + 1, 'página do PDF fora da tela: ' + JSON.stringify(cv));
-  assert.match(await page.locator('.pdfv-tit').innerText(), /\.pdf[\s\S]*página/i);
-  assert.match(await page.locator('.pdfv-bar a[download]').getAttribute('href'), /^blob:/, 'sem botão Baixar');
-  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.pdfv-bar'))), []);
-  await page.screenshot({path: `${SHOTS}/3c2-ver-pdf-${W}.png`});
-  await page.click('.pdfv [data-pdfv="fechar"]');
-  await page.locator('.pdfv').waitFor({state: 'hidden'});
-  assert.ok(await page.locator('.ajr-win').isVisible(), 'fechar o PDF fechou o Pepe');
-  page.context().off('page', contaAba);
-  assert.equal(abaNova, 0, 'o PDF abriu uma aba nova');
+  assert.match(await aba.locator('.pdfv-tit').innerText(), /\.pdf[\s\S]*página/i);
+  assert.match(await aba.title(), /\.pdf/i, 'aba do PDF sem o nome do arquivo');
+  assert.ok(await aba.locator('.pdfv-bar a[download]').count(), 'sem botão Baixar');
+  assert.ok(await aba.locator('.pdfv [data-pdfv="site"]').count(), 'sem botão de voltar ao site');
+  await aba.screenshot({path: `${SHOTS}/3c2-ver-pdf-${W}.png`});
+  // Reabrir a aba (como o navegador faz ao restaurar): o PDF aparece de novo.
+  await aba.reload();
+  await aba.waitForFunction(() => document.querySelectorAll('.pdfv-pages canvas').length >= 1, null, {timeout: 25000});
+  // Endereço de um PDF que não existe mais: mensagem clara com volta ao site.
+  await aba.goto(aba.url().replace(/id=[a-z0-9]+$/, 'id=naoexiste'));
+  await aba.waitForFunction(() => /não está mais neste aparelho/.test(document.body.textContent), null, {timeout: 30000});
+  await aba.close();
+  assert.ok(await page.locator('.ajr-win').isVisible(), 'abrir o PDF fechou o Pepe');
   assert.equal(baixou, false, 'Ver o PDF baixou o arquivo');
   // 3d) Contas: "relatório das contas pagas e a pagar de Henrique Dias" traz o resumo e o PDF de contas ali no chat.
-  await perguntaNoBotao('Relatório PDF das contas pagas e a pagar de Henrique dias', /RELATÓRIO DE CONTAS|PDF PRONTO/);
+  await perguntaNoBotao('Relatório PDF das contas pagas e a pagar de Henrique dias', /Preparando o PDF|PDF PRONTO/);
   await page.waitForFunction(() => /PDF PRONTO/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''), null, {timeout: 15000});
-  const relC = await page.evaluate(() => [...document.querySelectorAll('.ajr-chat .ajr-msg')].reverse().find(m => /RELATÓRIO DE CONTAS/.test(m.textContent))?.textContent || '');
+  // O PDF chega sem o quadro do relatório antes; o resumo continua na linha do PDF.
+  const infoC = await page.locator('.ajr-chat .ajr-msg:last-child').innerText();
+  assert.doesNotMatch(infoC, /RELATÓRIO DE CONTAS/, 'o quadro de contas voltou antes do PDF');
+  assert.match(infoC, /3 contas/);
+  assert.match(infoC, /R\$\s?166,40 pagos/);
+  assert.match(infoC, /R\$\s?130,00 a pagar/);
+  // Pedido "no chat" (sem PDF) mostra o relatório completo de contas com os lugares.
+  const relC = await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.ajudaRelatorio.responder('relatório das contas pagas e a pagar de Henrique dias aqui no chat')?.html || ''; return d.textContent; });
   assert.match(relC, /HENRIQUE DIAS/, 'contas: sem o lugar pedido');
   assert.match(relC, /USF HENRIQUE DIAS/);
   assert.match(relC, /CEMITÉRIO DE HENRIQUE DIAS/);
@@ -275,7 +301,7 @@ async function noOverflow(page, where) {
     const erros = [];
     page.on('console', m => { if (m.type() === 'error') erros.push(m.text()); });
     page.on('pageerror', e => erros.push(String(e && e.message || e)));
-    await page.fill('.ajr-ask input', 'PDF de poços perfurados e não pagos');
+    await page.fill('.ajr-ask .ajr-campo', 'PDF de poços perfurados e não pagos');
     await press();
     try {
       await page.waitForFunction(() => /PDF PRONTO|Não consegui montar/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''), null, {timeout: 30000});
@@ -324,8 +350,8 @@ async function noOverflow(page, where) {
             kb: [[{text: '🥧 Em pizza', callback_data: 'gf:pz'}, {text: '📄 Abrir PDF', url: 'https://x.supabase.co/functions/v1/telegram-bot?pdf=1'}]]}];
       return route.fulfill({contentType: 'application/json', body: JSON.stringify({ok: true, msgs, espera: false})});
     });
-    await page.fill('.ajr-ask input', 'gráfico de barras dos custos de contas por localidade e secretaria');
-    await page.press('.ajr-ask input', 'Enter');
+    await page.fill('.ajr-ask .ajr-campo', 'gráfico de barras dos custos de contas por localidade e secretaria');
+    await page.press('.ajr-ask .ajr-campo', 'Enter');
     await page.waitForFunction(() => /grafico-barras\.pdf/.test(document.querySelector('.ajr-chat')?.textContent || ''), null, {timeout: 10000});
     assert.equal(pedidos.length, 1, 'o pedido de gráfico não foi ao Pepe do servidor');
     assert.equal(pedidos[0].corpo.text, 'gráfico de barras dos custos de contas por localidade e secretaria');
@@ -338,18 +364,20 @@ async function noOverflow(page, where) {
     await noOverflow(page, 'gráfico do Pepe');
     for (const m of await page.locator('.ajr-chat .ajr-msg').all()) if (/grafico-barras|localidade e secretaria/.test(await m.textContent())) assert.deepEqual(await m.evaluate(el => window.__contrastAudit(el)), []);
     await page.screenshot({path: `${SHOTS}/3f-grafico-pepe-${W}.png`});
-    await page.locator('.ajr-chat [data-pepe-ver]').last().click();
-    await page.locator('.pdfv').waitFor({state: 'visible'});
-    await page.click('.pdfv [data-pdfv="fechar"]');
-    await page.locator('.pdfv').waitFor({state: 'hidden'});
+    // O PDF do gráfico também abre em outra aba que guarda o PDF.
+    const [abaG] = await Promise.all([page.context().waitForEvent('page', {timeout: 15000}), page.locator('.ajr-chat [data-pepe-ver]').last().click()]);
+    await abaG.waitForLoadState('domcontentloaded');
+    assert.match(abaG.url(), /\/pdf\.html\?id=/);
+    await abaG.waitForFunction(() => document.querySelectorAll('.pdfv-pages canvas').length >= 1, null, {timeout: 25000});
+    await abaG.close();
     // tocar num botão do Pepe manda o mesmo código do Telegram e troca a mensagem no lugar
     await page.locator('.ajr-chat button[data-pepe="gf:pz"]').click();
     await page.waitForFunction(() => /grafico-pizza\.pdf/.test(document.querySelector('.ajr-chat')?.textContent || ''), null, {timeout: 10000});
     assert.deepEqual(pedidos[1].corpo, {data: 'gf:pz', message_id: 9012});
     assert.match(await page.locator('.ajr-chat').innerText(), /Gerando em pizza/);
     // pergunta de "como usar" continua com a ajuda do próprio site
-    await page.fill('.ajr-ask input', 'como gerar o relatório em pdf');
-    await page.press('.ajr-ask input', 'Enter');
+    await page.fill('.ajr-ask .ajr-campo', 'como gerar o relatório em pdf');
+    await page.press('.ajr-ask .ajr-campo', 'Enter');
     await page.waitForTimeout(900);
     assert.equal(pedidos.length, 2, '"como gerar o relatório" foi ao servidor');
     await page.unroute('**/functions/v1/telegram-bot');
