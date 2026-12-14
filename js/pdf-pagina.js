@@ -19,7 +19,8 @@
     if (pronto) return;
     caixa.innerHTML = `<div class="pdfp-msg"><h1>Este PDF não está mais neste aparelho</h1>
       <p>O site guarda os PDFs mais recentes por 30 dias. Peça de novo ao Pepe que ele gera na hora.</p>
-      <a class="pdfp-b" href="./">↩ Voltar ao site</a></div>`;
+      <a class="pdfp-b" href="./" data-volta>‹ Voltar ao site</a></div>`;
+    caixa.querySelector('[data-volta]')?.addEventListener('click', e => { if (W.voltarDoPdf) { e.preventDefault(); W.voltarDoPdf(); } });
   }
 
   // Quem abriu esta aba também manda o PDF por mensagem (caso o aparelho não consiga guardar).

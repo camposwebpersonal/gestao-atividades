@@ -41,15 +41,23 @@
     st.textContent = `
 .pdfv{position:fixed;inset:0;z-index:9600;display:flex;flex-direction:column;background:#e9eef2;height:100dvh;height:var(--pdfv-h,100dvh)}
 .pdfv[hidden]{display:none!important}
-.pdfv-bar{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;background:#0c2f45;color:#ffffff;box-shadow:0 2px 12px rgba(6,28,43,.28)}
+.pdfv-bar{display:flex;flex-direction:column;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 10px 10px;background:#0c2f45;color:#ffffff;box-shadow:0 2px 12px rgba(6,28,43,.28)}
+.pdfv-topo{display:flex;align-items:center;gap:10px;min-width:0}
+.pdfv-acoes{display:flex;gap:8px}
+.pdfv-acoes>*{flex:1 1 0}
 .pdfv-ic{flex:0 0 auto;display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:#e0f2ef;color:#0c4a43;font:900 11px/1 system-ui,sans-serif}
 .pdfv-tit{flex:1 1 auto;min-width:0}
 .pdfv-tit b{display:block;font-size:15px;line-height:1.2;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pdfv-tit small{display:block;font-size:12px;color:#cfe8f5}
-.pdfv-b{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;padding:0 12px;border-radius:12px;border:1.5px solid rgba(255,255,255,.55);background:transparent;color:#ffffff;font:800 14px/1 system-ui,sans-serif;text-decoration:none;cursor:pointer}
-.pdfv-b:hover,.pdfv-b:focus-visible{background:rgba(255,255,255,.14);outline:none}
-.pdfv-b.main{background:#ffffff;border-color:#ffffff;color:#0c2f45}
-.pdfv-b.main:hover,.pdfv-b.main:focus-visible{background:#e6f4fb}
+.pdfv-b{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:48px;padding:0 14px;border-radius:14px;border:2px solid transparent;background:#ffffff;color:#0c2f45;font:800 16px/1 system-ui,sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.pdfv-b svg{flex:0 0 auto;width:22px;height:22px}
+.pdfv-b:focus-visible{outline:3px solid #ffd54a;outline-offset:2px}
+.pdfv-b.volta{flex:0 0 auto;min-height:44px;padding:0 12px;font-size:15px;background:#ffffff;color:#0c2f45}
+.pdfv-b.volta:hover{background:#e6f4fb}
+.pdfv-b.baixar{background:#178246;color:#ffffff;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+.pdfv-b.baixar:hover{background:#11683a}
+.pdfv-b.share{background:#ffc93c;color:#2b1d00;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+.pdfv-b.share:hover{background:#ffbb14}
 .pdfv-pages{position:relative;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:14px 10px calc(84px + env(safe-area-inset-bottom));touch-action:pan-x pan-y;display:flex;flex-direction:column}
 .pdfv-folhas{display:flex;flex-direction:column;align-items:center;gap:12px;width:max-content;min-width:100%;margin:0 auto;transform-origin:0 0}
 .pdfv-pages canvas{display:block;max-width:none;background:#ffffff;border-radius:6px;box-shadow:0 4px 18px rgba(12,47,69,.18)}
@@ -58,6 +66,12 @@
 .pdfv-lupa button.pct{min-width:64px;font-size:14px}
 .pdfv-lupa button:hover,.pdfv-lupa button:focus-visible{background:rgba(255,255,255,.16);outline:none}
 .pdfv-dica{position:absolute;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2;max-width:86%;padding:8px 14px;border-radius:999px;background:#0c2f45;color:#ffffff;font:700 13px/1.3 system-ui,sans-serif;text-align:center;box-shadow:0 4px 14px rgba(6,28,43,.3);transition:opacity .4s}
+.pdfv-sair{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:20px;background:rgba(6,28,43,.55)}
+.pdfv-sair>div{max-width:400px;padding:22px 20px;border-radius:18px;background:#ffffff;color:#0c2f45;text-align:center;font:600 16px/1.45 system-ui,sans-serif;box-shadow:0 10px 30px rgba(6,28,43,.35)}
+.pdfv-sair h2{margin:0 0 8px;font-size:19px;color:#0c2f45}
+.pdfv-sair p{margin:0 0 14px;color:#33505f}
+.pdfv-sair .pdfv-b{width:100%;margin-top:8px;border-color:#0c2f45}
+.pdfv-sair .pdfv-b.forte{background:#0c2f45;color:#ffffff}
 .pdfv-dica.some{opacity:0;pointer-events:none}
 .pdfv-pages iframe{flex:1 1 auto;width:100%;min-height:70vh;border:0;border-radius:8px;background:#ffffff}
 .pdfv-msg{margin:auto;max-width:420px;padding:20px;border-radius:16px;background:#ffffff;color:#0c2f45;text-align:center;font:600 15px/1.45 system-ui,sans-serif;box-shadow:0 4px 18px rgba(12,47,69,.12)}
@@ -65,7 +79,7 @@
 .pdfv-load{width:34px;height:34px;margin:0 auto 10px;border-radius:50%;border:4px solid #cfe1ea;border-top-color:#0b5f94;animation:pdfv-g .9s linear infinite}
 .pdfv-zoom{display:inline-flex;gap:4px}
 @keyframes pdfv-g{to{transform:rotate(360deg)}}
-@media (max-width:560px){.pdfv-b span{display:none}.pdfv-b{padding:0 10px}}
+@media (max-width:360px){.pdfv-b{font-size:14px;padding:0 10px;gap:6px}.pdfv-b svg{width:20px;height:20px}}
 .pdfv-zoom{display:none}
 @media (prefers-reduced-motion:reduce){.pdfv-load{animation:none}.pdfv-dica{transition:none}}
 @media print{.pdfv{display:none!important}}`;
@@ -93,6 +107,7 @@
       if (!b) return;
       const a = b.dataset.pdfv;
       if (a === 'fechar') fechar();
+      else if (a === 'site') { ev.preventDefault(); voltarAoSite(); }
       else if (a === 'share') compartilhar();
       else if (a === 'mais' || a === 'menos') zoom(a === 'mais' ? 1.25 : 0.8);
       else if (a === 'ajustar') zoomPara(1);
@@ -101,6 +116,32 @@
     W.visualViewport?.addEventListener('resize', altura);
     W.addEventListener('resize', altura);
   }
+
+  // Voltar (14/12/2026): a aba do PDF foi aberta pelo site, então Voltar FECHA esta aba
+  // e a pessoa cai de volta na aba do site, onde estava. Nunca abre o site de novo aqui.
+  // Se o navegador não deixar fechar (aba restaurada, por exemplo), explica como fechar.
+  function voltarAoSite() {
+    estilo();
+    try { W.close(); } catch (_) {}
+    setTimeout(() => {
+      if (W.closed) return;
+      const box = D.createElement('div');
+      box.className = 'pdfv-sair';
+      box.innerHTML = `<div role="alertdialog" aria-labelledby="pdfv-sair-t">
+        <h2 id="pdfv-sair-t">Feche esta aba para voltar</h2>
+        <p>O navegador não deixou eu fechar esta aba sozinho. O site continua aberto na outra aba: toque no botão de abas do navegador e feche esta aqui.</p>
+        <button type="button" class="pdfv-b forte" data-sair="ok">Entendi</button>
+        <button type="button" class="pdfv-b" data-sair="site">Abrir o site nesta aba</button></div>`;
+      box.addEventListener('click', e => {
+        const k = e.target.closest('[data-sair]')?.dataset.sair;
+        if (k === 'ok' || e.target === box) box.remove();
+        else if (k === 'site') location.href = './';
+      });
+      (ov || D.body).appendChild(box);
+      box.querySelector('[data-sair="ok"]').focus({preventScroll: true});
+    }, 350);
+  }
+  W.voltarDoPdf = voltarAoSite;
 
   function podeCompartilhar(cap) {
     try { return !!(navigator.canShare && navigator.canShare({files: [new File([cap.blob], cap.name, {type: 'application/pdf'})]})); } catch (_) { return false; }
@@ -289,14 +330,21 @@
     if (atual) URL.revokeObjectURL(atual.url);
     const nome = String(name || 'relatorio.pdf');
     atual = {blob, name: nome, url: URL.createObjectURL(blob), zoom: 1, kb: Math.max(1, Math.round(blob.size / 1024)), foco: D.activeElement, pagina};
-    const share = podeCompartilhar(atual) ? '<button type="button" class="pdfv-b" data-pdfv="share" aria-label="Compartilhar o PDF">📤 <span>Compartilhar</span></button>' : '';
+    const IC_BAIXAR = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>';
+    const IC_SHARE = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg>';
+    const IC_VOLTA = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
+    const share = podeCompartilhar(atual) ? `<button type="button" class="pdfv-b share" data-pdfv="share" aria-label="Compartilhar o PDF">${IC_SHARE}<span>Compartilhar</span></button>` : '';
     ov.innerHTML = `<div class="pdfv-bar">
-        <span class="pdfv-ic" aria-hidden="true">PDF</span>
-        <div class="pdfv-tit"><b>${esc(nome)}</b><small>${atual.kb} KB</small></div>
+        <div class="pdfv-topo">
+          ${pagina ? `<a class="pdfv-b volta" href="./" data-pdfv="site" aria-label="Voltar ao site">${IC_VOLTA}<span>Voltar</span></a>` : `<button type="button" class="pdfv-b volta" data-pdfv="fechar" aria-label="Fechar o PDF">${IC_VOLTA}<span>Voltar</span></button>`}
+          <span class="pdfv-ic" aria-hidden="true">PDF</span>
+          <div class="pdfv-tit"><b>${esc(nome)}</b><small>${atual.kb} KB</small></div>
+        </div>
         <span class="pdfv-zoom"><button type="button" class="pdfv-b" data-pdfv="menos" aria-label="Diminuir">−</button><button type="button" class="pdfv-b" data-pdfv="mais" aria-label="Aumentar">+</button></span>
-        <a class="pdfv-b" href="${atual.url}" download="${esc(nome)}" aria-label="Baixar o PDF">⬇️ <span>Baixar</span></a>
-        ${share}
-        ${pagina ? '<a class="pdfv-b main" href="./" data-pdfv="site" aria-label="Voltar ao site">↩ <span>Site</span></a>' : '<button type="button" class="pdfv-b main" data-pdfv="fechar" aria-label="Fechar o PDF">✕ <span>Fechar</span></button>'}
+        <div class="pdfv-acoes">
+          <a class="pdfv-b baixar" href="${atual.url}" download="${esc(nome)}" aria-label="Baixar o PDF">${IC_BAIXAR}<span>Baixar</span></a>
+          ${share}
+        </div>
       </div>
       <div class="pdfv-pages"></div>
       <div class="pdfv-lupa" role="group" aria-label="Zoom do PDF"><button type="button" data-pdfv="menos" aria-label="Diminuir">−</button><button type="button" class="pct" data-pdfv="ajustar" aria-label="Ajustar à tela">100%</button><button type="button" data-pdfv="mais" aria-label="Aumentar">+</button></div>`;
