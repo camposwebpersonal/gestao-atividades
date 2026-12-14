@@ -186,6 +186,23 @@ assert.match(nomeArquivoGrafico(dd), /^Grafico_.*\.pdf$/);
   assert.equal(d3.dim, 'fornecedor');
   d3 = (await montarGrafico(db2, G, 'colunas do valor das contas mês a mês', NOW)).dados;
   assert.equal(d3.dim, 'mes');
+  // gráfico de linha (pedido do Ricardo, 14/12/2026): evolução mês a mês
+  for (const ped of ['gráfico de linha dos gastos com energia', 'gráfico em linha do valor das contas', 'curva dos gastos com contas de água', 'evolução em linha dos gastos com contas']) {
+    assert.ok(ehPedidoGrafico(ped), ped);
+    const r = await montarGrafico(db2, G, ped, NOW); assert.ok(r.ok, ped);
+    assert.equal(r.dados.dim, 'mes', ped); assert.equal(r.dados.formas[0], 'linha', ped);
+  }
+  d3 = (await montarGrafico(db2, G, 'gráfico de linha dos gastos com energia', NOW)).dados;
+  assert.ok(d3.valor); pdf(d3, '9-contas-linha');
+  // ranking dos lugares: por lugar, pelo valor, mesmo sem "por"
+  for (const ped of ['ranking dos lugares que mais gastam com água', 'gráfico dos prédios que mais gastam', 'quais locais gastam mais com luz em gráfico']) {
+    assert.ok(ehPedidoGrafico(ped), ped);
+    const r = await montarGrafico(db2, G, ped, NOW); assert.ok(r.ok, ped);
+    assert.equal(r.dados.dim, 'local', ped + ' → ' + r.dados.dim); assert.ok(r.dados.valor, ped);
+  }
+  // um tipo só ("contas de água"): separa por lugar, não por tipo (daria uma barra só)
+  d3 = (await montarGrafico(db2, G, 'gráfico das contas de água', NOW)).dados;
+  assert.equal(d3.dim, 'local');
   // agrupamento que não existe: pergunta em vez de entregar um gráfico errado
   const rq = await montarGrafico(db2, G, 'gráfico de barras das contas por vereador', NOW);
   assert.equal(rq.ok, false); assert.equal(rq.motivo, 'agrupamento'); assert.equal(rq.palavra, 'vereador'); assert.ok(rq.opcoes.includes('localidade'));

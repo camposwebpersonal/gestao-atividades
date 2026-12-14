@@ -94,4 +94,6 @@ export async function rodarNoSite(base: number, fn: () => Promise<unknown>) {
   await als.run(cx, fn);
   return cx.msgs;
 }
+/** De onde veio o pedido, para o PDF e o lançamento dizerem "pelo site" ou "pelo Telegram". */
+export const canal = () => (als.getStore() ? 'site' : 'Telegram');
 export const _teste = {capturar, base64};

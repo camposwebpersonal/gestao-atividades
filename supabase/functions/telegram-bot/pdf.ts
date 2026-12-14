@@ -2,6 +2,7 @@
 // cabeçalho compacto, situação em uma frase, fichas, barra de progresso, tabela suave e "Página X de Y".
 // Recebe o construtor do jsPDF para poder rodar no Deno (função) e no Node (teste).
 import {frase, percentual, qtd, ROT_ITENS, MODULOS, type Relatorio, type Linha} from './relatorio.ts';
+import {canal} from './site-modo.ts';
 
 export type RGB = [number, number, number];
 export const INK: RGB = [11, 37, 64], MUTED: RGB = [84, 100, 116], LINE: RGB = [222, 232, 228], TXT: RGB = [45, 60, 75];
@@ -114,7 +115,7 @@ export function gerarPdf(JsPDF: any, r: Relatorio, pedidoPor: string, logo: Logo
   parts.forEach(pt => { const w = doc.getTextWidth(pt.t) + 6.2; if (fw + w > tw && filas[filas.length - 1].length) { filas.push([]); fw = 0; } filas[filas.length - 1].push({t: pt.t, c: pt.c, w}); fw += w + 1.6; });
   const quando = new Date().toLocaleString('pt-BR', {timeZone: 'America/Recife', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'});
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2);
-  const sub = doc.splitTextToSize(pdfSafe(`${r.umGrupo || !itens ? r.secretaria + '  ·  ' : ''}${r.semPeriodo ? r.periodo.label : 'Período: ' + r.periodo.label}  ·  Pedido por ${String(pedidoPor).replace(/\s*pelo telegram\s*$/i, '')} pelo Telegram em ${quando}`), tw).slice(0, 2);
+  const sub = doc.splitTextToSize(pdfSafe(`${r.umGrupo || !itens ? r.secretaria + '  ·  ' : ''}${r.semPeriodo ? r.periodo.label : 'Período: ' + r.periodo.label}  ·  Pedido por ${String(pedidoPor).replace(/\s*pelo (telegram|site)\s*$/i, '')} pelo ${canal()} em ${quando}`), tw).slice(0, 2);
   const linhaExtra = [r.filtros ? 'Filtros: ' + r.filtros : '', ...(r.extras || [])].filter(Boolean).join('  ·  ');
   doc.setFont('helvetica', 'bold');
   const ext = linhaExtra ? doc.splitTextToSize(pdfSafe(linhaExtra), tw).slice(0, 2) : [];
@@ -230,7 +231,7 @@ export function timbre(doc: any, logo: Logo | null, tipoRel: string, area: strin
     doc.setFont('helvetica', 'bold'); doc.setFontSize(6.6); doc.setTextColor(255, 255, 255);
     doc.text(`Página ${i} de ${n}`, W - M, meio - 1.1, {align: 'right'});
     doc.setFont('helvetica', 'normal'); doc.setFontSize(5.6); doc.setTextColor(214, 228, 236);
-    doc.text(pdfSafe('Gestão de Atividades · pelo Telegram'), W - M, meio + 2.1, {align: 'right'});
+    doc.text(pdfSafe('Gestão de Atividades · pelo ' + canal()), W - M, meio + 2.1, {align: 'right'});
   }
 }
 

@@ -11,7 +11,7 @@ export {ehPedidoGrafico};
 import {entender, escolhidos, ehModulo, extraOf, situacao, val, isSensivel, semFone, tudoDaMulher, campoInterno, montar, reais, qtd as qtdTxt, EXTINTORES_ID, MODULOS, type Grupo, type Sel} from './relatorio.ts';
 
 type Rec = Record<string, any>;
-export type Forma = 'barras' | 'colunas' | 'pizza' | 'tabela';
+export type Forma = 'barras' | 'colunas' | 'pizza' | 'tabela' | 'linha';
 export type Dim = 'secretaria' | 'espaco' | 'situacao' | 'mes' | 'responsavel' | 'local' | 'tipo' | 'categoria' | 'setor' | 'fornecedor' | 'campo';
 export type PedidoGrafico = {formas: Forma[]; dim: Dim | null; campo?: string; dim2?: Dim | null; campo2?: string; palavra?: string; palavra2?: string; desconhecida?: string; valor: boolean; femininas: boolean; duas: boolean; rot: Partial<Record<string, string>>; resto: string; so: boolean};
 export type Serie = {k: string; label: string; cor: [number, number, number]};
@@ -52,6 +52,7 @@ export function lerGrafico(txt: string): PedidoGrafico {
   if (tem(/ colunas /)) formas.push('colunas');
   if (tem(/ (pizza|torta|rosca|donut|percentua(l|is)|porcentage[mn]s?) /)) formas.push('pizza');
   if (tem(/ (tabelas?|quadro|planilha|quantitativos?) /)) formas.push('tabela');
+  if (tem(/ (linhas?|curvas?|tendencia|grafico de evolucao) /)) formas.unshift('linha'); // "gráfico de linha" (Ricardo, 14/12/2026)
   // "por X" / "de cada X" / "em cada X" / "separado por X"
   let dim: Dim | null = null, campo: string | undefined, dim2: Dim | null = null, campo2: string | undefined, palavra: string | undefined, palavra2: string | undefined, desconhecida: string | undefined;
   const m = n.match(/ (?:por|de cada|em cada|para cada|cada|separad[oa]s? por|dividid[oa]s? por|agrupad[oa]s? por|conforme)(?: (?:o|a|os|as|um|uma))? ([a-z]+)( [a-z]+)? /);
@@ -70,7 +71,10 @@ export function lerGrafico(txt: string): PedidoGrafico {
   }
   if (!dim && / (mes a mes|evolucao|ao longo d[oa]s? meses|por mes|mensal) /.test(n)) dim = 'mes';
   if (!dim && / (das|de todas as|entre as) secretarias /.test(n)) dim = 'secretaria';
-  const valor = / (valor(es)?|gastos?|gasto total|custos?|reais|quanto (custou|custaram|gastou|gastamos|pagamos|deu)|soma|somatorio|dinheiro) /.test(n);
+  // "ranking dos lugares que mais gastam", "quais prédios gastam mais": o substantivo já diz como separar
+  if (!dim) { const m3 = n.match(/ (?:dos|das|os|as|quais|qual|entre os|entre as|nos|nas) (lugares|locais|localidades|predios|comunidades|escolas|unidades|setores|fornecedores|empresas|responsaveis|equipes|espacos|grupos|tipos|bairros) /); if (m3) { const r3 = lerDim(m3[1]); if (r3.dim) { dim = r3.dim; campo = r3.campo; palavra = m3[1]; } } }
+  if (!dim && formas.includes('linha')) dim = 'mes'; // linha é a evolução no tempo
+  const valor = / (valor(es)?|gastos?|gasto total|custos?|reais|quanto (custou|custaram|gastou|gastamos|pagamos|deu)|soma|somatorio|dinheiro|gastam|gastaram|gastou|gasta|custam|custaram|custa|consome|consomem) /.test(n);
   const femininas = / (demandas?|solicitac[a-z]*|ocorrencias?|requisic[a-z]*|contas?|faturas?) /.test(n);
   const atend = / atendid[oa]s? /.test(n), pend = / pendentes? /.test(n), late = / (atrasad[oa]s?|em atraso|vencid[oa]s?) /.test(n);
   const rot: Partial<Record<string, string>> = {};
@@ -83,7 +87,7 @@ export function lerGrafico(txt: string): PedidoGrafico {
   // "só os pendentes" filtra; "atendidas e pendentes" é a divisão do gráfico, não um filtro
   const so = / (so|somente|apenas|unicamente) (?:(?:os|as|o|a|dos|das|do|da) )?(pendentes?|atrasad|vencid|conclu|atendid|em dia|pagas?|a pagar|abert|aguardando|em andamento)/.test(n);
   // tira as palavras do gráfico para não atrapalhar a procura do espaço
-  let resto = n.replace(/ (quero|queria|gostaria|preciso|me|manda|mande|envia|envie|faz|faca|fazer|gera|gere|gerar|cria|crie|criar|monta|monte|montar|mostra|mostre|um|uma|uns|umas|o|a|os|as|com|de|do|da|dos|das|em|no|na|nos|nas|e|ou|por favor|pdf|relatorio|relatorios|personalizado|personalizada|grafico|graficos|barras?|colunas?|verticais|horizontais|pizza|torta|rosca|donut|tabelas?|quadro|planilha|formato|quantitativos?|quantidades?|qtd|numeros?|totais|total|geral|subtotais?|percentual|percentuais|porcentagem|porcentagens|ranking|comparativo|visual|cada|todos?|todas?|lancamentos?|demandas?|registros?|itens|que|quantos|quantas|mostrando|mostre|separando|separado|com os|sobre|referente|valor|valores|gastos?|custos?|reais|soma|incendio|merecem|merece|atencao|atendid[oa]s?|pendentes?|conclu[a-z]*|atrasad[oa]s?|em atraso|vencid[oa]s?|em dia|resolvid[oa]s?|aguardando|ate hoje|lugar|lugares|locais)(?= )/g, ' ');
+  let resto = n.replace(/ (quero|queria|gostaria|preciso|me|manda|mande|envia|envie|faz|faca|fazer|gera|gere|gerar|cria|crie|criar|monta|monte|montar|mostra|mostre|um|uma|uns|umas|o|a|os|as|com|de|do|da|dos|das|em|no|na|nos|nas|e|ou|por favor|pdf|relatorio|relatorios|personalizado|personalizada|grafico|graficos|barras?|colunas?|verticais|horizontais|pizza|torta|rosca|donut|tabelas?|quadro|planilha|formato|quantitativos?|quantidades?|qtd|numeros?|totais|total|geral|subtotais?|percentual|percentuais|porcentagem|porcentagens|ranking|comparativo|visual|linhas?|curvas?|tendencia|evolucao|mais|menos|gastam|gastaram|gasta|custam|custa|consome|consomem|quais|qual|cada|todos?|todas?|lancamentos?|demandas?|registros?|itens|que|quantos|quantas|mostrando|mostre|separando|separado|com os|sobre|referente|valor|valores|gastos?|custos?|reais|soma|incendio|merecem|merece|atencao|atendid[oa]s?|pendentes?|conclu[a-z]*|atrasad[oa]s?|em atraso|vencid[oa]s?|em dia|resolvid[oa]s?|aguardando|ate hoje|lugar|lugares|locais)(?= )/g, ' ');
   if (dim === 'secretaria') resto = resto.replace(/ secretarias? /g, ' ');
   resto = resto.replace(/\s+/g, ' ').trim();
   if (dim2 === 'secretaria' || dim === 'secretaria') resto = resto.replace(/ secretarias? /g, ' ');
@@ -131,6 +135,11 @@ export async function montarGrafico(db: any, grupos: Grupo[], txt: string, now =
   let sel: Sel | null = null;
   if (e.acao === 'pronto') sel = e.sel;
   else if (e.acao === 'qual') sel = {sec: e.grupos[0].secId, grp: '#', per: e.per, f: e.f};
+  // "os prédios que mais gastam": dinheiro sem área dita é das contas
+  if (!sel && pg.valor && grupos.some(g => g.modulo === 'contas')) {
+    const e2 = entender((pg.resto || '') + ' contas', grupos, false, now);
+    if (e2.acao === 'pronto') { e = e2; sel = e2.sel; }
+  }
   // sem área no pedido: todas as secretarias que a pessoa vê
   if (!sel && / extintor/.test(' ' + norm(txt))) return {ok: false, motivo: 'sem_acesso', modulo: 'extintores'};
   if (!sel) {
@@ -197,7 +206,9 @@ export async function montarGrafico(db: any, grupos: Grupo[], txt: string, now =
     if (pg.dim === 'campo' && !LOCALIDADE.test(norm(pg.palavra || ''))) notas.push(`As contas não têm o campo "${pg.palavra}": mostrei por lugar.`);
     dim = paraConta(dim, pg.palavra); dim2 = paraConta(dim2, pg.palavra2);
     if (r.cortados) notas.push('Muitas contas: o gráfico considera as 3.000 primeiras. Peça um período menor para ver todas.');
-    if (!dim) dim = temPizza ? (pg.valor ? 'tipo' : 'situacao') : p.code === 'tudo' || !p.from ? 'tipo' : 'local';
+    // um tipo só ("contas de água"): separar por tipo daria uma barra só; vai por lugar
+    if (!dim) dim = temPizza ? (pg.valor && !f.tipo ? 'tipo' : 'situacao') : f.tipo || !(p.code === 'tudo' || !p.from) ? 'local' : 'tipo';
+    if (dim === 'tipo' && f.tipo && !pg.dim) dim = 'local';
     unidade = ['conta', 'contas']; titulo0 = pg.valor ? 'Valor das contas' : 'Contas'; escopo = r.titulo === 'Controle de Contas' ? (r.secretaria || 'Contas') : r.titulo; area = 'CONTROLE DE CONTAS'; tipoRel = 'RELATÓRIO DE CONTAS';
   } else if (itens) {
     // ── lançamentos (demandas e áreas com lançamentos) ──

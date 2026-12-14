@@ -5,6 +5,7 @@
 // Funções puras (sem banco), testadas em tests/telegram-lancar.test.mjs.
 import {norm, hojeRecife, br, palavrasChave, pontuar} from './periodo.ts';
 import {ehPedidoDeLancamento} from './periodo.ts';
+import {canal} from './site-modo.ts';
 export {ehPedidoDeLancamento};
 
 type Rec = Record<string, any>;
@@ -433,7 +434,7 @@ export function registro(grupo: Rec, campos: Campo[], valores: Valores, extras: 
   ef.show_external_geolocation = !!extra(grupo).default_external_geolocation;
   return {
     atividade_id: grupo.id,
-    description: String(valores.description || '').trim() || 'Lançamento pelo Telegram',
+    description: String(valores.description || '').trim() || 'Lançamento pelo ' + canal(),
     observacao: typeof valores.observacao === 'string' ? valores.observacao : '',
     responsaveis: typeof valores.responsaveis === 'string' ? valores.responsaveis.toUpperCase() : '',
     start_date: typeof valores.start_date === 'string' && valores.start_date ? valores.start_date : extras.hoje,

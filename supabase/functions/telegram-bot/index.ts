@@ -475,7 +475,7 @@ async function planoAnual(chat: string, msgId: number | null, dest: Rec, txt: st
 // ── relatório personalizado em gráficos e tabelas (Ricardo, 13/12/2026) ──
 // "gráfico de barras dos lançamentos de cada secretaria", "pizza das demandas atendidas e pendentes da saúde",
 // "tabela dos extintores de cada lugar em dia, vencidos e que merecem atenção, com os totais". Sempre só com o acesso do login.
-const FORMA_BTN: [Forma, string, string][] = [['barras', '📊 Ver em barras', 'gf:b'], ['pizza', '🥧 Ver em pizza', 'gf:p'], ['colunas', '📈 Ver em colunas', 'gf:c'], ['tabela', '📋 Só a tabela', 'gf:t']];
+const FORMA_BTN: [Forma, string, string][] = [['barras', '📊 Ver em barras', 'gf:b'], ['pizza', '🥧 Ver em pizza', 'gf:p'], ['colunas', '📶 Ver em colunas', 'gf:c'], ['linha', '📈 Ver em linha', 'gf:l'], ['tabela', '📋 Só a tabela', 'gf:t']];
 async function pedidoGrafico(chat: string, dest: Rec, st: Rec, txt: string, outraForma?: Forma[]) {
   const umaHora = new Date(Date.now() - 3600_000).toISOString();
   const {count} = await db.from('telegram_relatorios_log').select('id', {count: 'exact', head: true}).eq('recipient_id', dest.id).gte('created_at', umaHora);
@@ -496,7 +496,7 @@ async function pedidoGrafico(chat: string, dest: Rec, st: Rec, txt: string, outr
     await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo, periodo: d.periodo.label, formato: 'g', linhas: 0, status: 'enviado', detalhe: 'sem registros'});
     return send(chat, `🔎 Não encontrei registros para <b>${esc(cut(d.titulo, 80))}</b> (${esc(d.escopo)} · ${esc(d.periodo.label)}).\n\nQue tal um período maior? Por exemplo: <i>${esc(cut(txt, 80))} este ano</i>.`, MENU_KB);
   }
-  const atual = d.formas[0], outras = FORMA_BTN.filter(([f]) => f !== atual && (f !== 'colunas' || d.dim === 'mes'));
+  const atual = d.formas[0], outras = FORMA_BTN.filter(([f]) => f !== atual && ((f !== 'colunas' && f !== 'linha') || d.dim === 'mes'));
   const kb = (link?: string | null) => ({inline_keyboard: [...(link ? [[{text: '📄 Abrir PDF', url: link}]] : []), ...chunk(outras.map(([, t, c]) => btn(t, c)), 2), [btn('📊 Novo relatório', 'm')]]});
   try {
     const pdf = gerarPdfGrafico(jsPDF, d, String(dest.nome || '').replace(/\s*\(teste\)/i, ''), await brasao());
@@ -619,7 +619,7 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
     }
     if (d === 'ax' || d.startsWith('ax:')) { const [, t, ini] = d.split(':'); return anexos(chat, msgId, dest, st, (['i', 'p', 'a'].includes(t) ? t : null) as TipoAnexo | null, Number(ini) || 0); }
     if (d.startsWith('gf:')) {
-      const f = ({b: 'barras', p: 'pizza', c: 'colunas', t: 'tabela'} as Record<string, Forma>)[d.slice(3)];
+      const f = ({b: 'barras', p: 'pizza', c: 'colunas', l: 'linha', t: 'tabela'} as Record<string, Forma>)[d.slice(3)];
       if (!st.graf?.txt || !f) return send(chat, 'Esse gráfico já não está guardado. Escreva o pedido de novo, por favor.', MENU_KB);
       return pedidoGrafico(chat, dest, st, st.graf.txt, [f]);
     }

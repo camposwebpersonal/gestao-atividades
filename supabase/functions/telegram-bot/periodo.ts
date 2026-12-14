@@ -374,7 +374,7 @@ export function valorPoco(ef: Record<string, any>, key: string): string {
 
 // ── o que a pessoa quer (mesmas regras no Pepe do Telegram e no do site, js/bot-periodo.js; Ricardo, 14/12/2026: "é o mesmo robô") ──
 // ── o pedido é de gráfico/tabela? ──
-const RE_FORMA = / (graficos?|grafic[oa]s? |barras|em barra|de barra|colunas|pizza|torta|rosca|donut|tabelas?|quadro (com|de|dos|das|do|da)|planilha (com|de|dos|das)|quantitativos?|ranking|comparativo) /;
+const RE_FORMA = / (graficos?|grafic[oa]s? |barras|em barra|de barra|colunas|pizza|torta|rosca|donut|tabelas?|quadro (com|de|dos|das|do|da)|planilha (com|de|dos|das)|quantitativos?|ranking|comparativo|em linhas?|curvas? (dos|das|de|do|da)|tendencia (dos|das|de|do|da)) /;
 export function ehPedidoGrafico(txt: string) {
   const t = String(txt || '').trim();
   if (!t || t.startsWith('/') || t.length > 500) return false;
