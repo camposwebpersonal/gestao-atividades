@@ -484,6 +484,7 @@ async function pedidoGrafico(chat: string, dest: Rec, st: Rec, txt: string, outr
   if (!r) return send(chat, '😕 Não consegui juntar os números agora. Tente de novo daqui a pouco, por favor.', MENU_KB);
   if (!r.ok) {
     if (r.motivo === 'sem_acesso') return semAcesso(chat, dest, r.modulo || '');
+    if (r.motivo === 'agrupamento') return send(chat, `🤔 Não entendi como separar por <b>${esc(r.palavra || '')}</b>.\n\nPosso separar por: ${(r.opcoes || []).map(o => `<b>${esc(o)}</b>`).join(', ')}.\nEscreva de novo, por exemplo: <i>gráfico de barras ${esc(norm(txt).includes('conta') ? 'dos custos de contas por localidade e secretaria' : 'dos lançamentos por secretaria')}</i>.`, MENU_KB);
     return send(chat, '🤔 Não encontrei essa área entre as que o seu login vê.\n\nTente, por exemplo:\n• <i>gráfico de barras dos lançamentos de cada secretaria</i>\n• <i>pizza das demandas atendidas e pendentes do saneamento</i>\n• <i>tabela dos extintores de cada lugar</i>', MENU_KB);
   }
   const d = r.dados;

@@ -10,9 +10,9 @@ const {boot} = require('./contrast/run.cjs');
 const W = Number(process.env.W || 390);
 const now = new Date().toISOString();
 const row = o => ({order_num: 0, created_at: now, updated_at: now, extra_fields: {}, ...o});
-const hoje = new Date(), Y = hoje.getFullYear(), M = hoje.getMonth() + 1, pad = n => String(n).padStart(2, '0');
+const hoje = new Date(new Date().toLocaleString('en-US', {timeZone: 'America/Recife'})), Y = hoje.getFullYear(), M = hoje.getMonth() + 1, pad = n => String(n).padStart(2, '0');
 const mes = (d = 0) => { const n = Y * 12 + (M - 1) + d; return `${pad(n % 12 + 1)}/${Math.floor(n / 12)}`; };
-const iso = d => { const x = new Date(); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
+const iso = d => new Date(Date.now() + d * 864e5).toLocaleDateString('en-CA', {timeZone: 'America/Recife'}); // o site conta os dias no horário de Recife
 const conta = (id, local, cat, tipo, mesAno, valor, pago, venc, extra = {}) => row({id, atividade_id: 'ccx', nome: tipo, valor, extra_fields: {subitem_id: local, item_id: cat, tipo, mes_ano: mesAno, pago, data_vencimento: venc, data_pagamento: pago ? venc : '', ...extra}});
 (async () => {
   const browser = await chromium.launch();

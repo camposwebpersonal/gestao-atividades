@@ -6,12 +6,14 @@
 // responsável, lugar, tipo, campo do formulário…), o valor (contas) e o alvo/período/filtros com o mesmo entender() dos relatórios.
 // Sempre só com o que o login de quem pede pode ver no site (os grupos chegam já filtrados por acesso()).
 import {norm, periodo, hojeRecife, limitesUtc, lerPeriodo, type Periodo, type Filtro} from './periodo.ts';
+import {ehPedidoGrafico} from './periodo.ts';
+export {ehPedidoGrafico};
 import {entender, escolhidos, ehModulo, extraOf, situacao, val, isSensivel, semFone, tudoDaMulher, campoInterno, montar, reais, qtd as qtdTxt, EXTINTORES_ID, MODULOS, type Grupo, type Sel} from './relatorio.ts';
 
 type Rec = Record<string, any>;
 export type Forma = 'barras' | 'colunas' | 'pizza' | 'tabela';
 export type Dim = 'secretaria' | 'espaco' | 'situacao' | 'mes' | 'responsavel' | 'local' | 'tipo' | 'categoria' | 'setor' | 'fornecedor' | 'campo';
-export type PedidoGrafico = {formas: Forma[]; dim: Dim | null; campo?: string; valor: boolean; femininas: boolean; duas: boolean; rot: Partial<Record<string, string>>; resto: string; so: boolean};
+export type PedidoGrafico = {formas: Forma[]; dim: Dim | null; campo?: string; dim2?: Dim | null; campo2?: string; palavra?: string; palavra2?: string; desconhecida?: string; valor: boolean; femininas: boolean; duas: boolean; rot: Partial<Record<string, string>>; resto: string; so: boolean};
 export type Serie = {k: string; label: string; cor: [number, number, number]};
 export type Cat = {nome: string; pai?: string; v: number[]; total: number; valor?: number};
 export type Dados = {
@@ -20,16 +22,6 @@ export type Dados = {
   filtros: string; notas: string[]; grupos: number;
 };
 
-// ── o pedido é de gráfico/tabela? ──
-const RE_FORMA = / (graficos?|grafic[oa]s? |barras|em barra|de barra|colunas|pizza|torta|rosca|donut|tabelas?|quadro (com|de|dos|das|do|da)|planilha (com|de|dos|das)|quantitativos?|ranking|comparativo) /;
-export function ehPedidoGrafico(txt: string) {
-  const t = String(txt || '').trim();
-  if (!t || t.startsWith('/') || t.length > 500) return false;
-  const n = ' ' + norm(t) + ' ';
-  if (RE_FORMA.test(n)) return true;
-  // "percentual de concluídos do saneamento em pdf": percentual vira pizza quando pede relatório/PDF
-  return / (percentua(l|is)|porcentage[mn]s?) /.test(n) && / (pdf|relatorio|grafico|visual) /.test(n);
-}
 
 const DIMS: [RegExp, Dim][] = [
   [/^(secretarias?|orgaos?|pastas?)$/, 'secretaria'], [/^(espacos?|grupos?|controles?)$/, 'espaco'],
@@ -40,6 +32,16 @@ const DIMS: [RegExp, Dim][] = [
 ];
 // Palavras que costumam ser um campo do formulário ("por bairro", "de cada comunidade").
 const CAMPOS = /^(bairros?|localidades?|comunidades?|sitios?|distritos?|ruas?|povoados?|zonas?|regi(ao|oes)|motivos?|servicos?|assuntos?|origem|origens|solicitantes?|prioridades?)$/;
+// Num pedido de contas, "localidade", "comunidade", "distrito"… é o lugar da conta (o prédio/unidade do cadastro).
+const LOCALIDADE = /^(localidades?|comunidades?|sitios?|distritos?|povoados?|bairros?|ruas?|zonas?|regi(ao|oes))$/;
+// Palavras depois de "por" que não são agrupamento ("por favor", "por mês" já é tratado, "por exemplo"…).
+const NAO_DIM = /^(favor|exemplo|gentileza|enquanto|isso|ai|aqui|la|ultimo|ultima|completo|completa|inteiro|inteira|extenso|escrito|email|telegram|pdf|whatsapp|ordem|valor|valores|ano|semana|dia|data|periodo|quantidade|total)$/;
+const lerDim = (w: string): {dim: Dim | null; campo?: string} => {
+  const achado = DIMS.find(([re]) => re.test(w));
+  if (achado) return {dim: achado[1]};
+  if (CAMPOS.test(w)) return {dim: 'campo', campo: w.replace(/s$/, '').replace(/oe$/, 'ao')};
+  return {dim: null};
+};
 
 /** Lê forma, "por X", valor e rótulos; devolve o texto que sobra para achar o alvo e o período. */
 export function lerGrafico(txt: string): PedidoGrafico {
@@ -51,14 +53,20 @@ export function lerGrafico(txt: string): PedidoGrafico {
   if (tem(/ (pizza|torta|rosca|donut|percentua(l|is)|porcentage[mn]s?) /)) formas.push('pizza');
   if (tem(/ (tabelas?|quadro|planilha|quantitativos?) /)) formas.push('tabela');
   // "por X" / "de cada X" / "em cada X" / "separado por X"
-  let dim: Dim | null = null, campo: string | undefined;
+  let dim: Dim | null = null, campo: string | undefined, dim2: Dim | null = null, campo2: string | undefined, palavra: string | undefined, palavra2: string | undefined, desconhecida: string | undefined;
   const m = n.match(/ (?:por|de cada|em cada|para cada|cada|separad[oa]s? por|dividid[oa]s? por|agrupad[oa]s? por|conforme)(?: (?:o|a|os|as|um|uma))? ([a-z]+)( [a-z]+)? /);
   if (m) {
-    const w = m[1];
-    const achado = DIMS.find(([re]) => re.test(w));
-    if (achado) dim = achado[1];
-    else if (CAMPOS.test(w)) { dim = 'campo'; campo = w.replace(/s$/, '').replace(/oe$/, 'ao'); }
-    if (dim) n = n.replace(m[0], ' ' + (m[2] || '') + ' ');
+    const w = m[1], r = lerDim(w);
+    dim = r.dim; campo = r.campo;
+    if (dim) {
+      palavra = w;
+      const ini = m.index!, fim = ini + m[0].length - 1; // m[0] termina num espaço
+      let depois = ' ' + (m[2] ? m[2].trim() + ' ' : '') + n.slice(fim + 1);
+      // segundo agrupamento: "por localidade e secretaria", "por lugar e por setor", "por secretaria e depois por local"
+      const m2 = depois.match(/^ (?:e depois|e tambem|e dentro de cada|dentro de cada|e separad[oa]s?|e agrupad[oa]s?|separad[oa]s?|agrupad[oa]s?|dividid[oa]s?|e|depois|com|separando|agrupando)(?: (?:por|de cada|cada|pela|pelo|em))?(?: (?:o|a|os|as|sua|seu))? ([a-z]+) /);
+      if (m2) { const r2 = lerDim(m2[1]); if (r2.dim && r2.dim !== dim) { dim2 = r2.dim; campo2 = r2.campo; palavra2 = m2[1]; depois = ' ' + depois.slice(m2[0].length); } }
+      n = n.slice(0, ini) + depois;
+    } else if (!NAO_DIM.test(w) && w.length > 3) desconhecida = w;
   }
   if (!dim && / (mes a mes|evolucao|ao longo d[oa]s? meses|por mes|mensal) /.test(n)) dim = 'mes';
   if (!dim && / (das|de todas as|entre as) secretarias /.test(n)) dim = 'secretaria';
@@ -78,7 +86,9 @@ export function lerGrafico(txt: string): PedidoGrafico {
   let resto = n.replace(/ (quero|queria|gostaria|preciso|me|manda|mande|envia|envie|faz|faca|fazer|gera|gere|gerar|cria|crie|criar|monta|monte|montar|mostra|mostre|um|uma|uns|umas|o|a|os|as|com|de|do|da|dos|das|em|no|na|nos|nas|e|ou|por favor|pdf|relatorio|relatorios|personalizado|personalizada|grafico|graficos|barras?|colunas?|verticais|horizontais|pizza|torta|rosca|donut|tabelas?|quadro|planilha|formato|quantitativos?|quantidades?|qtd|numeros?|totais|total|geral|subtotais?|percentual|percentuais|porcentagem|porcentagens|ranking|comparativo|visual|cada|todos?|todas?|lancamentos?|demandas?|registros?|itens|que|quantos|quantas|mostrando|mostre|separando|separado|com os|sobre|referente|valor|valores|gastos?|custos?|reais|soma|incendio|merecem|merece|atencao|atendid[oa]s?|pendentes?|conclu[a-z]*|atrasad[oa]s?|em atraso|vencid[oa]s?|em dia|resolvid[oa]s?|aguardando|ate hoje|lugar|lugares|locais)(?= )/g, ' ');
   if (dim === 'secretaria') resto = resto.replace(/ secretarias? /g, ' ');
   resto = resto.replace(/\s+/g, ' ').trim();
-  return {formas, dim, campo, valor, femininas, duas, rot, resto, so};
+  if (dim2 === 'secretaria' || dim === 'secretaria') resto = resto.replace(/ secretarias? /g, ' ');
+  resto = resto.replace(/\s+/g, ' ').trim();
+  return {formas, dim, campo, dim2, campo2, palavra, palavra2, desconhecida, valor, femininas, duas, rot, resto, so};
 }
 
 // ── cores calmas (docs/NEURO-UX.md): verde feito, azul aguardando, âmbar atenção, vermelho só para problema real ──
@@ -109,7 +119,7 @@ type Reg = {k: Partial<Record<Dim, string>>; pai?: Partial<Record<Dim, string>>;
 
 const DIM_LABEL: Record<Dim, string> = {secretaria: 'secretaria', espaco: 'espaço', situacao: 'situação', mes: 'mês', responsavel: 'responsável', local: 'lugar', tipo: 'tipo', categoria: 'categoria', setor: 'setor', fornecedor: 'fornecedor', campo: 'campo'};
 
-export type Resultado = {ok: true; dados: Dados} | {ok: false; motivo: 'nao_achei' | 'sem_acesso' | 'vazio'; modulo?: string};
+export type Resultado = {ok: true; dados: Dados} | {ok: false; motivo: 'nao_achei' | 'sem_acesso' | 'vazio' | 'agrupamento'; modulo?: string; palavra?: string; opcoes?: string[]};
 
 /** Monta os números do gráfico com o acesso da pessoa (grupos já filtrados). */
 export async function montarGrafico(db: any, grupos: Grupo[], txt: string, now = Date.now(), outraForma?: Forma[]): Promise<Resultado> {
@@ -138,13 +148,16 @@ export async function montarGrafico(db: any, grupos: Grupo[], txt: string, now =
 
   const ext = gs.some(g => g.id === EXTINTORES_ID), contas = !ext && gs.every(g => g.tipo === 'contas'), itens = !ext && !contas && gs.every(g => g.tipo === 'itens');
   const secs = [...new Set(gs.map(g => g.secName))];
+  // "por <palavra>" que não é um agrupamento conhecido: pergunta em vez de entregar um gráfico errado
+  if (pg.desconhecida && !pg.dim) return {ok: false, motivo: 'agrupamento', palavra: pg.desconhecida,
+    opcoes: ext ? ['lugar', 'categoria', 'setor', 'tipo', 'situação'] : contas ? ['localidade', 'secretaria', 'tipo de conta', 'fornecedor', 'mês', 'situação'] : ['secretaria', 'espaço', 'mês', 'responsável', 'bairro', 'situação']};
   const hoje = hojeRecife(now);
   let series: Serie[], regs: Reg[] = [], unidade: [string, string], titulo0: string, escopo: string, area: string, tipoRel: string, semPeriodo = false;
   const notas: string[] = [];
   let campoLabel = 'campo';
 
   // dimensão padrão quando o pedido não diz "por X"
-  let dim: Dim | null = pg.dim;
+  let dim: Dim | null = pg.dim, dim2: Dim | null = pg.dim2 || null;
   const temPizza = pg.formas.includes('pizza');
   const fem = pg.femininas;
 
@@ -170,16 +183,21 @@ export async function montarGrafico(db: any, grupos: Grupo[], txt: string, now =
     const r = await montar(db, gs, p, now, f);
     series = [{k: 'done', label: 'Pagas', cor: VERDE}, {k: 'pend', label: 'A pagar', cor: AZUL}, {k: 'late', label: 'Vencidas', cor: CORAL}];
     const nomeG = new Map(gs.map(g => [g.id, g.name]));
+    // No cadastro de contas, o item é a secretaria/setor (SECRETARIAS, ESCOLAS, UNIDADES DE SAÚDE…) e o subitem é o lugar
+    // (o prédio, a unidade, a localidade). O relatório junta os dois no nome: "SETOR · LUGAR".
     regs = r.linhas.map((l, i) => {
       const b = r.bruto?.[i] || {}, e2 = extraOf(b);
-      const local = l.nome.split(' · ')[0] || 'Sem local';
+      const partes = l.nome.split(' · '), setor = partes[0] || 'Sem secretaria', local = partes.length > 1 ? partes.slice(1).join(' · ') : setor;
       const mm = String(l.criado || '').match(/^(\d{1,2})\/(\d{4})$/);
-      return {k: {local, tipo: l.campos[0] || 'Sem tipo', fornecedor: l.campos[1] || 'Sem fornecedor', espaco: String(nomeG.get(b.atividade_id) || l.grupo || ''), secretaria: String(nomeG.get(b.atividade_id) || ''), mes: mm ? `${mm[2]}-${mm[1].padStart(2, '0')}` : String(e2.data_vencimento || '').slice(0, 7), categoria: l.campos[0] || ''},
-        s: l.concluido ? 0 : l.tom === 'late' ? 2 : 1, valor: Number(b.valor) || 0};
+      const k: Partial<Record<Dim, string>> = {local, setor, secretaria: setor, categoria: setor, tipo: l.campos[0] || 'Sem tipo', fornecedor: l.campos[1] || 'Sem fornecedor', espaco: String(nomeG.get(b.atividade_id) || l.grupo || ''), mes: mm ? `${mm[2]}-${mm[1].padStart(2, '0')}` : String(e2.data_vencimento || '').slice(0, 7)};
+      return {k, s: l.concluido ? 0 : l.tom === 'late' ? 2 : 1, valor: Number(b.valor) || 0};
     });
+    // "localidade", "comunidade", "distrito"… numa conta é o lugar; "categoria" e "secretaria" são o setor
+    const paraConta = (d: Dim | null, w?: string): Dim | null => d === 'campo' ? (w && LOCALIDADE.test(norm(w)) ? 'local' : 'local') : d === 'categoria' || d === 'secretaria' ? 'setor' : d === 'responsavel' ? null : d;
+    if (pg.dim === 'campo' && !LOCALIDADE.test(norm(pg.palavra || ''))) notas.push(`As contas não têm o campo "${pg.palavra}": mostrei por lugar.`);
+    dim = paraConta(dim, pg.palavra); dim2 = paraConta(dim2, pg.palavra2);
     if (r.cortados) notas.push('Muitas contas: o gráfico considera as 3.000 primeiras. Peça um período menor para ver todas.');
     if (!dim) dim = temPizza ? (pg.valor ? 'tipo' : 'situacao') : p.code === 'tudo' || !p.from ? 'tipo' : 'local';
-    if (dim === 'secretaria') dim = 'espaco';
     unidade = ['conta', 'contas']; titulo0 = pg.valor ? 'Valor das contas' : 'Contas'; escopo = r.titulo === 'Controle de Contas' ? (r.secretaria || 'Contas') : r.titulo; area = 'CONTROLE DE CONTAS'; tipoRel = 'RELATÓRIO DE CONTAS';
   } else if (itens) {
     // ── lançamentos (demandas e áreas com lançamentos) ──
@@ -248,6 +266,9 @@ export async function montarGrafico(db: any, grupos: Grupo[], txt: string, now =
 
   // ── agrupa ──
   const D = dim!, nS = series.length;
+  // segundo agrupamento ("por localidade e secretaria"): vira o bloco/subtotal de cada linha
+  let D2: Dim | null = dim2 && dim2 !== D && D !== 'situacao' && D !== 'mes' ? dim2 : null;
+  if (D2 && !regs.some(r => r.k[D2!])) { notas.push(`Não há ${DIM_LABEL[D2]} nesses registros para separar; mostrei só por ${D === 'campo' ? campoLabel : DIM_LABEL[D]}.`); D2 = null; }
   const mapa = new Map<string, Cat>();
   let valorTotal = 0;
   const somaSeries = new Array(nS).fill(0);
@@ -255,9 +276,11 @@ export async function montarGrafico(db: any, grupos: Grupo[], txt: string, now =
     somaSeries[r.s]++; valorTotal += r.valor || 0;
     if (D === 'situacao') continue;
     const nome = String(r.k[D] || '').trim() || (D === 'mes' ? 'Sem data' : 'Não informado');
-    const c = mapa.get(nome) || {nome, pai: r.pai?.[D] || undefined, v: new Array(nS).fill(0), total: 0, valor: 0};
+    const pai = D2 ? String(r.k[D2] || '').trim() || 'Não informado' : r.pai?.[D] || undefined;
+    const chave = D2 ? pai + '\u0000' + nome : nome;
+    const c = mapa.get(chave) || {nome, pai, v: new Array(nS).fill(0), total: 0, valor: 0};
     c.v[r.s]++; c.total++; c.valor! += r.valor || 0;
-    mapa.set(nome, c);
+    mapa.set(chave, c);
   }
   let cats: Cat[];
   if (D === 'situacao') {
@@ -286,7 +309,9 @@ export async function montarGrafico(db: any, grupos: Grupo[], txt: string, now =
   if (!formas.length) formas = D === 'situacao' ? ['pizza', 'tabela'] : D === 'mes' ? ['colunas', 'tabela'] : ext ? ['tabela'] : ['barras', 'tabela'];
   // a tabela com os números entra sempre (é o "quantitativo" do gráfico), menos quando já é só tabela
   if (!formas.includes('tabela')) formas.push('tabela');
-  const dimLabel = D === 'campo' ? campoLabel : DIM_LABEL[D];
+  // o rótulo repete a palavra do pedido ("localidade", "secretaria") quando ela é a mesma coisa
+  const palavraDe = (dd: Dim, w?: string, pd?: Dim | null) => (w && pd && (pd === dd || (pd === 'campo' && dd === 'local') || (pd === 'secretaria' && dd === 'setor') || (pd === 'categoria' && dd === 'setor')) ? w.replace(/s$/, '').replace(/oe$/, 'ao').replace(/^secretaria$/, 'secretaria') : '');
+  const dimLabel = D === 'campo' ? campoLabel : (palavraDe(D, pg.palavra, pg.dim) || DIM_LABEL[D]) + (D2 ? ` e ${palavraDe(D2, pg.palavra2, pg.dim2) || DIM_LABEL[D2]}` : '');
   const titulo = D === 'situacao' ? `${titulo0} · ${series.map(s => s.label.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' e $1')}` : `${titulo0} por ${dimLabel}`;
   const filtros = [f.resp ? `Responsável: ${f.resp.toUpperCase()}` : '', f.busca ? `Com “${f.busca}”` : '', f.campo && f.valor ? `${f.campo}: “${f.valor}”` : '', f.tipo && contas ? `Tipo: ${f.tipo}` : '', f.sit && pg.so ? `Só ${series.find(s => s.k === (f.sit === 'late' ? 'late' : f.sit === 'done' ? 'done' : 'pend'))?.label.toLowerCase() || ''}` : ''].filter(Boolean).join(' · ');
   if (pg.duas && !ext) notas.push(`${series[1]?.label || 'Pendentes'} inclui as que passaram do prazo.`);

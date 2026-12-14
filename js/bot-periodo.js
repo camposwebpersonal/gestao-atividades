@@ -372,3 +372,59 @@ export function valorPoco(ef                     , key        )         {
   if (key === 'status_pagamento') return ef?.status_pagamento === 'pago' ? 'pago' : perf === 'executada' ? 'pendente' : '';
   const v = ef?.[key]; return v === null || v === undefined ? '' : String(v);
 }
+
+// ── o que a pessoa quer (mesmas regras no Pepe do Telegram e no do site, js/bot-periodo.js; Ricardo, 14/12/2026: "é o mesmo robô") ──
+// ── o pedido é de gráfico/tabela? ──
+const RE_FORMA = / (graficos?|grafic[oa]s? |barras|em barra|de barra|colunas|pizza|torta|rosca|donut|tabelas?|quadro (com|de|dos|das|do|da)|planilha (com|de|dos|das)|quantitativos?|ranking|comparativo) /;
+export function ehPedidoGrafico(txt        ) {
+  const t = String(txt || '').trim();
+  if (!t || t.startsWith('/') || t.length > 500) return false;
+  const n = ' ' + norm(t) + ' ';
+  if (RE_FORMA.test(n)) return true;
+  // "percentual de concluídos do saneamento em pdf": percentual vira pizza quando pede relatório/PDF
+  return / (percentua(l|is)|porcentage[mn]s?) /.test(n) && / (pdf|relatorio|grafico|visual) /.test(n);
+}
+
+/** "plano anual", "plano da mulher", "plano 2027 executados", "pdf completo do plano"… (não pega "plano grátis" do espaço do site). */
+export function pedePlano(txt        ) {
+  const t = norm(txt);
+  if (/\bplanos? (gratis|gratuito|free|pago|de saude|do supabase)\b/.test(t)) return false;
+  return /\bplanos? (anua(l|is)|de acao|de trabalho|20\d\d|da|do|de|das|dos)\b|\bplanejamento anual\b|^planos?$|^planos? |\bplanos?$/.test(t);
+}
+
+/** O texto é um pedido para cadastrar algo (e não um pedido de relatório)? */
+export function ehPedidoDeLancamento(txt        ) {
+  const n = ' ' + norm(txt) + ' ';
+  if (/^ ?\/(lancar|lançar|novo|cadastrar)\b/i.test(String(txt).trim())) return true;
+  if (/ (relatorio|pdf|quantos|quantas|listar|lista de|mostre|mostrar|me mostra|me manda|ver os|ver as) /.test(n) && !/ (cadastr|lanc[ae] |registr[ae] |adicion|inclu[ai])/.test(n)) return false;
+  return /^ (por favor |pfv |pf |claude |bot )?(cadastr[a-z]*|lanc[ae]|lancar|registr[ae]|registrar|adicion[ae]|adicionar|inclu[ai]|incluir|anot[ae]|anotar|cri[ae]|criar|abr[ae]|abrir|coloqu?e|colocar|bot[ae]|botar|insir[ae]|inserir|salv[ae]|salvar|nov[oa] (pedido|solicitacao|demanda|lancamento|atendimento|registro)|mais (um|uma) (pedido|solicitacao|demanda|lancamento|atendimento|registro|cadastro)|tenho (um|uma) (pedido|solicitacao|demanda)|chegou (um|uma) (pedido|solicitacao|demanda)|preciso (cadastrar|lancar|registrar)|quero (cadastrar|lancar|registrar)|pode (cadastrar|lancar|registrar)|(registre|cadastre|lance) ) /.test(n)
+    || / (cadastre|cadastrar|lance|lancar|registre|registrar|adicione|adicionar|inclua|incluir) (no|na|nos|nas|em|um|uma|mais|o|a|este|esse|essa|esta|isso|isto) /.test(n);
+}
+
+const ABRE = /^(quant[oa]s?|qual|quais|tem|temos|tinha|existe|existem|ha|como (esta|estao|anda|andam|ficou|ficaram|ta|tao)|o que|oque|cade|quem|me (diz|diga|fala|fale|conta|conte|mostra|mostre|informa|informe)|sabe|voce sabe|pode me (dizer|falar|informar)|gostaria de saber|quero saber|preciso saber|qtd|qtos|qtas|situacao|status|resumo|total) /;
+/** É uma pergunta (e não um pedido de relatório, de fotos ou de lançamento)? */
+export function ehPergunta(txt        ) {
+  const t = String(txt || '').trim();
+  if (!t || t.startsWith('/') || t.length > 300) return false;
+  return /\?\s*$/.test(t) || ABRE.test(norm(t) + ' ');
+}
+
+/** "quantos usuários", "quem tem acesso ao site", "logins". */
+export const pedeUsuarios = (txt        ) => / (usuarios?|logins?|quem (tem|teria) acesso|contas de acesso|administradores?|admins?) /.test(' ' + norm(txt) + ' ');
+
+// ── pedido escrito: "manda as fotos", "comprovantes das contas de água", "todos os anexos" ──
+const RE_ANEXO = /\b(anexos?|anexad[oa]s?|fotos?|fotografias?|imagens?|comprovantes?|prints?)\b/;
+// Faturas, boletos e recibos são os arquivos anexados aos lançamentos (Ricardo, 13/12/2026: "me dê todas as faturas de água desses lançamentos").
+// Sozinhas, só valem como pedido de arquivo quando não é um relatório, gráfico ou pergunta de quantidade.
+export const RE_ARQUIVO = /\b(faturas?|boletos?|recibos?|notas? fiscais|nota fiscal|segundas? vias?|digitalizad[oa]s?|escanead[oa]s?)\b/;
+export const pedeAnexo = (txt        ) => { const t = norm(txt); return RE_ANEXO.test(t) || (RE_ARQUIVO.test(t) && !/\b(relatorio|grafico|tabela|quant[oa]s?|total)\b/.test(t)); };
+
+// Pergunta escrita sobre o espaço (pedido de 13/12/2026): "quanto espaço o site está usando?", "armazenamento", "banco de dados".
+// "Espaço" sozinho também é o nome das áreas de lançamento, então só conta junto de palavras de uso ou capacidade.
+const semAcento = (s        ) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+export function pedeEspaco(txt        ) {
+  const n = ' ' + semAcento(txt).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ') + ' ';
+  if (/ (armazenamento|storage|banco de dados|database) /.test(n)) return true;
+  return / (espaco|capacidade|disco|memoria) /.test(n) &&
+    / (site|sistema|plano|supabase|usad[oa]s?|usando|ocupad[oa]s?|livre|sobra|sobrando|resta|restando|quanto|cheio|lotad[oa]|limite) /.test(n);
+}

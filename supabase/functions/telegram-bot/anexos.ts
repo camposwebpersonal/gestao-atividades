@@ -7,6 +7,8 @@
 //  • anexos novos (PDF ou imagem) de contas, lançamentos e subitens: anexos + anexo_links, bucket privado "anexos"
 //    (um arquivo pode servir vários lançamentos, como uma fatura agrupada). Ver /mnt/project-files/notas/anexos-api.md.
 import {norm} from './periodo.ts';
+import {pedeAnexo, RE_ARQUIVO} from './periodo.ts';
+export {pedeAnexo};
 import type {Linha, Relatorio} from './relatorio.ts';
 
 type Rec = Record<string, any>;
@@ -113,12 +115,6 @@ export function remessa(ps: Pacote[], inicio: number, max = MAX_POR_VEZ) {
   return {pacotes: out, arquivos: n, proximo: i < ps.length ? i : null};
 }
 
-// ── pedido escrito: "manda as fotos", "comprovantes das contas de água", "todos os anexos" ──
-const RE_ANEXO = /\b(anexos?|anexad[oa]s?|fotos?|fotografias?|imagens?|comprovantes?|prints?)\b/;
-// Faturas, boletos e recibos são os arquivos anexados aos lançamentos (Ricardo, 13/12/2026: "me dê todas as faturas de água desses lançamentos").
-// Sozinhas, só valem como pedido de arquivo quando não é um relatório, gráfico ou pergunta de quantidade.
-const RE_ARQUIVO = /\b(faturas?|boletos?|recibos?|notas? fiscais|nota fiscal|segundas? vias?|digitalizad[oa]s?|escanead[oa]s?)\b/;
-export const pedeAnexo = (txt: string) => { const t = norm(txt); return RE_ANEXO.test(t) || (RE_ARQUIVO.test(t) && !/\b(relatorio|grafico|tabela|quant[oa]s?|total)\b/.test(t)); };
 /** Que tipo de anexo foi pedido e o resto do pedido (sem as palavras de anexo), para achar a área. */
 export function lerPedidoAnexo(txt: string): {tipo: Tipo; resto: string} {
   const n = ' ' + norm(txt) + ' ';
