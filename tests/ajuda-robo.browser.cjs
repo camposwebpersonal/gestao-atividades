@@ -151,6 +151,12 @@ async function noOverflow(page, where) {
   await page.locator('.ajr-chat .ajr-msg:last-child .ajr-hit [data-rel="grupo"]').first().click();
   await page.locator('.ajr-chat .ajr-msg:last-child .ajr-rel').waitFor({timeout: 5000});
   assert.equal(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-rel .ajr-kpi').count(), 4, 'chip "📊 Relatório" não abriu o relatório do grupo');
+  // Regra da busca (14/12/2026): a palavra faz parte do nome de um grupo ("estrada" → MANUTENÇÃO DE ESTRADAS),
+  // então o grupo vem primeiro, antes dos lançamentos.
+  await perguntaNoBotao('estrada', /Achei/);
+  const heads = await page.locator('.ajr-chat .ajr-msg:last-child .ajr-found-h').allInnerTexts();
+  assert.match(heads[0] || '', /Grupos e áreas com esse nome/, '"estrada": o grupo não veio primeiro: ' + JSON.stringify(heads));
+  assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-place', {hasText: 'MANUTENÇÃO DE ESTRADAS'}).first().isVisible(), 'grupo sem destaque');
   // Qualquer palavra mostra na hora tudo onde ela aparece (13/12/2026): "João" está só num campo do lançamento.
   await perguntaNoBotao('João', /Achei/);
   const achado = page.locator('.ajr-chat .ajr-msg:last-child .ajr-found .ajr-place', {hasText: 'ESTRADA DO SÍTIO RIACHO'});

@@ -185,6 +185,20 @@ export function textoBusca(b: Busca, grupos: Grupo[], site: string, max = 8) {
     if (onde) s += `\n   📁 ${escH(corta(onde, 50))}${a.pai ? ` › ${escH(corta(a.pai, 40))}` : ''}`;
     return s;
   };
+  // Regra da busca (Ricardo, 14/12/2026): quando o que foi digitado faz parte do nome de um grupo, ele vem primeiro.
+  // Palavra inteira (ou começo dela) no nome do grupo, sem plural: "poços" acha "Perfuração de Poços", não "EXPOCOSE".
+  const raiz = (w: string) => w.length > 3 ? w.replace(/(oes|aes|ais|eis|ns|s)$/, '') : w;
+  const noNome = (g: Grupo) => { const ps = dobra(g.name).split(' ').map(raiz); return ts.every(w => ps.some(x => x.startsWith(raiz(w)))); };
+  const espacos = [...b.espacos].sort((x, y) => Number(noNome(y)) - Number(noNome(x)));
+  const espacosPrimeiro = espacos.some(noNome);
+  if (espacosPrimeiro) t = t.replace(/aparece em (.*):$/, () => `aparece em ${[partes.at(-1), ...partes.slice(0, -1)].join(', ').replace(/, ([^,]*)$/, ' e $1')}:`);
+  const blocoEspacos = () => {
+    if (!espacos.length) return '';
+    let e = espacosPrimeiro ? '\n\n📁 <b>Grupos com esse nome</b>' : '\n\n📁 <b>Espaços</b>';
+    for (const g of espacos.slice(0, 6)) e += `\n• ${noNome(g) ? '📂 ' : ''}${trecho(corta(g.name, 70), ts, 70)} <i>· ${escH(corta(g.secName, 40))}</i>`;
+    return e;
+  };
+  if (espacosPrimeiro) t += blocoEspacos();
   if (b.lancamentos.length) {
     t += '\n\n📝 <b>Lançamentos</b>';
     for (const a of b.lancamentos.slice(0, max)) t += linha(a, '•');
@@ -199,10 +213,7 @@ export function textoBusca(b: Busca, grupos: Grupo[], site: string, max = 8) {
     for (const a of lista.slice(0, 5)) t += linha(a, '•');
     if (lista.length > 5) t += `\n<i>E mais ${lista.length - 5}.</i>`;
   }
-  if (b.espacos.length) {
-    t += '\n\n📁 <b>Espaços</b>';
-    for (const g of b.espacos.slice(0, 6)) t += `\n• ${trecho(corta(g.name, 70), ts, 70)} <i>· ${escH(corta(g.secName, 40))}</i>`;
-  }
+  if (!espacosPrimeiro) t += blocoEspacos();
   t += `\n\n✅ concluído · ⏳ aguardando\n🌐 No site, o Pepe mostra o mesmo: ${site}`;
   return t.length > 4000 ? t.slice(0, 3990).replace(/<[^>]*$/, '').replace(/\n[^\n]*$/, '') + '\n<i>…</i>' : t;
 }
