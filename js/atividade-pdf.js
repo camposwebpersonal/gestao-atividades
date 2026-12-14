@@ -2,9 +2,9 @@
 // imagens e prazos). Saiu do index.html SEM mudar o desenho, para o PEPE (Telegram) entregar exatamente
 // o mesmo PDF do site quando pedirem o relatório de um evento só (regra do Ricardo, 13/12/2026).
 // O site chama com as próprias funções (deps); o bot usa as cópias padrão abaixo, iguais às do site.
-import {customFields, controlFields, commonValues} from './record-fields.js?v=5c92756d';
+import {customFields, controlFields, commonValues} from './record-fields.js?v=fa569bea';
 import {drawRecordsTable, drawCommonBox, drawCompactHeader} from './pdf-records.js?v=71d7bd18';
-import {reportDateTime} from './demand-report.js?v=cc16a0b3';
+import {reportDateTime} from './demand-report.js?v=71993323';
 import {formatCustomFieldValue as fmtCampo} from './custom-fields.js?v=37ee1695';
 import {recordExtra} from './atendimento-meta.js';
 

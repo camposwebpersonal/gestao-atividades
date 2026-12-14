@@ -7,7 +7,7 @@
 // (o nome antigo fica em "Outro nome"). Registros-resumo ("OUTROS", "ILUMINAÇÃO PÚBLICA"…)
 // ficam marcados com agrupador:true e aparecem no bloco "📦 sem estabelecimento cadastrado".
 (function () {
-  const INTERNAL = ['cadastro_id', 'cadastro_grupo', 'contas_local_id', 'seguro_local_id', 'agrupador', 'Origem'];
+  const INTERNAL = ['cadastro_id', 'cadastro_grupo', 'contas_local_id', 'seguro_local_id', 'agrupador', 'Origem', 'nomes_antigos'];
   // Grupos de cadastro de estabelecimentos usados pelo Controle de Contas.
   const LOCAL_GROUPS = ['cad-predios-locais-publicos', '221b896f-9012-4c97-80b9-0bd5cd294c86', 'c2b09dbc-8a7e-40aa-855d-01742731785c', '2082a757-848b-4a0b-a9ea-d3aaf23bed24'];
   // Grupos de cadastro de veículos/máquinas (Frota) usados pelo controle de Seguros.
