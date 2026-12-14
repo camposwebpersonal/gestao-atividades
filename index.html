@@ -484,7 +484,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/universo.css?v=81e51842">
 <link rel="stylesheet" href="css/pdf-opts.css?v=6c37d0c2">
 <link rel="stylesheet" href="css/site-facil.css?v=1090bdc7">
-<link rel="stylesheet" href="css/ajuda-robo.css?v=f1a0b92d">
+<link rel="stylesheet" href="css/ajuda-robo.css?v=c5888684">
 <link rel="stylesheet" href="css/offline-aviso.css?v=83f01e10">
 <link rel="stylesheet" href="css/contrast-guard.css?v=fdab26af">
 <link rel="preconnect" href="https://images.weserv.nl">
@@ -602,7 +602,7 @@ import './js/mass-select.js?v=aec6c75f';
 import './js/mail-settings.js?v=cc25a98b';
 import './js/pwned-check.js?v=e0db86b9';
 import './js/whatsapp-avisos.js?v=96e5840c';
-import './js/plano-anual.js?v=59f0b361';
+import './js/plano-anual.js?v=323e3919';
 import './js/telegram-vincular.js?v=b79eb098';
 import {recordSecretary,secretaryIsFixed} from './js/record-context.js';
 import './js/field-labels.js?v=b924ccca';
@@ -1002,7 +1002,7 @@ window.workspaceFromHash=workspaceFromHash;
 // ── PWA SERVICE WORKER ──
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=a48b1033';
+    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=106b8462';
     navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{
       // Sem internet a atualização falha: tenta de novo em silêncio quando a rede voltar.
       const atualizar=()=>{if(navigator.onLine===false)return;registration.update().catch(e=>console.info('SW: atualização fica para quando a internet voltar.',e?.message||e));};
@@ -5306,8 +5306,9 @@ window.importarContatosExpocose52=async function(){
   return criados;
 };
 </script>
-<script src="js/ajuda-robo.js?v=c54e0649" defer></script>
-<script type="module" src="js/ajuda-relatorio.js?v=efa0e602"></script>
+<script src="js/pdf-viewer.js?v=7f2957b8" defer></script>
+<script src="js/ajuda-robo.js?v=601f77bc" defer></script>
+<script type="module" src="js/ajuda-relatorio.js?v=4de507ce"></script>
 <script src="js/offline-aviso.js?v=55cea2e1" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>
 <script src="js/site-facil.js?v=ae600d24"></script>

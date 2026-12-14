@@ -410,7 +410,7 @@ async function entregar(api, nome, gerar, tentar, onde) {
   const podeComp = (() => { try { return !!(navigator.canShare && navigator.canShare({files: [new File([cap.blob], cap.name, {type: 'application/pdf'})]})); } catch (_) { return false; } })();
   card.innerHTML = `<div class="ajr-res ajr-res--pdf"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">📄</span><div><small>PDF PRONTO</small><h4>Seu PDF de ${esc(nome)} está aqui</h4></div></div>
     <div class="ajr-file"><span class="ajr-file-ic" aria-hidden="true">PDF</span><span class="ajr-file-txt"><b>${esc(cap.name)}</b><small>Com o timbre da Prefeitura · ${kb} KB</small></span></div>
-    <div class="ajr-actions"><a class="ajr-btn" href="${url}" target="_blank" rel="noopener" data-rel-link="1">👁️ Abrir o PDF</a><a class="ajr-btn soft" href="${url}" download="${esc(cap.name)}" data-rel-link="1">⬇️ Baixar</a>${podeComp ? `<button type="button" class="ajr-btn soft" data-rel="share" data-u="${urls.length - 1}">📤 Compartilhar</button>` : ''}</div></div>`;
+    <div class="ajr-actions"><button type="button" class="ajr-btn" data-rel="ver">👁️ Ver o PDF</button><a class="ajr-btn soft" href="${url}" download="${esc(cap.name)}" data-rel-link="1">⬇️ Baixar</a>${podeComp ? `<button type="button" class="ajr-btn soft" data-rel="share" data-u="${urls.length - 1}">📤 Compartilhar</button>` : ''}</div></div>`;
   card._pdf = cap;
   api.show?.(box);
 }
@@ -423,6 +423,16 @@ export function click(btn, api) {
   if (a === 'pdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return pdf(k, g, api); }
   if (a === 'cpdf' || a === 'epdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return a === 'cpdf' ? contasPdf(k, g, api) : estoquePdf(g, api); }
   if (a === 'pergunta') { const q = btn.dataset.q; if (q && api.ask) api.ask(q); return; }
+  if (a === 'ver') {
+    // Abre por cima do site (js/pdf-viewer.js): nada de aba "blob:" esquecida em branco no celular.
+    const cap = btn.closest('.ajr-card')?._pdf;
+    if (!cap) return;
+    if (W.verPdf) return W.verPdf(cap.blob, cap.name);
+    const u = URL.createObjectURL(cap.blob), l = document.createElement('a');
+    l.href = u; l.download = cap.name; document.body.appendChild(l); l.click(); l.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    return;
+  }
   if (a === 'share') {
     const cap = btn.closest('.ajr-card')?._pdf;
     if (cap && navigator.share) navigator.share({files: [new File([cap.blob], cap.name, {type: 'application/pdf'})], title: cap.name}).catch(() => {});

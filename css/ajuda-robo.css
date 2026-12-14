@@ -138,7 +138,7 @@ body.ajr-open{overflow:hidden}
 .ajr-body{grid-template-columns:minmax(0,1fr)}
 .ajr-side{border-left:0;background:#ffffff}
 .ajr-win:not([data-tab="ir"]) .ajr-side{display:none}
-.ajr-win[data-tab="ir"] .ajr-chat,.ajr-win[data-tab="ir"] .ajr-ask,.ajr-win[data-tab="ir"] .ajr-suggest{display:none}
+.ajr-win[data-tab="ir"] .ajr-chat,.ajr-win[data-tab="ir"] .ajr-ask{display:none}
 .ajr-back{align-self:flex-start}
 .ajr-head--chat{padding:12px 16px;background:linear-gradient(120deg,#0b5f94 0%,#0f766e 100%);border-bottom:0}
 .ajr-head--chat .ajr-head-bot{flex-basis:52px;width:52px;height:52px;border-radius:16px}
@@ -165,9 +165,25 @@ body.ajr-open{overflow:hidden}
 .ajr-ex:hover{background:#e3f2f7;border-style:solid}
 .ajr-ex:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
 
-/* Barra de atalhos acima da caixa de texto (sempre à mão: ninguém se perde). */
-.ajr-suggest{display:flex;gap:7px;padding:8px 14px;overflow-x:auto;background:#ffffff;border-top:1px solid var(--ajr-line);scrollbar-width:thin}
-.ajr-suggest .ajr-chip{flex:0 0 auto;min-height:36px;white-space:nowrap}
+/* ── Pepe em tela cheia de chat (14/12/2026) ──────────────────────
+   A conversa é a tela principal, como um chat de atendimento. As opções prontas ficam
+   na aba "⚡ Atalhos". Contraste: fundo claro → texto escuro; aba ativa escura → texto branco. */
+.ajr-tabs{display:flex;gap:6px;padding:7px 12px;background:#eaf4f8;border-bottom:1px solid var(--ajr-line)}
+.ajr-tab{flex:1 1 0;min-height:40px;padding:6px 10px;border-radius:12px;border:1.5px solid transparent;background:transparent;color:#0c3a55;font:inherit;font-size:14.5px;font-weight:800;cursor:pointer;transition:background .18s,color .18s}
+.ajr-tab:hover{background:#d8ebf2}
+.ajr-tab[aria-selected="true"]{background:#0b5f94;border-color:#0b5f94;color:#ffffff;box-shadow:0 3px 10px rgba(11,95,148,.25)}
+.ajr-tab:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+.ajr-body{position:relative}
+.ajr-menu{display:none;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 18px 20px;background:linear-gradient(180deg,#f4fafc 0,#ffffff 160px)}
+.ajr-menu-in{max-width:620px;margin:0 auto;display:flex;flex-direction:column;gap:6px}
+.ajr-menu-t{margin:10px 2px 2px;font-size:12px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#0b5f94}
+.ajr-menu .ajr-quick{margin-top:2px}
+.ajr-win[data-tab="atalhos"] .ajr-chat{display:none}
+.ajr-win[data-tab="atalhos"] .ajr-menu{display:block}
+.ajr-novas{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:2;min-height:38px;padding:7px 14px;border-radius:999px;border:0;background:#0b5f94;color:#ffffff;font:inherit;font-size:13.5px;font-weight:800;box-shadow:0 6px 18px rgba(11,63,94,.3);cursor:pointer}
+.ajr-novas[hidden],.ajr-win:not([data-tab="chat"]) .ajr-novas{display:none}
+.ajr-link{display:inline;padding:0 2px;border:0;background:none;color:#0b5f94;font:inherit;font-weight:900;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.ajr-dica-atalhos{margin:8px 0 0;font-size:14px;color:#2f4a5e}
 
 /* Cartões de resultado: faixa colorida no alto, rótulo e título grandes. */
 .ajr-msg:has(.ajr-res) .ajr-card{padding:0;overflow:hidden;border-width:1.5px}
@@ -242,7 +258,10 @@ a.ajr-btn{text-decoration:none}
 
 @media (max-width:640px){
   .ajr-ov{padding:0;align-items:stretch}
-  .ajr-win{width:100%;height:100dvh;max-height:none;border-radius:0}
+  .ajr-win{width:100%;height:100%;max-height:none;border-radius:0}
+  .ajr-tabs{padding:6px 8px}
+  .ajr-tab{min-height:38px;font-size:14px}
+  .ajr-menu{padding:12px}
   .ajr-head{padding:calc(10px + env(safe-area-inset-top)) 12px 10px;gap:10px}
   .ajr-head-bot{flex-basis:48px;width:48px;height:48px;border-radius:15px}
   .ajr-head-bot svg{width:40px;height:40px}
@@ -251,7 +270,6 @@ a.ajr-btn{text-decoration:none}
   .ajr-head--chat{padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
   .ajr-head--chat .ajr-head-bot{flex-basis:42px;width:42px;height:42px;border-radius:13px}
   .ajr-head--chat .ajr-head-bot svg{width:36px;height:36px}
-  .ajr-suggest{padding:7px 10px}
   .ajr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ajr-rel-grupos li{flex-direction:column;align-items:stretch}
   .ajr-rel-gb .ajr-chip{flex:1 1 0;justify-content:center}

@@ -64,11 +64,35 @@ async function noOverflow(page, where) {
   assert.equal((await page.locator('#ajr-title').innerText()).trim(), 'Pepe');
   const boasVindas = page.locator('.ajr-chat .ajr-msg').first();
   assert.match(await boasVindas.locator('h4').innerText(), /^(Bom dia|Boa tarde|Boa noite)/);
-  assert.match(await boasVindas.innerText(), /O que você deseja fazer\?[\s\S]*relatório/);
-  assert.ok(await boasVindas.locator('.ajr-quick .ajr-chip').count() >= 4, 'boas-vindas sem os atalhos em botões');
-  assert.ok(await boasVindas.locator('.ajr-chip', {hasText: 'Pedir um relatório'}).count() === 1, 'boas-vindas sem "Pedir um relatório"');
-  assert.ok(await page.locator('.ajr-chat .ajr-examples .ajr-ex').count() >= 2, 'sem exemplos do que escrever');
-  assert.equal(await page.locator('.ajr-here, .ajr-tabs').count(), 0, 'faixa e abas antigas ainda aparecem');
+  assert.match(await boasVindas.innerText(), /Como posso ajudar\?[\s\S]*PDF/);
+  // Pepe em tela cheia de chat (14/12/2026): a conversa é a tela principal; atalhos só na aba "⚡ Atalhos".
+  assert.equal(await page.locator('.ajr-chat .ajr-quick, .ajr-chat .ajr-examples, .ajr-suggest').count(), 0, 'atalhos voltaram a aparecer na conversa');
+  assert.equal(await page.locator('.ajr-tabs .ajr-tab').count(), 2, 'sem as abas Conversa e Atalhos');
+  assert.equal(await page.locator('.ajr-tab[aria-selected="true"]').innerText(), '💬 Conversa');
+  {
+    const body = await page.locator('.ajr-body').boundingBox(), chatB = await page.locator('.ajr-chat').boundingBox(), askB = await page.locator('.ajr-ask').boundingBox();
+    assert.ok(Math.abs(chatB.height - body.height) <= 2 && Math.abs(chatB.width - body.width) <= 2, 'a conversa não ocupa a tela do Pepe');
+    assert.ok(askB.y + askB.height <= vp.height + 1, 'campo de escrever cortado embaixo');
+  }
+  await page.click('.ajr-tab[data-tab="atalhos"]');
+  await page.locator('.ajr-menu').waitFor({state: 'visible'});
+  assert.equal(await page.locator('.ajr-chat').isVisible(), false, 'a conversa ficou por baixo dos atalhos');
+  assert.ok(await page.locator('.ajr-menu .ajr-quick .ajr-chip').count() >= 4, 'aba Atalhos sem as opções');
+  assert.equal(await page.locator('.ajr-menu .ajr-chip', {hasText: 'Pedir um relatório'}).count(), 1);
+  assert.ok(await page.locator('.ajr-menu .ajr-examples .ajr-ex').count() >= 2, 'aba Atalhos sem exemplos');
+  {
+    const ult = await page.locator('.ajr-menu .ajr-here-line').boundingBox(), menuB = await page.locator('.ajr-menu').boundingBox();
+    assert.ok(ult.y >= menuB.y - 1, 'aba Atalhos mal posicionada');
+  }
+  await noOverflow(page, 'atalhos');
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-win'))), []);
+  await page.screenshot({path: `${SHOTS}/2b-atalhos-${W}.png`});
+  await page.click('.ajr-tab[data-tab="chat"]');
+  await page.locator('.ajr-chat').waitFor({state: 'visible'});
+  // O link "Atalhos" da boas-vindas leva à aba.
+  await boasVindas.locator('.ajr-link[data-tab="atalhos"]').click();
+  await page.locator('.ajr-menu').waitFor({state: 'visible'});
+  await page.click('.ajr-tab[data-tab="chat"]');
   const wb = await win.boundingBox();
   assert.ok(wb.width <= vp.width + 1 && wb.height <= vp.height + 1, 'assistente maior que a tela');
   if (W <= 640) assert.ok(wb.width >= vp.width - 1, 'no celular o assistente ocupa a tela inteira');
@@ -193,6 +217,26 @@ async function noOverflow(page, where) {
   await noOverflow(page, 'pdf no chat');
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
   await page.screenshot({path: `${SHOTS}/3c-pdf-${W}.png`});
+  // "👁️ Ver o PDF" abre dentro do site, sem aba "blob:" nova (no celular ela ficava em branco para trás).
+  assert.equal(await page.locator('.ajr-chat a[target="_blank"]').count(), 0, 'PDF ainda abre em aba nova');
+  let abaNova = 0;
+  const contaAba = () => { abaNova++; };
+  page.context().on('page', contaAba);
+  await page.locator('.ajr-chat .ajr-msg:last-child [data-rel="ver"]').click();
+  await page.locator('.pdfv').waitFor({state: 'visible'});
+  await page.waitForFunction(() => document.querySelectorAll('.pdfv-pages canvas').length >= 1, null, {timeout: 20000});
+  const cv = await page.locator('.pdfv-pages canvas').first().boundingBox();
+  assert.ok(cv.width >= Math.min(260, vp.width - 40) && cv.x >= -1 && cv.x + cv.width <= vp.width + 1, 'página do PDF fora da tela: ' + JSON.stringify(cv));
+  assert.match(await page.locator('.pdfv-tit').innerText(), /\.pdf[\s\S]*página/i);
+  assert.match(await page.locator('.pdfv-bar a[download]').getAttribute('href'), /^blob:/, 'sem botão Baixar');
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.pdfv-bar'))), []);
+  await page.screenshot({path: `${SHOTS}/3c2-ver-pdf-${W}.png`});
+  await page.click('.pdfv [data-pdfv="fechar"]');
+  await page.locator('.pdfv').waitFor({state: 'hidden'});
+  assert.ok(await page.locator('.ajr-win').isVisible(), 'fechar o PDF fechou o Pepe');
+  page.context().off('page', contaAba);
+  assert.equal(abaNova, 0, 'o PDF abriu uma aba nova');
+  assert.equal(baixou, false, 'Ver o PDF baixou o arquivo');
   // 3d) Contas: "relatório das contas pagas e a pagar de Henrique Dias" traz o resumo e o PDF de contas ali no chat.
   await perguntaNoBotao('Relatório PDF das contas pagas e a pagar de Henrique dias', /RELATÓRIO DE CONTAS|PDF PRONTO/);
   await page.waitForFunction(() => /PDF PRONTO/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''), null, {timeout: 15000});
@@ -257,13 +301,15 @@ async function noOverflow(page, where) {
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
   await page.screenshot({path: `${SHOTS}/3e-pocos-${W}.png`});
   // "📊 Pedir um relatório" pergunta de onde, com opções em botões.
-  await page.locator('.ajr-suggest [data-ajr="rel"]').click();
+  await page.click('.ajr-tab[data-tab="atalhos"]');
+  await page.locator('.ajr-menu [data-ajr="rel"]').click();
   await page.waitForFunction(() => /De qual lugar/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''));
   await page.locator('.ajr-chat .ajr-msg:last-child [data-rel="alvo"]', {hasText: 'MANUTENÇÃO DE ESTRADAS'}).click();
   await page.waitForFunction(() => /RELATÓRIO PRONTO/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''));
 
   // 4) "Ir direto para": filtra e leva à tela.
-  await page.locator('.ajr-suggest [data-tab="ir"]').click();
+  await page.click('.ajr-tab[data-tab="atalhos"]');
+  await page.locator('.ajr-menu [data-tab="ir"]').click();
   await page.waitForFunction(() => document.querySelector('.ajr-win').dataset.tab === 'ir');
   assert.ok(await page.locator('.ajr-side .ajr-back').isVisible(), 'sem "Voltar à conversa"');
   await page.fill('.ajr-side .ajr-filter', 'mapa');
@@ -276,7 +322,8 @@ async function noOverflow(page, where) {
   await page.waitForSelector('.activity-create-primary', {state: 'visible'});
   await page.waitForTimeout(400);
   await fab.click();
-  await page.click('.ajr-suggest [data-ajr="dicas"]');
+  await page.click('.ajr-tab[data-tab="atalhos"]');
+  await page.click('.ajr-menu [data-ajr="dicas"]');
   const dica = page.locator('.ajr-chat .ajr-btn', {hasText: 'Criar item'}).last();
   await dica.click();
   const ring = page.locator('.ajr-spot');
@@ -294,7 +341,8 @@ async function noOverflow(page, where) {
 
   // 6) Tour da tela anda e termina.
   await fab.click();
-  await page.locator('.ajr-chat [data-ajr="tour"]').first().click();
+  await page.click('.ajr-tab[data-tab="atalhos"]');
+  await page.locator('.ajr-menu [data-ajr="tour"]').click();
   await page.locator('.ajr-spot-tip').waitFor({state: 'visible'});
   await page.click('.ajr-spot-tip [data-spot="next"]');
   await page.locator('.ajr-spot-tip').waitFor({state: 'visible'});

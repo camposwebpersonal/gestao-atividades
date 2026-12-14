@@ -408,16 +408,15 @@
           <p class="ajr-status"><i aria-hidden="true"></i> Online · responde na hora</p></div>
         <button type="button" class="ajr-close" data-ajr="close" aria-label="Fechar o Pepe">✕ <span>Fechar</span></button>
       </header>
+      <nav class="ajr-tabs" role="tablist" aria-label="Partes do Pepe">
+        <button type="button" class="ajr-tab" role="tab" data-tab="chat" aria-selected="true">💬 Conversa</button>
+        <button type="button" class="ajr-tab" role="tab" data-tab="atalhos" aria-selected="false">⚡ Atalhos</button>
+      </nav>
       <div class="ajr-body">
         <section class="ajr-chat" aria-live="polite" aria-label="Conversa com o Pepe"></section>
-        <aside class="ajr-side" aria-label="Assuntos e atalhos"></aside>
-      </div>
-      <div class="ajr-suggest" aria-label="Atalhos rápidos">
-        <button type="button" class="ajr-chip" data-ajr="rel">📊 Relatório</button>
-        <button type="button" class="ajr-chip" data-entry="buscar">🔎 Buscar</button>
-        <button type="button" class="ajr-chip" data-tab="ir">🧭 Ir para</button>
-        <button type="button" class="ajr-chip" data-ajr="dicas">💡 Dicas desta tela</button>
-        <button type="button" class="ajr-chip" data-ajr="inicio">🏠 Começo</button>
+        <section class="ajr-menu" aria-label="Atalhos do Pepe"></section>
+        <aside class="ajr-side" aria-label="Assuntos e lugares"></aside>
+        <button type="button" class="ajr-novas" data-ajr="fim" hidden>⬇ Mensagens novas</button>
       </div>
       <form class="ajr-ask" autocomplete="off">
         <input type="text" enterkeyhint="send" aria-label="Escreva sua dúvida" placeholder="Escreva aqui. Ex.: relatório deste mês">
@@ -435,12 +434,13 @@
       if (!b || !ov.contains(b) || b === win) return;
       if (b.dataset.ajr === 'close') return close();
       if (b.dataset.ajr === 'dicas') { setTab('chat'); return dicas(); }
-      if (b.dataset.ajr === 'tour') return tour();
+      if (b.dataset.ajr === 'tour') { setTab('chat'); return tour(); }
       if (b.dataset.ajr === 'mic') return listen(b);
       if (b.dataset.ajr === 'rel') { setTab('chat'); return pedirRelatorio(); }
       if (b.dataset.ajr === 'inicio') { setTab('chat'); return greet(true); }
       if (b.dataset.rel) { setTab('chat'); return relClick(b); }
-      if (b.dataset.ex) return ask(b.dataset.ex);
+      if (b.dataset.ajr === 'fim') return fimDaConversa(true);
+      if (b.dataset.ex) { setTab('chat'); return ask(b.dataset.ex); }
       if (b.dataset.tab) return setTab(b.dataset.tab);
       if (b.dataset.entry) { setTab('chat'); return showEntry(b.dataset.entry, true); }
       if (b.dataset.act) return runAction(b.dataset.act);
@@ -452,16 +452,52 @@
     form.addEventListener('submit', ev => { ev.preventDefault(); send(); });
     form.querySelector('.send').addEventListener('click', ev => { ev.preventDefault(); send(); });
     input.addEventListener('input', () => { form.classList.remove('is-empty'); form.querySelector('.ajr-ask-hint')?.remove(); });
+    // Conversa rolada para cima: aparece "⬇ Mensagens novas" para voltar ao fim.
+    chat.addEventListener('scroll', () => { const longe = chat.scrollHeight - chat.scrollTop - chat.clientHeight > 160; ov.querySelector('.ajr-novas').hidden = !longe; }, {passive: true});
+    // Teclado do celular: a janela do Pepe encolhe junto com a parte visível da tela, e o campo de escrever fica sempre à vista.
+    const vv = W.visualViewport;
+    if (vv) { vv.addEventListener('resize', caber); vv.addEventListener('scroll', caber); }
+    W.addEventListener('resize', caber);
+    input.addEventListener('focus', () => { setTimeout(() => { caber(); fimDaConversa(); }, 120); setTimeout(caber, 450); });
+    input.addEventListener('blur', () => setTimeout(caber, 120));
     ov.addEventListener('keydown', ev => {
-      if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
+      if (ev.key === 'Escape') { if (W.pdfViewerAberto?.()) return; ev.preventDefault(); close(); return; }
       if (ev.key === 'Tab') trapFocus(ev);
     });
   }
 
   function setTab(tab) {
+    const era = win.dataset.tab;
     win.dataset.tab = tab;
-    ov.querySelectorAll('.ajr-tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === tab)));
+    ov.querySelectorAll('.ajr-tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === tab || (tab === 'ir' && t.dataset.tab === 'atalhos'))));
+    if (tab === 'atalhos') renderMenu();
     if (tab === 'ir') side.querySelector('.ajr-filter')?.focus({preventScroll: true});
+    if (tab === 'chat' && era !== 'chat') fimDaConversa();
+  }
+  // A janela acompanha a parte visível da tela (o teclado do celular não esconde mais o campo de escrever).
+  function caber() {
+    if (!ov || ov.hidden) return;
+    const vv = W.visualViewport;
+    if (!vv || !matchMedia('(max-width:640px)').matches) { ov.style.removeProperty('height'); ov.style.removeProperty('top'); return; }
+    ov.style.height = Math.round(vv.height) + 'px';
+    ov.style.top = Math.round(vv.offsetTop) + 'px';
+  }
+  function fimDaConversa(suave) {
+    if (!chat) return;
+    requestAnimationFrame(() => { chat.scrollTo({top: chat.scrollHeight, behavior: suave && !reduce() ? 'smooth' : 'auto'}); });
+  }
+  // Aba "⚡ Atalhos": as opções prontas ficam aqui, e a conversa fica com a tela toda.
+  function renderMenu() {
+    const menu = ov.querySelector('.ajr-menu');
+    menu.innerHTML = `<div class="ajr-menu-in">
+      <h3 class="ajr-menu-t">O que você quer fazer?</h3>
+      ${gestos()}
+      <h3 class="ajr-menu-t">✍️ Toque para perguntar</h3>
+      ${exemplos()}
+      <h3 class="ajr-menu-t">Conversa</h3>
+      <div class="ajr-quick"><button type="button" class="ajr-chip ajr-chip--big" data-ajr="inicio"><span aria-hidden="true">🏠</span> Recomeçar do início</button></div>
+      <p class="ajr-here-line">📍 Você está em: <b>${esc(hereText())}</b></p>
+    </div>`;
   }
   function trapFocus(ev) {
     const els = [...win.querySelectorAll('button,input,[tabindex]:not([tabindex="-1"])')].filter(visible);
@@ -541,6 +577,10 @@
   // Cartão de resultado: faixa colorida, rótulo e título grandes, para ser entendido na hora.
   const res = (ic, kicker, title, body, tone = '') => `<div class="ajr-res${tone ? ' ajr-res--' + tone : ''}"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">${ic}</span><div><small>${kicker}</small><h4>${title}</h4></div></div>${body}</div>`;
   // Exemplos com os grupos da própria pessoa (os mais movimentados).
+  function exemploCurto() {
+    const g = workGroups()[0];
+    return g ? `relatório de ${String(g.name || '').toLowerCase()} deste mês` : 'relatório deste mês';
+  }
   function exemplos() {
     const n = new Map();
     (S().items || []).forEach(i => n.set(i.atividade_id, (n.get(i.atividade_id) || 0) + 1));
@@ -551,11 +591,10 @@
   function greet(again) {
     if (!again) chat.innerHTML = '';
     botMsg(`<h4>${esc(saudacao())}</h4>
-      <p>Eu sou o <b>Pepe</b>, o assistente do site. O mesmo Pepe que fala com você no Telegram. <b>O que você deseja fazer?</b></p>
-      <p>Pode me pedir qualquer <b>relatório</b>: eu mostro o resumo aqui e entrego o <b>PDF com o timbre</b> na hora.</p>
-      ${gestos()}
+      <p>Eu sou o <b>Pepe</b>, o assistente do site, o mesmo do Telegram. <b>Como posso ajudar?</b></p>
+      <p>Escreva aqui embaixo do seu jeito. Ex.: <i>“${esc(exemploCurto())}”</i>. Eu respondo na hora e entrego o <b>PDF com o timbre</b> aqui mesmo.</p>
+      <p class="ajr-dica-atalhos">⚡ Prefere tocar? As opções prontas estão em <button type="button" class="ajr-link" data-tab="atalhos">Atalhos</button>, lá em cima.</p>
       <p class="ajr-here-line">📍 Você está em: <b>${esc(hereText())}</b></p>`);
-    if (!again) botMsg(`<p class="ajr-ex-title">✍️ Ou escreva do seu jeito, por exemplo:</p>${exemplos()}`);
   }
   // Relatórios (js/ajuda-relatorio.js): o robô só entrega a conversa e os botões.
   function relApi() {
@@ -1084,6 +1123,8 @@
     setTab('chat');
     ov.hidden = false;
     D.body.classList.add('ajr-open');
+    caber();
+    fimDaConversa();
     refresh();
     if (q) ask(q);
     if (!touch()) setTimeout(() => input.focus({preventScroll: true}), 60);
@@ -1093,6 +1134,7 @@
     if (!ov || ov.hidden) return;
     ov.hidden = true;
     D.body.classList.remove('ajr-open');
+    ov.style.removeProperty('height'); ov.style.removeProperty('top');
     if (rec) { try { rec.stop(); } catch (_) {} }
     refresh();
     if (lastFocus?.isConnected && lastFocus !== D.body) lastFocus.focus?.({preventScroll: true});
