@@ -485,7 +485,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/universo.css?v=81e51842">
 <link rel="stylesheet" href="css/pdf-opts.css?v=6c37d0c2">
 <link rel="stylesheet" href="css/site-facil.css?v=1090bdc7">
-<link rel="stylesheet" href="css/ajuda-robo.css?v=d8cdfb55">
+<link rel="stylesheet" href="css/ajuda-robo.css?v=9a481ced">
 <link rel="stylesheet" href="css/offline-aviso.css?v=83f01e10">
 <link rel="stylesheet" href="css/contrast-guard.css?v=fdab26af">
 <link rel="preconnect" href="https://images.weserv.nl">
@@ -737,6 +737,7 @@ window.pesquisarGlobal=function(value){clearTimeout(_globalSearchTimer);_globalS
 window.selecionarResultadoBuscaGlobal=function(index){_globalSearchActive=index;document.querySelectorAll('.global-search-result').forEach((button,i)=>{button.classList.toggle('active',i===index);button.setAttribute('aria-selected',String(i===index));});};
 function _focusSearchTarget(id){window.revealRow?.(id);}
 // Robozinho de ajuda (13/12/2026): mesma busca do topo, para mostrar no chat tudo onde a palavra aparece (só o que o login vê).
+window.buscaGlobalPalavras=function(){const now=Date.now();if(window.__bgPal&&now-window.__bgPal.t<20000)return window.__bgPal.m;const m=new Map();for(const e of _globalSearchEntries())for(const w of normalizeSearchText(flattenSearchValues(e.search)).split(' '))if(w.length>=3&&!/^\d+$/.test(w))m.set(w,(m.get(w)||0)+1);window.__bgPal={t:now,m};return m;};
 window.buscaGlobalResultados=function(value){const q=String(value||'').trim();if(!q)return [];return prioritizeResults(rankSearch(_globalSearchEntries(),q,entry=>entry.search,3000).map(entry=>({...entry.record,score:entry.match.score,foundIn:entry.record.fields?foundIn(entry.record.fields,q,{exclude:['Nome']}):[]})),q);};
 window.destacarBusca=highlightSearchText;
 window.ativarResultadoBuscaGlobal=function(index){
@@ -5309,7 +5310,7 @@ window.importarContatosExpocose52=async function(){
 </script>
 <script src="js/pdf-guardado.js?v=d9253832" defer></script>
 <script src="js/pdf-viewer.js?v=78ce9aed" defer></script>
-<script src="js/ajuda-robo.js?v=69223005" defer></script>
+<script src="js/ajuda-robo.js?v=f465bd08" defer></script>
 <script type="module" src="js/ajuda-relatorio.js?v=37c0ed6f"></script>
 <script type="module" src="js/pepe-bot.js?v=95434067"></script>
 <script src="js/offline-aviso.js?v=55cea2e1" defer></script>

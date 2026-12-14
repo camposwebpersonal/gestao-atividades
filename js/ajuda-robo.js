@@ -878,6 +878,21 @@
         const ts = termosDe(q), sp = data?.parecidas || {};
         // troca cada palavra pela parecida mais próxima, quando houver ("nheto" → "neto")
         const troca = ts.some(t => (sp[t] || []).length) ? ts.map(t => (sp[t] || [])[0] || t).join(' ') : '';
+        // Pepe esperto: já procura pela palavra certa (erro de digitação) e, se nada, pelo singular/plural e por sinônimos.
+        const tentativas = [...(troca ? [[troca, avisoTypo(q, troca)]] : []), ...outrasFormas(q).map(f => [f, avisoOutra(q, f)])];
+        for (const [alt, aviso] of tentativas.slice(0, 5)) {
+          const loc = buscarTudo(alt);
+          if (loc.length) {
+            const pl2 = placeMatches(alt, places(), true).slice(0, 4);
+            el.querySelector('.ajr-card').innerHTML = tudoHtml(alt, pl2, separar(loc, pl2), loc.length, [], aviso);
+            showMsg(el); await completarComBanco(alt, new Set(loc.map(e => String(e.data?.id))), true)(el); return;
+          }
+          const srv = await buscarServidor(alt);
+          if (srv?.linhas?.length) {
+            card.innerHTML = res('🎯', 'ENCONTREI', `Achei “${esc(alt.slice(0, 50))}”`, `${aviso}<p class="ajr-found-sum">Achei <b>${srv.linhas.length === 1 ? '1 registro' : srv.linhas.length + ' registros'}</b> com <mark>${esc(alt.slice(0, 60))}</mark>. Toque em <b>Abrir</b> para ir direto:</p>${extrasHtml(srv.linhas, alt)}`, 'found');
+            showMsg(el); return;
+          }
+        }
         chat._places = chat._places || {};
         const botoes = [...new Set([troca, ...sug].filter(Boolean))].slice(0, 4).map(s => { const k = 'q' + (++actSeq); chat._places[k] = {ask: s}; return `<button type="button" class="ajr-chip" data-place="${k}">🔎 ${esc(s)}</button>`; }).join('');
         card.innerHTML = res('🔎', 'NÃO ENCONTREI', `Entendi: “${esc(q.slice(0, 60))}”. Procurei em tudo 🌿`, `
@@ -891,6 +906,70 @@
     };
   }
   const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  // ── Pepe esperto (Ricardo, 14/12/2026): erro de digitação, plural e sinônimos ──
+  // "postez" → "postes": troca cada palavra que não existe no site pela mais parecida que existe (palavra solta ou frase).
+  function distancia(a, b, lim) {
+    if (Math.abs(a.length - b.length) > lim) return lim + 1;
+    let ant2 = null, ant = Array.from({length: b.length + 1}, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i]; let min = i;
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(cur[j - 1] + 1, ant[j] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (ant2 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], ant2[j - 2] + 1); // letras trocadas: "psotes"
+        min = Math.min(min, cur[j]);
+      }
+      if (min > lim) return lim + 1;
+      ant2 = ant; ant = cur;
+    }
+    return ant[b.length];
+  }
+  function palavrasDoSite() {
+    try { const m = W.buscaGlobalPalavras?.(); if (m && m.size) return m; } catch (_) {}
+    const m = new Map();
+    for (const p of places()) for (const w of norm(p.t).split(' ')) if (w.length >= 3) m.set(w, (m.get(w) || 0) + 1);
+    return m;
+  }
+  // Devolve a frase corrigida ou '' quando todas as palavras já existem no site.
+  function corrigirFrase(q, vocab = palavrasDoSite(), extra = {}) {
+    const ws = norm(q).split(' ').filter(Boolean);
+    if (!ws.length || !vocab.size) return '';
+    const lista = [...vocab.keys()];
+    let mudou = false;
+    const out = ws.map(w => {
+      if (w.length < 4 || VAZIAS.has(w) || /^\d+$/.test(w) || vocab.has(w)) return w;
+      if (extra[w]?.length) { mudou = true; return extra[w][0]; }
+      if (lista.some(x => x.startsWith(w) || (w.length >= 5 && x.includes(w)))) return w;
+      const lim = w.length >= 7 ? 2 : 1;
+      let melhor = '', nota = Infinity;
+      for (const x of lista) {
+        if (Math.abs(x.length - w.length) > lim) continue;
+        const d = distancia(w, x, lim);
+        if (d > lim) continue;
+        const n = d * 1000 - (x[0] === w[0] ? 100 : 0) - Math.min(vocab.get(x) || 0, 99);
+        if (n < nota) { nota = n; melhor = x; }
+      }
+      if (melhor) { mudou = true; return melhor; }
+      return w;
+    });
+    return mudou ? out.join(' ') : '';
+  }
+  // Palavras do dia a dia que querem dizer a mesma coisa no site (só usadas quando nada aparece).
+  const SINONIMOS = {luz: ['iluminacao', 'luminaria', 'lampada'], luzes: ['iluminacao', 'luminaria'], lampada: ['luminaria', 'iluminacao'], lampadas: ['luminaria', 'iluminacao'],
+    iluminacao: ['luminaria', 'lampada'], luminaria: ['iluminacao', 'lampada'], buraco: ['pavimentacao', 'calcamento'], asfalto: ['pavimentacao'], lixo: ['limpeza', 'coleta'],
+    entulho: ['limpeza'], agua: ['abastecimento', 'pipa'], carro: ['veiculo'], carros: ['veiculos'], remedio: ['medicamento'], remedios: ['medicamentos'], escola: ['educacao', 'creche'],
+    colegio: ['escola'], posto: ['saude', 'ubs'], medico: ['saude'], funcionario: ['servidor', 'efetivo'], funcionarios: ['servidores', 'efetivos'], estrada: ['estradas', 'via'], energia: ['luz', 'neoenergia'],
+    conta: ['contas', 'fatura'], boleto: ['fatura', 'conta'], fatura: ['conta', 'contas'], cano: ['encanamento', 'agua'], vazamento: ['agua', 'encanamento']};
+  const singular = w => w.length > 4 ? w.replace(/oes$/, 'ao').replace(/aes$/, 'ao').replace(/ais$/, 'al').replace(/eis$/, 'el').replace(/ns$/, 'm').replace(/(?<=[aeiou])s$/, '') : w;
+  // Outras formas de dizer o mesmo, na ordem em que vale tentar: singular/plural, depois sinônimos.
+  function outrasFormas(q) {
+    const ws = norm(q).split(' ').filter(Boolean), out = [];
+    const sing = ws.map(singular).join(' ');
+    if (sing !== ws.join(' ')) out.push(sing);
+    ws.forEach((w, i) => (SINONIMOS[w] || SINONIMOS[singular(w)] || []).forEach(s => out.push(ws.map((x, j) => (j === i ? s : x)).join(' '))));
+    return [...new Set(out)].slice(0, 6);
+  }
+  const avisoTypo = (de, para) => `<p class="ajr-didyou">✨ Você quis dizer <b>${esc(para)}</b>? Mostro o que achei com a palavra mais próxima de “${esc(de.slice(0, 60))}”.</p>`;
+  const avisoOutra = (de, para) => `<p class="ajr-didyou">✨ Não achei “${esc(de.slice(0, 60))}” escrito assim, então procurei por <b>${esc(para)}</b>.</p>`;
   // Todas as palavras digitadas (sem acento, maiúscula ou plural) estão no nome? "postes" → "POSTES E LUMINÁRIAS".
   const PALAVRA_VAZIA = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'a', 'o', 'as', 'os', 'em', 'no', 'na', 'nos', 'nas', 'pdf', 'relatorio']);
   const raiz = w => w.length > 3 ? w.replace(/(oes|aes|ais|eis|ns|s)$/, '') : w;
@@ -898,7 +977,7 @@
     const ws = norm(q).split(' ').filter(w => w.length > 1 && !PALAVRA_VAZIA.has(w)).map(raiz);
     return nome => { if (!ws.length) return false; const n = norm(nome).split(' ').map(raiz); return ws.every(w => n.some(x => x.startsWith(w))); };
   }
-  function tudoHtml(q, pl, partes, total, hits) {
+  function tudoHtml(q, pl, partes, total, hits, aviso = '') {
     const {lugares, lanc, pessoas} = partes;
     // Regra da busca (Ricardo, 14/12/2026): quando o que foi digitado faz parte do nome de um grupo, área ou lugar,
     // esse lugar vem primeiro, em destaque, e os lançamentos vêm depois.
@@ -909,7 +988,7 @@
     const lugaresPrimeiro = L.some(p => nomeBate(p.t));
     const conta = [L.length && plural(L.length, 'lugar', 'lugares'), lanc.length && plural(lanc.length, 'lançamento', 'lançamentos'), pessoas.length && plural(pessoas.length, 'contato', 'contatos')].filter(Boolean);
     const resumo = conta.length > 1 ? conta.slice(0, -1).join(', ') + ' e ' + conta.at(-1) : conta[0];
-    let body = `<p class="ajr-found-sum">Achei <b>${esc(resumo)}</b> com <mark>${esc(q.slice(0, 60))}</mark>. Toque em <b>Abrir</b> para ir direto:</p>`;
+    let body = aviso + `<p class="ajr-found-sum">Achei <b>${esc(resumo)}</b> com <mark>${esc(q.slice(0, 60))}</mark>. Toque em <b>Abrir</b> para ir direto:</p>`;
     const lugaresHtml = L.length ? `<h5 class="ajr-found-h">${lugaresPrimeiro ? '📁 Grupos e áreas com esse nome' : '📍 Lugares e áreas'}</h5>${placesHtml(L)}` : '';
     if (lugaresPrimeiro) body += lugaresHtml;
     if (lanc.length) body += `<h5 class="ajr-found-h">📝 Lançamentos</h5>${linhasHtml(lanc.slice(0, 6), q, 'lanc')}${lanc.length > 6 ? `<p class="ajr-small">E mais ${plural(lanc.length - 6, 'lançamento', 'lançamentos')}.</p>` : ''}`;
@@ -938,6 +1017,15 @@
     const search = actBtn({l: `🔎 Ver tudo sobre “${q.slice(0, 40)}” na busca`, go: () => GO.busca(q)}, 'soft');
     const pergunta = PERGUNTA.test(n) || q.includes('?');
     const found = buscarTudo(q);
+    // Erro de digitação ("postez"): a busca da tela já acha por aproximação; o Pepe diz a palavra certa e procura por ela.
+    if (found.length && !pergunta && !wantsCreate) {
+      const c = corrigirFrase(q);
+      const f2 = c ? buscarTudo(c) : [];
+      if (f2.length) {
+        const pl2 = placeMatches(c, places(), true).slice(0, 4);
+        return {html: tudoHtml(c, pl2, separar(f2, pl2), f2.length, [], avisoTypo(q, c)), after: completarComBanco(c, new Set(f2.map(e => String(e.data?.id))))};
+      }
+    }
     const partes = separar(found, pl);
     // "solicitação de luminária", "pedido de pipa": a pessoa quer registrar algo naquele lugar.
     const grp = pl.filter(p => p.kind === 'grp');

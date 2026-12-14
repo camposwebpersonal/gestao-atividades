@@ -327,3 +327,7 @@ a.ajr-btn{text-decoration:none}
 .ajr-card .pepe-b.is-busy::after{content:" ⏳"}
 .ajr-card .pepe-foto{margin:0 0 8px}
 .ajr-card .pepe-foto img{display:block;max-width:100%;height:auto;border-radius:12px}
+/* Pepe esperto: "Você quis dizer postes?" (erro de digitação, plural, sinônimo) */
+.ajr-didyou{margin:0 0 10px;padding:9px 12px;border-radius:12px;background:#fff6dc;border:1px solid #f0d58a;color:#4a3300;font-size:14px;line-height:1.45}
+.ajr-didyou b{color:#2b1d00}
+.ajr-didyou s{color:#6b5a33}
