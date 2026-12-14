@@ -55,6 +55,14 @@ async function noOverflow(page, where) {
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-fab'))), []);
   await page.screenshot({path: `${SHOTS}/1-robo-${W}.png`});
 
+  // 1b) Gorro de Papai Noel: liga sozinho de 1º/dez a 6/jan (horário do Recife) e some fora da época.
+  const natal = await page.evaluate(() => ({
+    nov30: window.pepeNatal(new Date('2026-12-01T02:30:00Z')), dez1: window.pepeNatal(new Date('2026-12-01T03:30:00Z')),
+    jan6: window.pepeNatal(new Date('2027-01-06T23:00:00Z')), jan7: window.pepeNatal(new Date('2027-01-07T03:30:00Z')),
+    hoje: window.pepeNatal(), gorroFab: !!document.querySelector('.ajr-fab .ajr-gorro')}));
+  assert.deepEqual([natal.nov30, natal.dez1, natal.jan6, natal.jan7], [false, true, true, false], 'datas do gorro erradas');
+  assert.equal(natal.gorroFab, natal.hoje, 'gorro do robô fora da época certa');
+
   // 2) Abre a tela própria do assistente, legível e sem rolar para o lado.
   await fab.click();
   const win = page.locator('.ajr-win');
