@@ -176,7 +176,6 @@ export function textoBusca(b: Busca, grupos: Grupo[], site: string, max = 8) {
   const ts = termos(b.termo), nomeG = new Map(grupos.map(g => [g.id, g.name]));
   const partes = [b.lancamentos.length && plural(b.lancamentos.length, 'lançamento', 'lançamentos'), b.outros.length && plural(b.outros.length, 'registro', 'registros'),
     b.espacos.length && plural(b.espacos.length, 'espaço', 'espaços')].filter(Boolean);
-  if (b.espacos.some(g => ts.every(w => dobra(g.name).includes(w)))) partes.unshift(partes.pop()!);
   let t = `🔎 <b>“${escH(corta(b.termo, 60))}”</b> aparece em ${partes.join(', ').replace(/, ([^,]*)$/, ' e $1')}:`;
   const linha = (a: Achado, icone: string) => {
     let s = `\n${icone} ${trecho(corta(a.titulo, 90), ts, 90)}${a.tipo === 'item' || a.tipo === 'subitem' || a.tipo === 'plano_itens' ? (a.concluido ? ' ✅' : ' ⏳') : ''}`;
@@ -187,9 +186,12 @@ export function textoBusca(b: Busca, grupos: Grupo[], site: string, max = 8) {
     return s;
   };
   // Regra da busca (Ricardo, 14/12/2026): quando o que foi digitado faz parte do nome de um grupo, ele vem primeiro.
-  const noNome = (g: Grupo) => ts.every(w => dobra(g.name).includes(w));
+  // Palavra inteira (ou começo dela) no nome do grupo, sem plural: "poços" acha "Perfuração de Poços", não "EXPOCOSE".
+  const raiz = (w: string) => w.length > 3 ? w.replace(/(oes|aes|ais|eis|ns|s)$/, '') : w;
+  const noNome = (g: Grupo) => { const ps = dobra(g.name).split(' ').map(raiz); return ts.every(w => ps.some(x => x.startsWith(raiz(w)))); };
   const espacos = [...b.espacos].sort((x, y) => Number(noNome(y)) - Number(noNome(x)));
   const espacosPrimeiro = espacos.some(noNome);
+  if (espacosPrimeiro) t = t.replace(/aparece em (.*):$/, () => `aparece em ${[partes.at(-1), ...partes.slice(0, -1)].join(', ').replace(/, ([^,]*)$/, ' e $1')}:`);
   const blocoEspacos = () => {
     if (!espacos.length) return '';
     let e = espacosPrimeiro ? '\n\n📁 <b>Grupos com esse nome</b>' : '\n\n📁 <b>Espaços</b>';

@@ -67,3 +67,8 @@ console.log('telegram-busca: ok');
   const tj = textoBusca(achar('joão', G, itens, subs), G, 'https://exemplo');
   assert.doesNotMatch(tj, /Grupos com esse nome/, 'sem grupo com o nome, a ordem continua a mesma');
 }
+{
+  const G2 = [{id: 'e1', name: 'EXPOCOSE 52', secId: 's1', secName: 'CULTURA'}, {id: 'p1', name: 'Perfuração de Poços', secId: 's2', secName: 'AGRICULTURA'}];
+  const t2 = textoBusca(achar('poços', G2, [], []), G2, 'https://exemplo');
+  assert.ok(t2.indexOf('Perfuração de') < t2.indexOf('E 52'), '"poços": o grupo Poços vem antes de EXPOCOSE');
+}
