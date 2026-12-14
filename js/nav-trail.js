@@ -71,8 +71,9 @@ export function trailFor(route) {
     const group = (S().secs || []).find(g => String(g.id) === String(route.id));
     if (!group) return [];
     const mod = window.modForSec?.(group) || 'atividades';
-    const head = mod === 'atendimentos' ? demandCrumbs(group.demanda_secretaria_id || 'sem-secretaria') : moduleCrumbs(mod);
-    return [...head, {icon: group.icon || '📁', label: group.name || 'Grupo', go: `openActivity(${arg(group.id)})`}];
+    // Controle de Contas é área principal do menu, sem tela "pai" (pedido do Ricardo, 14/12/2026): Voltar vai à Visão geral
+    const head = mod === 'contas' ? [] : mod === 'atendimentos' ? demandCrumbs(group.demanda_secretaria_id || 'sem-secretaria') : moduleCrumbs(mod);
+    return [...head, {icon: group.icon || (mod === 'contas' ? '💰' : '📁'), label: group.name || 'Grupo', go: `openActivity(${arg(group.id)})`}];
   }
   return [];
 }

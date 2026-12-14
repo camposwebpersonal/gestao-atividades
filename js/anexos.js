@@ -4,7 +4,10 @@
      quiser (tabelas public.anexos + public.anexo_links; entidade = 'conta' | 'item' | 'subitem').
      Fatura agrupada com 10 contas = 1 arquivo e 10 ligações; o mesmo arquivo enviado de novo é reconhecido pela
      "impressão digital" (sha256) e reaproveitado, sem ocupar espaço outra vez.
-   • Em cada lançamento com anexo aparece o botão "📎 Comprovante"/"📎 Anexo". Ele abre o arquivo por link assinado
+   • Conta tem dois tipos de anexo (pedido do Ricardo, 14/12/2026): 📄 Fatura (a conta a pagar) e 🧾 Comprovante de
+     pagamento (relação de empenhos pagos, recibo, PIX…). O tipo fica na ligação (anexo_links.tipo); quem não escolhe
+     recebe o tipo pelo nome do arquivo (mesma regra do banco, anexo_tipo_pelo_nome). Dá para trocar no visualizador.
+   • Em cada lançamento com anexo aparece o botão "📄 Fatura", "🧾 Comprovante" ou "📎 Anexo". Ele abre o arquivo por link assinado
      que expira em minutos; só quem pode ver aquele espaço consegue (mesma regra do banco: pms_my_group_ids()).
    • No formulário (＋ Lançar conta, ✏️ Editar conta, ✏️ item/subitem): 📄 Escolher PDF ou imagem, 📷 Tirar foto,
      arrastar/colar, ou 📂 Usar um já enviado. Fotos são diminuídas no aparelho antes de subir (≈1600 px, JPEG 0,72).
@@ -22,7 +25,7 @@
   const FOTO_LADO = 1600;                  // maior lado da foto depois de diminuída (lê bem uma fatura)
   const FOTO_QUALIDADE = 0.72;
   const LINK_SEGUNDOS = 600;               // link assinado vale 10 minutos
-  const ENT = {conta: {um: 'comprovante', tab: 'contas'}, item: {um: 'anexo', tab: 'items'}, subitem: {um: 'anexo', tab: 'subitems'}};
+  const ENT = {conta: {um: 'fatura ou comprovante', tab: 'contas'}, item: {um: 'anexo', tab: 'items'}, subitem: {um: 'anexo', tab: 'subitems'}};
 
   const e = s => (typeof W.esc === 'function' ? W.esc(s) : String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'));
   const js = s => e(String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
@@ -33,6 +36,15 @@
   const toast = (msg, tipo = 'success', ms = 4000) => (W.toast ? W.toast(msg, tipo, ms) : console.log(msg));
   const quem = () => { const S = st(); return S.me?.displayName || S.user?.displayName || String(S.user?.email || '').split('@')[0] || 'Usuário'; };
   const chave = (ent, id) => `${ent}:${id}`;
+  // tipo do anexo de conta: igual à função do banco anexo_tipo_pelo_nome (supabase/migrations/20261214100000_…)
+  const TIPOS = {
+    fatura: {ico: '📄', um: 'fatura', ums: 'faturas', Um: 'Fatura', titulo: 'Fatura da conta', outro: 'comprovante'},
+    comprovante: {ico: '🧾', um: 'comprovante', ums: 'comprovantes', Um: 'Comprovante', titulo: 'Comprovante de pagamento', outro: 'fatura'}
+  };
+  const tipoPeloNome = nome => /(empenhos? pagos?|comprovante|recibo|pagamento|transferencia|\bpix\b|\bted\b|quitad|\bpago\b|\bpaga\b)/
+    .test(String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()) ? 'comprovante' : 'fatura';
+  W.anexoTipoPeloNome = tipoPeloNome;
+  const doTipo = (l, tipo) => tipo ? l.filter(x => x.tipo === tipo) : l;
   const lista = ent => ent === 'conta' ? (st().contas || []) : ent === 'item' ? (st().items || []) : (st().subitems || []);
   // anexo de um CAMPO do cadastro (ex.: foto do relógio): entidade_id = '<id do local>#<CAMPO sem acento e espaço>'
   const campoNorm = k => norm(k).replace(/[^A-Z0-9]/g, '');
@@ -168,7 +180,7 @@
       };
       const [arqs, links] = await Promise.all([
         tudo('anexos', 'id,atividade_id,path,nome,mime,tamanho,created_at,created_by_name'),
-        tudo('anexo_links', 'entidade,entidade_id,anexo_id,pagina,created_at')
+        tudo('anexo_links', 'entidade,entidade_id,anexo_id,pagina,tipo,created_at')
       ]);
       M.clear(); A.clear();
       for (const a of arqs) A.set(a.id, {...a, lancs: new Set()});
@@ -177,15 +189,19 @@
         const k = chave(l.entidade, l.entidade_id);
         a.lancs.add(k);
         if (!M.has(k)) M.set(k, []);
-        M.get(k).push({arquivo: a, pagina: l.pagina || null});
+        M.get(k).push({arquivo: a, pagina: l.pagina || null, tipo: l.entidade === 'conta' ? (l.tipo || tipoPeloNome(a.nome)) : null});
       }
+      // fatura antes do comprovante, para a ordem ser sempre a mesma
+      for (const [k, l] of M) if (k.startsWith('conta:')) l.sort((x, y) => (x.tipo === y.tipo ? 0 : x.tipo === 'fatura' ? -1 : 1));
       carregado = true; ultimaLeitura = Date.now();
     })().catch(err => { falhouEm = Date.now(); console.warn('[anexos] não carregou', err); }).finally(() => { carregando = null; });
     await carregando;
-    if (carregado) preencher(document);
+    if (carregado) { preencher(document); try { W.dispatchEvent(new CustomEvent('anexos-prontos')); } catch (_) {} }
   }
   W.anexosRecarregar = () => carregar(true);
-  W.anexosDe = (ent, id) => (M.get(chave(ent, id)) || []).map(x => ({id: x.arquivo.id, nome: x.arquivo.nome, mime: x.arquivo.mime, path: x.arquivo.path, pagina: x.pagina}));
+  W.anexosCarregar = () => carregar();
+  W.anexosProntos = () => carregado;
+  W.anexosDe = (ent, id) => (M.get(chave(ent, id)) || []).map(x => ({id: x.arquivo.id, nome: x.arquivo.nome, mime: x.arquivo.mime, path: x.arquivo.path, pagina: x.pagina, tipo: x.tipo}));
   // outra pessoa pode ter anexado algo enquanto a aba estava parada: ao voltar, relê (no máx. a cada 2 min)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && carregado && Date.now() - ultimaLeitura > 120000) carregar(true); });
 
@@ -195,6 +211,13 @@
   function botaoHtml(ent, id){
     const l = M.get(chave(ent, id)) || [];
     if (!l.length) return '';
+    if (ent === 'conta') { // um botão para cada tipo: 📄 Fatura · 🧾 Comprovante
+      return ['fatura', 'comprovante'].map(t => {
+        const n = l.filter(x => x.tipo === t).length; if (!n) return '';
+        const T = TIPOS[t], txt = n > 1 ? `${n} ${T.ums}` : T.Um;
+        return `<button type="button" class="cca-ver cca-ver-${t}" onclick="event.stopPropagation();anexoVer('conta','${js(id)}',0,'${t}')" title="Ver ${n > 1 ? 'as ' + T.ums : (t === 'fatura' ? 'a ' : 'o ') + T.um} desta conta" aria-label="Ver ${T.titulo.toLowerCase()}"><span aria-hidden="true">${T.ico}</span> ${txt}</button>`;
+      }).join('');
+    }
     const ico = l.every(x => tipoArquivo(x.arquivo.mime) === 'pdf') ? '📄' : l.every(x => tipoArquivo(x.arquivo.mime) === 'imagem') ? '🖼️' : '📎';
     const um = ENT[ent]?.um || 'anexo', Um = um[0].toUpperCase() + um.slice(1);
     const txt = l.length > 1 ? `${l.length} ${um}s` : Um;
@@ -244,8 +267,8 @@
     }
     return {arquivo: ins.data, reaproveitado: false};
   }
-  async function ligar(anexoId, alvos){ // alvos: [{ent, id, pagina}]
-    const linhas = alvos.map(x => ({entidade: x.ent, entidade_id: x.id, anexo_id: anexoId, pagina: x.pagina || null, created_by_name: quem()}));
+  async function ligar(anexoId, alvos){ // alvos: [{ent, id, pagina, tipo}] (tipo só em conta; vazio = o banco decide pelo nome)
+    const linhas = alvos.map(x => ({entidade: x.ent, entidade_id: x.id, anexo_id: anexoId, pagina: x.pagina || null, tipo: x.ent === 'conta' && TIPOS[x.tipo] ? x.tipo : null, created_by_name: quem()}));
     if (!linhas.length) return;
     const {error} = await db().from('anexo_links').upsert(linhas, {onConflict: 'entidade,entidade_id,anexo_id', ignoreDuplicates: false});
     if (error) throw error;
@@ -273,7 +296,7 @@
   };
 
   /* ── visualizador (janela própria, por cima de tudo, inclusive do formulário) ── */
-  const V = {ent: null, id: null, idx: 0, url: '', urlArquivo: '', urlBaixar: ''};
+  const V = {ent: null, id: null, idx: 0, tipo: '', url: '', urlArquivo: '', urlBaixar: ''};
   function descLanc(ent, r){
     if (!r) return 'Lançamento fora do seu acesso ou excluído';
     if (ent === 'conta') {
@@ -287,13 +310,16 @@
   function fechar(){ const o = document.getElementById('cca-ov'); if (o) o.remove(); document.removeEventListener('keydown', teclaV); V.ent = V.id = null; }
   function teclaV(ev){ if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); fechar(); } }
   W.ccaFechar = W.anexoFechar = fechar;
-  const atual = () => { const l = M.get(chave(V.ent, V.id)) || []; return l[V.idx] || null; };
-  W.anexoVer = async function(ent, id, idx = 0){
+  const atual = () => { const l = doTipo(M.get(chave(V.ent, V.id)) || [], V.tipo); return l[V.idx] || null; };
+  const reabrir = (idx = V.idx) => W.anexoVer(V.ent, V.id, idx, V.tipo);
+  W.anexoVer = async function(ent, id, idx = 0, qualTipo = ''){
     await carregar();
-    const l = M.get(chave(ent, id)) || [];
+    const todos = M.get(chave(ent, id)) || [];
+    qualTipo = ent === 'conta' && TIPOS[qualTipo] && todos.some(x => x.tipo === qualTipo) ? qualTipo : '';
+    const l = doTipo(todos, qualTipo);
     const um = ENT[ent]?.um || 'anexo';
     if (!l.length) { toast(`Este lançamento ainda não tem ${um}.`, 'info', 3000); return; }
-    V.ent = ent; V.id = id; V.idx = Math.max(0, Math.min(idx, l.length - 1));
+    V.ent = ent; V.id = id; V.tipo = qualTipo; V.idx = Math.max(0, Math.min(idx, l.length - 1));
     const r = registro(ent, id);
     let o = document.getElementById('cca-ov');
     if (!o) {
@@ -303,9 +329,16 @@
     }
     const sel = l[V.idx], a = sel.arquivo, tipo = tipoArquivo(a.mime);
     const outras = [...a.lancs].filter(k => k !== chave(ent, id));
+    const T = ent === 'conta' ? TIPOS[sel.tipo] || TIPOS.fatura : null;
+    const titulo = campoDoId(id) ? 'Foto ou arquivo do campo' : T ? T.titulo : 'Anexo do lançamento';
+    const nTipo = t => todos.filter(x => x.tipo === t).length;
+    // conta com fatura E comprovante: duas abas grandes, uma para cada tipo
+    const abasTipo = T && nTipo('fatura') && nTipo('comprovante')
+      ? `<div class="cca-tipos" role="tablist" aria-label="Tipo de anexo">${['fatura', 'comprovante'].map(t => `<button type="button" role="tab" class="cca-tipo ${sel.tipo === t ? 'is-on' : ''}" aria-selected="${sel.tipo === t}" onclick="anexoVer('conta','${js(id)}',0,'${t}')"><span aria-hidden="true">${TIPOS[t].ico}</span> ${nTipo(t) > 1 ? nTipo(t) + ' ' + TIPOS[t].ums : TIPOS[t].Um}</button>`).join('')}</div>` : '';
     o.innerHTML = `<div class="cca-box">
-      <header class="cca-head"><div class="cca-head-txt"><b id="cca-ttl">📎 ${campoDoId(id) ? 'Foto ou arquivo do campo' : um === 'comprovante' ? 'Comprovante da conta' : 'Anexo do lançamento'}</b><small>${e(descDe(ent, id))}</small></div><button type="button" class="cca-x" onclick="anexoFechar()" aria-label="Fechar">✕</button></header>
-      ${l.length > 1 ? `<div class="cca-tabs" role="tablist">${l.map((x, i) => `<button type="button" role="tab" class="cca-tab ${i === V.idx ? 'is-on' : ''}" aria-selected="${i === V.idx}" onclick="anexoVer('${js(ent)}','${js(id)}',${i})">${tipoArquivo(x.arquivo.mime) === 'pdf' ? '📄' : '🖼️'} ${e(x.arquivo.nome)}</button>`).join('')}</div>` : ''}
+      <header class="cca-head"><div class="cca-head-txt"><b id="cca-ttl">${T ? T.ico : '📎'} ${titulo}</b><small>${e(descDe(ent, id))}</small></div><button type="button" class="cca-x" onclick="anexoFechar()" aria-label="Fechar">✕</button></header>
+      ${abasTipo}
+      ${l.length > 1 ? `<div class="cca-tabs" role="tablist">${l.map((x, i) => `<button type="button" role="tab" class="cca-tab ${i === V.idx ? 'is-on' : ''}" aria-selected="${i === V.idx}" onclick="anexoVer('${js(ent)}','${js(id)}',${i},'${js(V.tipo)}')">${tipoArquivo(x.arquivo.mime) === 'pdf' ? '📄' : '🖼️'} ${e(x.arquivo.nome)}</button>`).join('')}</div>` : ''}
       <div class="cca-view" id="cca-view"><div class="cca-load" role="status">Abrindo o arquivo…</div></div>
       <div class="cca-info" id="cca-info"><span>${tipo === 'pdf' ? '📄 PDF' : '🖼️ Imagem'} · ${e(tamanhoTxt(a.tamanho))}${sel.pagina ? ` · este lançamento está na <b>página ${sel.pagina}</b>` : ''}</span>
         <span>Enviado${a.created_by_name ? ' por ' + e(a.created_by_name) : ''}${a.created_at ? ' em ' + new Date(a.created_at).toLocaleDateString('pt-BR') : ''}</span>
@@ -316,6 +349,7 @@
         <button type="button" class="cca-b" onclick="anexoBaixar()">⬇️ Baixar</button>
         <button type="button" class="cca-b" onclick="anexoUsarEmOutros()">🔗 Usar em outros lançamentos</button>
         ${tipo === 'pdf' ? `<button type="button" class="cca-b" onclick="anexoPagina()">${sel.pagina ? '📑 Mudar página' : '📑 Marcar página'}</button>` : ''}
+        ${T ? `<button type="button" class="cca-b" onclick="anexoTrocarTipo()" title="Este arquivo está como ${T.um}. Toque se ele for ${TIPOS[T.outro].titulo.toLowerCase()}.">${TIPOS[T.outro].ico} É ${T.outro === 'comprovante' ? 'comprovante de pagamento' : 'fatura'}</button>` : ''}
         <button type="button" class="cca-b cca-b-tirar" onclick="anexoTirar()">✂️ Tirar deste lançamento</button>
       </div>
       <div class="cca-links" id="cca-links" hidden></div>
@@ -339,7 +373,20 @@
       if (view) view.innerHTML = `<div class="cca-erro" role="alert">Não deu para abrir o arquivo agora. ${e(erroTxt(err))}</div>`;
     }
   };
-  W.ccaVer = (id, idx = 0) => W.anexoVer('conta', id, idx);
+  W.ccaVer = (id, idx = 0, tipo = '') => W.anexoVer('conta', id, idx, tipo);
+  // "Fatura" ⇄ "Comprovante de pagamento" (uma fatura que só mostra o que já foi pago vai para comprovante)
+  W.anexoTrocarTipo = async function(){
+    const sel = atual(); if (!sel || V.ent !== 'conta') return;
+    const novo = TIPOS[sel.tipo]?.outro || 'comprovante';
+    const {error} = await db().from('anexo_links').update({tipo: novo}).eq('anexo_id', sel.arquivo.id).eq('entidade', 'conta').eq('entidade_id', V.id);
+    if (error) { toast(erroTxt(error), 'error', 6000); return; }
+    sel.tipo = novo;
+    const l = M.get(chave('conta', V.id)) || []; l.sort((x, y) => (x.tipo === y.tipo ? 0 : x.tipo === 'fatura' ? -1 : 1));
+    toast(`${TIPOS[novo].ico} Agora está como ${TIPOS[novo].titulo.toLowerCase()}.`, 'success', 3000);
+    preencher(document); formAtualizar();
+    try { W.dispatchEvent(new CustomEvent('anexos-prontos')); } catch (_) {}
+    W.anexoVer('conta', V.id, doTipo(l, novo).indexOf(sel), novo);
+  };
   W.anexoAbrir = () => { if (V.url) W.open(V.url, '_blank', 'noopener'); };
   W.anexoBaixar = () => { if (V.urlBaixar) { const a = document.createElement('a'); a.href = V.urlBaixar; a.rel = 'noopener'; a.download = atual()?.arquivo?.nome || ''; document.body.appendChild(a); a.click(); a.remove(); } };
   W.anexoAmpliar = () => { if (V.urlArquivo && typeof W.openImageViewer === 'function') W.openImageViewer([{src: V.urlArquivo, alt: atual()?.arquivo?.nome || ''}], 0, 'Anexo'); else W.anexoAbrir(); };
@@ -359,7 +406,7 @@
     const {error} = await db().from('anexo_links').update({pagina}).eq('anexo_id', sel.arquivo.id).eq('entidade', V.ent).eq('entidade_id', V.id);
     if (error) { toast(erroTxt(error), 'error', 6000); return; }
     sel.pagina = pagina; toast(pagina ? `Página ${pagina} marcada.` : 'Página tirada.', 'success', 2500);
-    W.anexoVer(V.ent, V.id, V.idx);
+    reabrir();
   };
   W.anexoTirar = async function(){
     const sel = atual(); if (!sel) return;
@@ -371,7 +418,8 @@
       const apagado = await desligar(sel.arquivo.id, ent, id);
       await carregar(true);
       toast(apagado ? 'Arquivo tirado e apagado do cofre.' : 'Arquivo tirado deste lançamento.', 'success', 3500);
-      if ((M.get(chave(ent, id)) || []).length) W.anexoVer(ent, id, 0); else fechar();
+      const tipo = V.tipo;
+      if ((M.get(chave(ent, id)) || []).length) W.anexoVer(ent, id, 0, tipo); else fechar();
       formAtualizar();
     } catch (err) { toast(erroTxt(err), 'error', 6000); }
   };
@@ -422,14 +470,14 @@
   };
   W.anexoLigarMarcadas = async function(){
     const sel = atual(); if (!sel || !marcadas.size) return;
-    const alvos = [...marcadas].map(k => { const [ent, id] = k.split(/:(.+)/); return {ent, id}; });
+    const alvos = [...marcadas].map(k => { const [ent, id] = k.split(/:(.+)/); return {ent, id, tipo: sel.tipo}; }); // mesmo tipo (fatura/comprovante)
     const b = document.getElementById('cca-ligar'); if (b) b.disabled = true;
     try {
       await ligar(sel.arquivo.id, alvos);
       marcadas.clear();
       await carregar(true);
       toast(`✓ Arquivo ligado a mais ${alvos.length} lançamento${alvos.length > 1 ? 's' : ''}.`, 'success', 4000);
-      W.anexoVer(V.ent, V.id, V.idx);
+      reabrir();
     } catch (err) { toast(erroTxt(err), 'error', 6000); if (b) b.disabled = false; }
   };
 
@@ -492,7 +540,7 @@
   function formHtml(ent, reg, espaco, numero){
     P = null;
     const um = ENT[ent]?.um || 'anexo', Um = um[0].toUpperCase() + um.slice(1);
-    const corpo = `<label>📎 ${Um} <em>PDF ou foto (opcional)</em></label>
+    const corpo = `<label>📎 ${ent === 'conta' ? 'Fatura ou comprovante de pagamento' : Um} <em>PDF ou foto (opcional)</em></label>
       <div id="cca-form-atuais" class="cca-form-atuais" data-ent="${e(ent)}" data-id="${e(reg?.id || '')}" data-sec="${e(espaco || reg?.atividade_id || '')}">${atuaisHtml(ent, reg?.id)}</div>
       <div class="cca-pick">
         <label class="cca-pick-btn"><span aria-hidden="true">📄</span> Escolher PDF ou imagem<input type="file" accept="application/pdf,image/*,.pdf" class="cca-file" onchange="anexoEscolher(this)"></label>
@@ -510,7 +558,7 @@
   function atuaisHtml(ent, id){
     const l = id ? (M.get(chave(ent, id)) || []) : [];
     if (!l.length) return '';
-    return `<div class="cca-atuais">${l.map((x, i) => `<button type="button" class="cca-chip-ver" onclick="anexoVer('${js(ent)}','${js(id)}',${i})">${tipoArquivo(x.arquivo.mime) === 'pdf' ? '📄' : '🖼️'} ${e(x.arquivo.nome)}${x.pagina ? ` · pág. ${x.pagina}` : ''}</button>`).join('')}</div>`;
+    return `<div class="cca-atuais">${l.map((x, i) => { const T = TIPOS[x.tipo]; const idx = T ? doTipo(l, x.tipo).indexOf(x) : i; return `<button type="button" class="cca-chip-ver" onclick="anexoVer('${js(ent)}','${js(id)}',${idx},'${T ? x.tipo : ''}')">${T ? `${T.ico} <b>${T.Um}:</b>` : (tipoArquivo(x.arquivo.mime) === 'pdf' ? '📄' : '🖼️')} ${e(x.arquivo.nome)}${x.pagina ? ` · pág. ${x.pagina}` : ''}</button>`; }).join('')}</div>`;
   }
   function formAtualizar(){
     const box = document.getElementById('cca-form-atuais'); if (!box) return;
@@ -521,11 +569,15 @@
     if (!P) { box.innerHTML = ''; return; }
     const nome = P.existente ? P.existente.nome : P.nome, mime = P.existente ? P.existente.mime : P.mime;
     const extra = P.existente ? 'já está no cofre: só vai ser ligado' : `${tamanhoTxt(P.blob.size)}${P.original && P.original > P.blob.size ? ` (era ${tamanhoTxt(P.original)})` : ''} · sobe quando você salvar${P.grande ? ' · PDF grande: se der, envie só as páginas que importam' : ''}`;
-    box.innerHTML = `<div class="cca-pend"><span class="cca-pend-ico" aria-hidden="true">${tipoArquivo(mime) === 'pdf' ? '📄' : '🖼️'}</span><span class="cca-pend-txt"><b>${e(nome)}</b><small>${e(extra)}</small></span>
+    const ehConta = document.getElementById('cca-form-atuais')?.dataset.ent === 'conta';
+    if (ehConta && !TIPOS[P.tipo]) P.tipo = tipoPeloNome(nome);
+    const escolhaTipo = ehConta ? `<div class="cca-tipo-esc" role="radiogroup" aria-label="Este arquivo é">${['fatura', 'comprovante'].map(t => `<label class="cca-tipo-op ${P.tipo === t ? 'is-on' : ''}"><input type="radio" name="cca-tipo" value="${t}" ${P.tipo === t ? 'checked' : ''} onchange="anexoTipoPend('${t}')"><span aria-hidden="true">${TIPOS[t].ico}</span> ${t === 'fatura' ? 'Fatura' : 'Comprovante de pagamento'}</label>`).join('')}</div>` : '';
+    box.innerHTML = `${escolhaTipo}<div class="cca-pend"><span class="cca-pend-ico" aria-hidden="true">${tipoArquivo(mime) === 'pdf' ? '📄' : '🖼️'}</span><span class="cca-pend-txt"><b>${e(nome)}</b><small>${e(extra)}</small></span>
       ${tipoArquivo(mime) === 'pdf' ? `<label class="cca-pg">Página <input type="number" min="1" inputmode="numeric" id="cca-pg" placeholder="—" value="${P.pagina || ''}" oninput="anexoPg(this.value)" title="Em que página do PDF está este lançamento (opcional)"></label>` : ''}
       <button type="button" class="cca-pend-x" onclick="anexoDescartar()" aria-label="Não anexar este arquivo">✕</button></div>`;
   }
   W.anexoDescartar = () => { P = null; mostrarPendente(); };
+  W.anexoTipoPend = t => { if (P && TIPOS[t]) { P.tipo = t; mostrarPendente(); } };
   W.anexoPg = v => { if (!P) return; const n = parseInt(String(v).replace(/\D/g, ''), 10); P.pagina = Number.isFinite(n) && n > 0 ? n : null; };
   async function aceitarArquivo(file){
     const box = document.getElementById('cca-form-novo');
@@ -562,7 +614,7 @@
       let arquivo = pend.existente, reap = !!pend.existente;
       if (!arquivo) { const r = await enviar(pend, espaco); arquivo = r.arquivo; reap = r.reaproveitado; }
       if (arquivo.atividade_id !== espaco) throw new Error('Este arquivo é de outro espaço.');
-      await ligar(arquivo.id, [{ent, id, pagina: pend.pagina}]);
+      await ligar(arquivo.id, [{ent, id, pagina: pend.pagina, tipo: pend.tipo}]);
       await carregar(true);
       toast(reap ? '📎 Arquivo ligado (o mesmo arquivo já estava guardado, nada foi duplicado).' : '📎 Arquivo guardado no lançamento.', 'success', 4500);
     } catch (err) {

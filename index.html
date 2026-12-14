@@ -16,7 +16,7 @@
 <link rel="modulepreload" href="js/vendor/supabase-js.mjs?v=87bbe424">
 <link rel="preconnect" href="https://xwlmpxypjheuhbxyfplo.supabase.co" crossorigin>
 <link rel="modulepreload" href="supabase_compat.js?v=1c60d3c0">
-<link rel="modulepreload" href="js/modulos.js?v=be0effe7">
+<link rel="modulepreload" href="js/modulos.js?v=e1585ab4">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script defer src="js/pdf-rodape.js?v=8b621b9c"></script>
@@ -26,8 +26,8 @@
 <script src="js/ordenacao-visual.js?v=92387ef1"></script>
 <script src="js/controle-contas.js?v=690d2966"></script>
 <script src="js/contas-facil.js?v=114f4afa"></script>
-<script src="js/contas-simples.js?v=c6c28cca"></script>
-<script src="js/anexos.js?v=f538b01a"></script>
+<script src="js/contas-simples.js?v=4796c984"></script>
+<script src="js/anexos.js?v=ab5bea70"></script>
 <script src="js/controle-multas.js?v=ca190986"></script>
 <script src="js/controle-leite.js?v=f832d200"></script>
 <script src="js/pdf-layout.js?v=1bbcee81"></script>
@@ -459,7 +459,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/contas-neuro.css?v=59e44ef9">
 <link rel="stylesheet" href="css/contas-facil.css?v=f4530d52">
 <link rel="stylesheet" href="css/contas-simples.css?v=9b3750bb">
-<link rel="stylesheet" href="css/anexos.css?v=639cd79e">
+<link rel="stylesheet" href="css/anexos.css?v=fdd8cde7">
 <link rel="stylesheet" href="css/mulher-home.css?v=8cafb3a0">
 <link rel="stylesheet" href="css/secretaria-mulher.css?v=3e22fa6f">
 <link rel="stylesheet" href="css/neuro-groups.css?v=a756f9dd">
@@ -583,7 +583,7 @@ import {isRefillGroup,refillEditorHtml,readRefillEditor,applyRefillToExtra} from
 import {groupHasNeeds,needsEditorHtml,readNeedsEditor,applyNeedsToExtra} from './js/pipa-necessidades.js?v=25871ab5';
 import './js/multi-nest.js?v=c1b0b758';
 import './js/defesa-civil-questionarios.js?v=838c0cf6';
-import './js/modulos.js?v=be0effe7';
+import './js/modulos.js?v=e1585ab4';
 import './js/water-points.js?v=e731f258';
 import {normalizeUsername,userEmail,usernameFromEmail} from './js/usuario-login.js';
 import {attendanceFields,readAttendance,recordExtra} from './js/atendimento-meta.js';
@@ -595,7 +595,7 @@ import {customFields,controlFields,commonValues,isSystemKey} from './js/record-f
 import {drawRecordsTable,drawCommonBox,drawCompactHeader} from './js/pdf-records.js?v=71d7bd18';
 import {gerarPdfAtividade} from './js/atividade-pdf.js?v=763990fc';
 import './js/modal-context.js?v=e2d49ca2';
-import './js/nav-trail.js?v=dcb9d7d2';
+import './js/nav-trail.js?v=75180f3a';
 import './js/group-extras.js?v=0461764f';
 import './js/search-reveal.js?v=cd881ca9';
 import './js/mass-select.js?v=aec6c75f';
@@ -994,7 +994,7 @@ window.restoreWorkspace=function(){
   return false;
 };
 const _renderModuloBase=window.renderModulo;
-window.renderModulo=function(id){window.rememberWorkspace?.({kind:'module',id,...(id==='atendimentos'&&window.currentDemandSecretaria?{secretaria:window.currentDemandSecretaria}:{})});return _renderModuloBase(id);};
+window.renderModulo=function(id){if(id==='contas'&&window.csAbrirSemTelaPai?.())return;window.rememberWorkspace?.({kind:'module',id,...(id==='atendimentos'&&window.currentDemandSecretaria?{secretaria:window.currentDemandSecretaria}:{})});return _renderModuloBase(id);};
 window.addEventListener('popstate',()=>{if(S.user)window.restoreWorkspace();});
 window.workspaceFromHash=workspaceFromHash;
 

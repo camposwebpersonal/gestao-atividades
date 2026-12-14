@@ -17,7 +17,9 @@ const conta = (id, local, cat, tipo, mesAno, valor, pago, venc, extra = {}) => r
 (async () => {
   const browser = await chromium.launch();
   const seed = {
-    atividades: [row({id: 'ccx', name: 'CONTROLE DE CONTAS', controle_contas: 1}), row({id: 'seg', name: 'SEGUROS', controle_contas: 1, order_num: 2})],
+    // SEGUROS agora mora em Frota e Veículos (14/12): não aparece mais como outro controle de contas
+    atividades: [row({id: 'ccx', name: 'CONTROLE DE CONTAS', controle_contas: 1}), row({id: 'seg', name: 'CONTAS DO FUNDO DE SAÚDE', controle_contas: 1, order_num: 2}),
+      row({id: 'sgf', name: 'SEGUROS', controle_contas: 1, order_num: 3, extra_fields: {modulo: 'frota'}})],
     items: [row({id: 'cat-sau', atividade_id: 'ccx', description: 'UNIDADES DE SAÚDE'}), row({id: 'cat-esc', atividade_id: 'ccx', description: 'ESCOLAS', order_num: 1}), row({id: 'cat-seg', atividade_id: 'seg', description: 'VEÍCULOS'})],
     subitems: [
       row({id: 'l1', item_id: 'cat-sau', atividade_id: 'ccx', parent_type: 'item', description: 'HOSPITAL MARIA ALICE GOMES LAFAYETTE', extra_fields: {'CONTA CONTRATO': '7012345678', 'ENDEREÇO': 'Rua da Matriz, 10'}}),
@@ -32,7 +34,9 @@ const conta = (id, local, cat, tipo, mesAno, valor, pago, venc, extra = {}) => r
       conta('k5', 'l1', 'cat-sau', 'Água', mes(0), 320.4, true, iso(-2)),
       row({id: 'k6', atividade_id: 'seg', nome: 'Seguro', valor: 900, extra_fields: {subitem_id: 'l3', item_id: 'cat-seg', tipo: 'Seguro', mes_ano: mes(0), pago: false, data_vencimento: iso(30)}}),
     ],
-    anexos: [], anexo_links: [],
+    anexos: [row({id: 'f1', atividade_id: 'ccx', path: 'ccx/2026/12/f1.pdf', nome: 'Fatura Neoenergia hospital.pdf', mime: 'application/pdf', tamanho: 120000, sha256: 'f1'}),
+      row({id: 'f2', atividade_id: 'ccx', path: 'ccx/2026/12/f2.pdf', nome: 'Relação de empenhos pagos dezembro.pdf', mime: 'application/pdf', tamanho: 90000, sha256: 'f2'})],
+    anexo_links: [row({entidade: 'conta', entidade_id: 'k2', anexo_id: 'f1'}), row({entidade: 'conta', entidade_id: 'k2', anexo_id: 'f2'})],
   };
   const {page, errors} = await boot(browser, {width: W, seed, tz: 'America/Recife'});
   page.setDefaultTimeout(9000);
@@ -48,7 +52,17 @@ const conta = (id, local, cat, tipo, mesAno, valor, pago, venc, extra = {}) => r
   await page.screenshot({path: os.tmpdir() + `/contas-simples-topo-${W}.png`});
   // abertura: a situação em uma frase (uma vencida)
   assert.match(await txt('.cs-titulo'), /1 conta vencida pede atenção/);
-  assert.match(await txt('.cs-outros'), /SEGUROS/, 'atalho para o outro controle de contas');
+  assert.match(await txt('.cs-outros'), /FUNDO DE SAÚDE/, 'atalho para o outro controle de contas');
+  assert.doesNotMatch(await txt('.cs-outros'), /SEGUROS/, 'Seguros foi para Frota e Veículos');
+  // sem tela "pai": o caminho é Visão geral › Controle de contas, e a área "contas" abre direto esta tela
+  assert.equal(await page.locator('.nav-trail ol > li').count(), 2, 'Voltar daqui leva à Visão geral');
+  await page.evaluate(() => window.renderModulo('contas'));
+  await page.waitForSelector('.cs .cs-hero');
+  assert.doesNotMatch(page.url(), /#module\/contas/);
+  assert.equal(await page.locator('#content .activity-card').count(), 0, 'nada da tela antiga com os grupos');
+  // 📎 no local que tem conta com anexo
+  await page.waitForSelector('.cs-local[data-v="l1"] .cs-clip', {state: 'attached'});
+  assert.equal(await page.locator('.cs-local[data-v="l2"] .cs-clip').count(), 0);
   // números do mês atual
   assert.match(await txt('.cs-num.is-total'), /R\$ 1\.902\.666,00/);
   assert.match(await txt('.cs-num.is-paid'), /R\$ 320,40/);
@@ -120,8 +134,33 @@ const conta = (id, local, cat, tipo, mesAno, valor, pago, venc, extra = {}) => r
   assert.ok(await page.locator('.cs-ano button.cs-bol.is-pendente').count() >= 1);
   await page.screenshot({path: os.tmpdir() + `/contas-simples-local-${W}.png`, fullPage: true});
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.getElementById('content'))), []);
-  await page.click('[data-cs="voltar"]');
+  // Voltar do navegador sai do local e volta para todas as contas (não para outra tela)
+  await page.goBack();
   await page.waitForSelector('.cs-setores');
+  assert.equal(await page.locator('.cs-pag').count(), 0);
+  // o Voltar azul da barra de cima faz o mesmo
+  await page.click('.cs-local[data-v="l1"]');
+  await page.waitForSelector('.cs-pag .cs-ano');
+  assert.match(await txt('.nav-trail'), /HOSPITAL MARIA ALICE/);
+  await page.click('.nav-trail-back');
+  await page.waitForSelector('.cs-setores');
+  assert.match(page.url(), /#activity\/ccx/);
+  // fatura e comprovante: um botão para cada um na ficha da conta
+  await page.click('[data-cs="ver"][data-v="lista"]');
+  await page.fill('#cs-q', '22143');
+  await page.waitForFunction(() => document.querySelectorAll('.cs-row').length === 1);
+  await page.click('.cs-row');
+  await page.waitForSelector('#cs-sheet .cca-ver-fatura');
+  assert.match(await txt('#cs-sheet .cca-ver-comprovante'), /Comprovante/);
+  await page.click('#cs-sheet .cca-ver-comprovante');
+  await page.waitForSelector('#cca-ov .cca-tipos');
+  assert.match(await txt('#cca-ttl'), /Comprovante de pagamento/);
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.cca-box'))), []);
+  await page.evaluate(() => window.anexoFechar());
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('cs-sheet'));
+  await page.click('[data-cs="limpar-busca"]');
+  await page.click('[data-cs="ver"][data-v="local"]');
   // "Tela completa" ainda abre a visão antiga, com a aba para voltar
   await page.click('[data-cs="completa"]');
   await page.waitForSelector('.cc-workspace-tabs');

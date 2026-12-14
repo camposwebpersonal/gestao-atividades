@@ -36,12 +36,15 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   await page.waitForSelector('.ccf-row[data-conta="k2"] .cca-ver');
   await page.waitForSelector('.ccf-row[data-conta="k3"] .cca-ver');
   assert.equal(await page.locator('.ccf-row[data-conta="k1"] .cca-ver').count(), 0, 'conta sem arquivo não ganha botão');
-  assert.match(await page.textContent('.ccf-row[data-conta="k2"] .cca-ver'), /Comprovante/);
+  // fatura × comprovante de pagamento (14/12): o aviso de débito é fatura, pelo nome do arquivo
+  assert.match(await page.textContent('.ccf-row[data-conta="k2"] .cca-ver'), /Fatura/);
+  assert.equal(await page.locator('.ccf-row[data-conta="k2"] .cca-ver-comprovante').count(), 0);
 
   // visualizador
   await page.click('.ccf-row[data-conta="k2"] .cca-ver');
   await page.waitForSelector('#cca-ov .cca-box');
   await page.waitForSelector(W < 900 ? '.cca-pdfcard' : '.cca-frame');
+  assert.match(await page.textContent('#cca-ttl'), /Fatura da conta/);
   const info = (await page.textContent('#cca-info')).replace(/\s+/g, ' ');
   assert.match(info, /página 1/);
   assert.match(info, /mais 1 lançamento/, 'mostra que o mesmo arquivo serve a outra conta');
