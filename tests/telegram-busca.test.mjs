@@ -72,3 +72,28 @@ console.log('telegram-busca: ok');
   const t2 = textoBusca(achar('poços', G2, [], []), G2, 'https://exemplo');
   assert.ok(t2.indexOf('Perfuração de') < t2.indexOf('E 52'), '"poços": o grupo Poços vem antes de EXPOCOSE');
 }
+
+// Pepe esperto (Ricardo, 14/12/2026): "postez" procura "postes"; "lâmpadas" tenta o singular e os sinônimos.
+{
+  const {buscar, outrasFormas, SINONIMOS} = await import('../supabase/functions/telegram-bot/busca.ts');
+  const linhas = {postes: [{fonte: 'items', row: {id: 'x1', atividade_id: 'g2', description: 'POSTES DA RUA VELHA', concluded: 0, extra_fields: {}}}],
+    luminaria: [{fonte: 'items', row: {id: 'x2', atividade_id: 'g2', description: 'LUMINÁRIA APAGADA', concluded: 0, extra_fields: {}}}]};
+  const db = {rpc: async (nome, a) => nome === 'pms_busca_parecidas'
+    ? {data: a.p_termos.includes('postez') ? {postez: ['postes', 'poste']} : {}}
+    : {data: linhas[a.p_termos.join(' ')] || []}};
+  const b1 = await buscar(db, G, 'postez');
+  assert.equal(b1.corrigido?.para, 'postes');
+  assert.equal(b1.lancamentos[0]?.id, 'x1');
+  assert.match(textoBusca(b1, G, 'x'), /^✨ Você quis dizer <b>postes<\/b>\?/);
+  const b2 = await buscar(db, G, 'lâmpadas');
+  assert.equal(b2.corrigido?.para, 'luminaria', 'sinônimo de lâmpada');
+  assert.match(textoBusca(b2, G, 'x'), /então procurei por <b>luminaria<\/b>/);
+  assert.equal((await buscar(db, G, 'xyzqw')).total, 0);
+  assert.deepEqual(outrasFormas('escolas'), ['escola', 'educacao', 'creche']);
+  // Os sinônimos do Pepe do Telegram são os mesmos do Pepe do site.
+  const fs = await import('node:fs');
+  const site = fs.readFileSync(new URL('../js/ajuda-robo.js', import.meta.url), 'utf8');
+  const bloco = site.slice(site.indexOf('const SINONIMOS = '), site.indexOf('};', site.indexOf('const SINONIMOS = ')) + 1).replace('const SINONIMOS = ', '');
+  assert.deepEqual(Function('return ' + bloco)(), SINONIMOS, 'sinônimos diferentes entre site e Telegram');
+  console.log('telegram-busca esperto: ok');
+}

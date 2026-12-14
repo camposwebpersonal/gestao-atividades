@@ -7,7 +7,7 @@ import {extraOf, isSensivel, semFone, campoInterno, EXTINTORES_ID, type Grupo} f
 
 type Rec = Record<string, any>;
 export type Achado = {tipo: string; id: string; grupo: string; titulo: string; campo: string; trecho: string; concluido: boolean; pai?: string; peso: number; extra?: string};
-export type Busca = {termo: string; espacos: Grupo[]; lancamentos: Achado[]; outros: Achado[]; total: number; parecidas?: string[]};
+export type Busca = {termo: string; espacos: Grupo[]; lancamentos: Achado[]; outros: Achado[]; total: number; parecidas?: string[]; corrigido?: {de: string; para: string; tipo: 'digitacao' | 'outra'}};
 /** Uma linha que o banco achou (pms_busca_geral): de que tabela veio e a linha inteira. */
 export type Linha = {fonte: string; row: Rec};
 
@@ -150,8 +150,33 @@ export async function buscar(db: any, grupos: Grupo[], q: string, opts: {globais
   if (!b.total) {
     const {data: sug} = await db.rpc('pms_busca_parecidas', {p_grupos: ids, p_termos: ts, p_globais: !!opts.globais});
     b.parecidas = parecidas(ts, sug || {});
+    // Pepe esperto (Ricardo, 14/12/2026): "postez" já procura "postes"; se nada, tenta o singular/plural e sinônimos.
+    const tentativas: [string, 'digitacao' | 'outra'][] = [...b.parecidas.slice(0, 2).map(p => [p, 'digitacao'] as [string, 'digitacao']), ...outrasFormas(q).map(f => [f, 'outra'] as [string, 'outra'])];
+    for (const [alt, tipo] of tentativas.slice(0, 5)) {
+      const {data: d2, error: e2} = await db.rpc('pms_busca_geral', {p_grupos: ids, p_termos: termos(alt), p_globais: !!opts.globais,
+        p_extintores: grupos.some(g => g.id === EXTINTORES_ID), p_secretarias: opts.secretarias || [], p_limite: 300});
+      if (e2) break;
+      const b2 = achar(alt, grupos, [], [], (d2 || []) as Linha[]);
+      if (b2.total) return {...b2, corrigido: {de: q, para: alt, tipo}};
+    }
   }
   return b;
+}
+
+// Palavras do dia a dia que querem dizer a mesma coisa no site (iguais às do Pepe do site, js/ajuda-robo.js).
+export const SINONIMOS: Record<string, string[]> = {luz: ['iluminacao', 'luminaria', 'lampada'], luzes: ['iluminacao', 'luminaria'], lampada: ['luminaria', 'iluminacao'], lampadas: ['luminaria', 'iluminacao'],
+  iluminacao: ['luminaria', 'lampada'], luminaria: ['iluminacao', 'lampada'], buraco: ['pavimentacao', 'calcamento'], asfalto: ['pavimentacao'], lixo: ['limpeza', 'coleta'],
+  entulho: ['limpeza'], agua: ['abastecimento', 'pipa'], carro: ['veiculo'], carros: ['veiculos'], remedio: ['medicamento'], remedios: ['medicamentos'], escola: ['educacao', 'creche'],
+  colegio: ['escola'], posto: ['saude', 'ubs'], medico: ['saude'], funcionario: ['servidor', 'efetivo'], funcionarios: ['servidores', 'efetivos'], estrada: ['estradas', 'via'], energia: ['luz', 'neoenergia'],
+  conta: ['contas', 'fatura'], boleto: ['fatura', 'conta'], fatura: ['conta', 'contas'], cano: ['encanamento', 'agua'], vazamento: ['agua', 'encanamento']};
+export const singular = (w: string) => w.length > 4 ? w.replace(/oes$/, 'ao').replace(/aes$/, 'ao').replace(/ais$/, 'al').replace(/eis$/, 'el').replace(/ns$/, 'm').replace(/(?<=[aeiou])s$/, '') : w;
+/** Outras formas de dizer o mesmo, na ordem em que vale tentar: singular/plural, depois sinônimos. */
+export function outrasFormas(q: string) {
+  const ws = dobra(q).split(' ').filter(Boolean), out: string[] = [];
+  const sing = ws.map(singular).join(' ');
+  if (sing !== ws.join(' ')) out.push(sing);
+  ws.forEach((w, i) => (SINONIMOS[w] || SINONIMOS[singular(w)] || []).forEach(s => out.push(ws.map((x, j) => (j === i ? s : x)).join(' '))));
+  return [...new Set(out)].slice(0, 6);
 }
 
 /** Monta até 3 frases parecidas trocando cada palavra pela grafia mais próxima que existe no site. */
@@ -176,7 +201,10 @@ export function textoBusca(b: Busca, grupos: Grupo[], site: string, max = 8) {
   const ts = termos(b.termo), nomeG = new Map(grupos.map(g => [g.id, g.name]));
   const partes = [b.lancamentos.length && plural(b.lancamentos.length, 'lançamento', 'lançamentos'), b.outros.length && plural(b.outros.length, 'registro', 'registros'),
     b.espacos.length && plural(b.espacos.length, 'espaço', 'espaços')].filter(Boolean);
-  let t = `🔎 <b>“${escH(corta(b.termo, 60))}”</b> aparece em ${partes.join(', ').replace(/, ([^,]*)$/, ' e $1')}:`;
+  let t = b.corrigido ? (b.corrigido.tipo === 'digitacao'
+    ? `✨ Você quis dizer <b>${escH(corta(b.corrigido.para, 60))}</b>? Procurei pela palavra mais próxima de “${escH(corta(b.corrigido.de, 60))}”.\n\n`
+    : `✨ Não achei “${escH(corta(b.corrigido.de, 60))}” escrito assim, então procurei por <b>${escH(corta(b.corrigido.para, 60))}</b>.\n\n`) : '';
+  t += `🔎 <b>“${escH(corta(b.termo, 60))}”</b> aparece em ${partes.join(', ').replace(/, ([^,]*)$/, ' e $1')}:`;
   const linha = (a: Achado, icone: string) => {
     let s = `\n${icone} ${trecho(corta(a.titulo, 90), ts, 90)}${a.tipo === 'item' || a.tipo === 'subitem' || a.tipo === 'plano_itens' ? (a.concluido ? ' ✅' : ' ⏳') : ''}`;
     if (a.extra) s += ` <i>· ${escH(corta(a.extra, 50))}</i>`;

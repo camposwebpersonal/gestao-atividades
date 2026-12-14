@@ -157,6 +157,11 @@ async function noOverflow(page, where) {
   const heads = await page.locator('.ajr-chat .ajr-msg:last-child .ajr-found-h').allInnerTexts();
   assert.match(heads[0] || '', /Grupos e áreas com esse nome/, '"estrada": o grupo não veio primeiro: ' + JSON.stringify(heads));
   assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-place', {hasText: 'MANUTENÇÃO DE ESTRADAS'}).first().isVisible(), 'grupo sem destaque');
+  // Pepe esperto (14/12/2026): erro de digitação procura a palavra certa e avisa "Você quis dizer".
+  await perguntaNoBotao('estradaz', /Você quis dizer/);
+  assert.match(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-didyou').innerText(), /estradas/i, '"estradaz" não virou "estradas"');
+  assert.ok(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-place', {hasText: 'MANUTENÇÃO DE ESTRADAS'}).count() >= 1, '"estradaz" não achou o grupo');
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ajr-chat .ajr-msg:last-child'))), []);
   // Qualquer palavra mostra na hora tudo onde ela aparece (13/12/2026): "João" está só num campo do lançamento.
   await perguntaNoBotao('João', /Achei/);
   const achado = page.locator('.ajr-chat .ajr-msg:last-child .ajr-found .ajr-place', {hasText: 'ESTRADA DO SÍTIO RIACHO'});
