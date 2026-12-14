@@ -488,7 +488,7 @@ const ehContas = g => !!(g && (g.controle_contas == 1 || g.controle_contas === t
 const pode = g => { try { return typeof W.userCanGroup === 'function' ? W.userCanGroup(g, 'acesso') === true : !!S().isAdmin; } catch (_) { return false; } };
 function gruposContas() { return (S().secs || []).filter(g => g && g.id && ehContas(g) && pode(g)); }
 // palavras que só descrevem o pedido (o resto é o lugar procurado: "Henrique Dias", "USF Centro"…)
-const SO_PEDIDO = new Set(('relatorio relatorios pdf pdfs resumo resumos balanco levantamento imprimir impressao me manda mande mandar envia envie gere gerar gera faz faca fazer quero queria preciso pode poderia por favor ver veja mostra mostre mostrar ' +
+const SO_PEDIDO = new Set(('relatorio relatorios pdf pdfs aqui chat conversa texto mensagem escrito resumo resumos balanco levantamento imprimir impressao me manda mande mandar envia envie gere gerar gera faz faca fazer quero queria preciso pode poderia por favor ver veja mostra mostre mostrar ' +
   'conta contas fatura faturas boleto boletos pagas paga pagos pago quitadas quitados quitada quitado pagar pendente pendentes aberto aberta abertos abertas vencida vencidas vencido vencidos atrasada atrasadas atrasado atrasados nao ' +
   'luz energia eletrica celpe neoenergia agua compesa internet telefone telefonia ' +
   'de da do das dos e a o as os em no na nos nas com sem para pra pro por ao aos todas todos tudo toda todo ' +
