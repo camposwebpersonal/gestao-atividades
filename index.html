@@ -484,7 +484,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/universo.css?v=81e51842">
 <link rel="stylesheet" href="css/pdf-opts.css?v=6c37d0c2">
 <link rel="stylesheet" href="css/site-facil.css?v=1090bdc7">
-<link rel="stylesheet" href="css/ajuda-robo.css?v=2c52d924">
+<link rel="stylesheet" href="css/ajuda-robo.css?v=ea17aa56">
 <link rel="stylesheet" href="css/offline-aviso.css?v=83f01e10">
 <link rel="stylesheet" href="css/contrast-guard.css?v=fdab26af">
 <link rel="preconnect" href="https://images.weserv.nl">
@@ -1002,7 +1002,7 @@ window.workspaceFromHash=workspaceFromHash;
 // ── PWA SERVICE WORKER ──
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=106b8462';
+    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=0d16c98f';
     navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{
       // Sem internet a atualização falha: tenta de novo em silêncio quando a rede voltar.
       const atualizar=()=>{if(navigator.onLine===false)return;registration.update().catch(e=>console.info('SW: atualização fica para quando a internet voltar.',e?.message||e));};
@@ -5307,8 +5307,9 @@ window.importarContatosExpocose52=async function(){
 };
 </script>
 <script src="js/pdf-viewer.js?v=7f2957b8" defer></script>
-<script src="js/ajuda-robo.js?v=601f77bc" defer></script>
+<script src="js/ajuda-robo.js?v=eba24e2b" defer></script>
 <script type="module" src="js/ajuda-relatorio.js?v=8626e8ae"></script>
+<script type="module" src="js/pepe-bot.js?v=269a67fa"></script>
 <script src="js/offline-aviso.js?v=55cea2e1" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>
 <script src="js/site-facil.js?v=ae600d24"></script>

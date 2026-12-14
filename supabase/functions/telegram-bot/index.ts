@@ -8,6 +8,7 @@
 // com fotos e localização enviadas na conversa (lancar.ts + lancar-fluxo.ts). Só com o Telegram ligado ao login.
 // Segredo: TELEGRAM_BOT_TOKEN (o mesmo dos avisos).
 import {createClient} from 'npm:@supabase/supabase-js@2';
+import {instalarSite, rodarNoSite} from './site-modo.ts';
 import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
@@ -92,6 +93,7 @@ const tipoSel = (todos: Grupo[], sel: Sel): Tipo => escolhidos(todos, sel)[0]?.t
 
 // ── passos ──
 const primeiroNome = (n: string) => String(n || '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0] || 'olá';
+const NO_SITE_LOGADO = '🔐 Aqui no site você já está no seu login: eu mostro exatamente o que você vê no site.';
 const DICA_VINCULAR = '\n\n🔐 Para pedir também o que você vê no site (contas, frota, extintores e outros), envie /vincular.';
 
 async function passoSecretaria(chat: string, msgId: number | null, dest: Rec, st: Rec) {
@@ -570,7 +572,7 @@ async function vincular(chat: string, dest: Rec, st: Rec) {
 }
 
 // ── roteamento ──
-async function aoReceber(update: Rec) {
+async function aoReceber(update: Rec, destFixo?: Rec) {
   const cb = update.callback_query, msg = update.message;
   const chat = String(cb?.message?.chat?.id || msg?.chat?.id || '');
   if (!chat || (msg && msg.chat?.type !== 'private')) return;
@@ -579,11 +581,11 @@ async function aoReceber(update: Rec) {
 
   // Ativação dos avisos pelo link t.me/<bot>?start=<código> (o código troca depois de usado).
   const start = txt.match(/^\/start(?:@\w+)?\s+([A-Za-z0-9_-]{8,64})$/);
-  if (start) {
+  if (start && !destFixo) {
     const {data: r} = await db.from('whatsapp_recipients').update({telegram_chat_id: chat, telegram_code: crypto.randomUUID().replace(/-/g, '').slice(0, 24), updated_at: new Date().toISOString()}).eq('telegram_code', start[1]).select('nome').maybeSingle();
     if (r) return send(chat, `✅ Pronto, ${esc(r.nome)}! A partir de agora você recebe aqui os avisos do Gestão de Atividades da Prefeitura de Sertânia.\n\nQuando quiser um relatório, toque em <b>📊 Pedir relatório</b> ou escreva, por exemplo, <i>saneamento novembro pdf</i>.`, MENU_KB);
   }
-  const dest = await destinatario(chat);
+  const dest = destFixo || await destinatario(chat);
   if (!dest) return send(chat, 'Olá! 👋 Eu sou o PEPE, o assistente do Gestão de Atividades.\n\nPara começar a receber os avisos do Gestão de Atividades, abra o link de ativação que o administrador enviou para você.');
   if (!dest.ativo) return send(chat, '⏸️ Seus avisos estão pausados no sistema, por isso os relatórios também ficam pausados por enquanto.\nO administrador pode reativar quando precisar.');
   const st = await lerEstado(chat);
@@ -608,7 +610,7 @@ async function aoReceber(update: Rec) {
       if (pend && sel.per) return gerar(chat, msgId, dest, st, sel.fmt || 't');
       return passoPeriodo(chat, msgId, dest, st);
     }
-    if (d === 'vinc') return vincular(chat, dest, st);
+    if (d === 'vinc') return destFixo ? send(chat, NO_SITE_LOGADO, MENU_KB) : vincular(chat, dest, st);
     if (d === 'pa') return planoAnual(chat, msgId, dest, '', {status: null, mes: null, atrasados: false, fmt: 't', ano: null});
     if (d.startsWith('pa:')) {
       const [, id, s, f, m] = d.split(':');
@@ -689,6 +691,7 @@ async function aoReceber(update: Rec) {
     st.await = null; st.sel = {...(st.sel || {}), f}; await gravarEstado(chat, dest, st);
     return passoFiltro(chat, null, dest, st);
   }
+  if (destFixo && /^\/(des)?vincular\b/i.test(txt)) return send(chat, NO_SITE_LOGADO, MENU_KB);
   if (/^\/vincular\b/i.test(txt)) return vincular(chat, dest, st);
   if (/^\/desvincular\b/i.test(txt)) {
     if (!dest.user_id) return send(chat, 'Este Telegram não está ligado a nenhum login. Para ligar, envie /vincular.', MENU_KB);
@@ -840,13 +843,45 @@ async function alertaArmazenamento() {
   return {ok: true, avisou: enviados > 0};
 }
 
+// ── Pepe do site: o site manda o texto ou o toque num botão e recebe as mesmas mensagens que o Telegram receberia ──
+instalarSite();
+const ORIGENS = ['https://camposwebpersonal.github.io'];
+const cors = (req: Request) => { const o = req.headers.get('origin') || ''; return {'Access-Control-Allow-Origin': ORIGENS.includes(o) ? o : ORIGENS[0], 'Access-Control-Allow-Headers': 'authorization, x-pms-site, content-type, apikey, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Max-Age': '86400', 'Vary': 'Origin'}; };
+const jsonSite = (req: Request, body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json', ...cors(req)}});
+async function noSite(req: Request, body: Rec) {
+  const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  if (!tok) return jsonSite(req, {ok: false, erro: 'entre no site primeiro'}, 401);
+  const {data: u, error} = await db.auth.getUser(tok);
+  if (error || !u?.user?.id) return jsonSite(req, {ok: false, erro: 'login expirado'}, 401);
+  const uid = u.user.id;
+  const {data: pessoa} = await db.from('users').select('id,display_name,email').eq('id', uid).maybeSingle();
+  if (!pessoa) return jsonSite(req, {ok: false, erro: 'login sem cadastro no site'}, 403);
+  const {data: recs} = await db.from('whatsapp_recipients').select('*').eq('user_id', uid).order('ativo', {ascending: false}).limit(1);
+  const rec = recs?.[0] || null, chatId = 'site:' + uid;
+  const dest: Rec = {...(rec || {}), id: rec?.id ?? null, nome: rec?.nome || pessoa.display_name || pessoa.email || 'você', user_id: uid, ativo: true, telegram_chat_id: chatId};
+  const chat = {id: chatId, type: 'private'};
+  const update = body.data
+    ? {callback_query: {id: 'site', data: String(body.data).slice(0, 64), message: {chat, message_id: Number(body.message_id) || 0}}}
+    : {message: {chat, text: String(body.text || '').slice(0, 2000)}};
+  try {
+    const msgs = await rodarNoSite(Date.now() * 100, () => aoReceber(update, dest));
+    const st = await lerEstado(chatId);
+    return jsonSite(req, {ok: true, msgs, espera: !!(st.await || st.lanc || st.lote || st.lancTxt?.espera)});
+  } catch (e) {
+    console.error('telegram-bot site', e);
+    return jsonSite(req, {ok: false, erro: String((e as Error).message || e).slice(0, 200)}, 500);
+  }
+}
+
 Deno.serve(async req => {
   const url = new URL(req.url);
+  if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: cors(req)});
   if (url.searchParams.get('setup') === '1') return json(await configurar());
   if (url.searchParams.get('pdf')) return abrirPdf(url);
   if (url.searchParams.get('armazenamento') === '1') return json(await alertaArmazenamento());
   let body: Rec = {};
   try { body = await req.json(); } catch { /* sem corpo */ }
+  if (req.headers.get('x-pms-site') !== null) return noSite(req, body);
   const tgHeader = req.headers.get('x-telegram-bot-api-secret-token');
   if (tgHeader !== null) {
     if (!TG_TOKEN || tgHeader !== await tgSecret()) return json({error: 'não autorizado'}, 401);

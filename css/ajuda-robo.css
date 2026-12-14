@@ -313,3 +313,16 @@ a.ajr-btn{text-decoration:none}
 .ajr-found .ajr-found-in em{font-style:normal;font-weight:800;color:#0f766e}
 .ajr-found .ajr-pill{margin-left:4px;vertical-align:1px}
 .ajr-mais{margin-top:10px;padding-top:8px;border-top:1px dashed rgba(11,63,94,.18)}
+
+/* Pepe do servidor no chat do site (js/pepe-bot.js): o mesmo texto e os mesmos botões do Telegram */
+.ajr-card .pepe-tg{white-space:pre-wrap;overflow-wrap:anywhere;color:#1f2d3a;line-height:1.5}
+.ajr-card .pepe-tg a{color:#0a4f7c;text-decoration:underline}
+.ajr-card .pepe-tg blockquote{margin:6px 0;padding:4px 10px;border-left:3px solid #0a4f7c;background:#eef6fa}
+.ajr-card .pepe-kb{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.ajr-card .pepe-kb-l{display:flex;flex-wrap:wrap;gap:6px}
+.ajr-card .pepe-b{flex:1 1 auto;min-height:44px;padding:8px 12px;border:1px solid #0a4f7c;border-radius:12px;background:#ffffff;color:#0a4f7c;font:inherit;font-weight:600;cursor:pointer;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.ajr-card .pepe-b:hover,.ajr-card .pepe-b:focus-visible{background:#0a4f7c;color:#ffffff}
+.ajr-card .pepe-b:disabled{opacity:.6;cursor:wait}
+.ajr-card .pepe-b.is-busy::after{content:" ⏳"}
+.ajr-card .pepe-foto{margin:0 0 8px}
+.ajr-card .pepe-foto img{display:block;max-width:100%;height:auto;border-radius:12px}

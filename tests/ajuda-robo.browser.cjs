@@ -307,6 +307,54 @@ async function noOverflow(page, where) {
   await page.locator('.ajr-chat .ajr-msg:last-child [data-rel="alvo"]', {hasText: 'MANUTENÇÃO DE ESTRADAS'}).click();
   await page.waitForFunction(() => /RELATÓRIO PRONTO/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''));
 
+  // 3f) Mesmo Pepe do Telegram (Ricardo, 14/12/2026: "é o mesmo robô"): o pedido de gráfico vai ao Pepe do servidor
+  //     com o login do site, e o PDF do gráfico, a legenda e os botões aparecem aqui no chat.
+  {
+    const pedidos = [];
+    const pdfMin = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF').toString('base64');
+    await page.route('**/functions/v1/telegram-bot', async route => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({status: 204});
+      const corpo = JSON.parse(req.postData() || '{}'); pedidos.push({corpo, h: req.headers()});
+      const base = 9000 + pedidos.length * 10;
+      const msgs = corpo.data
+        ? [{tipo: 'texto', id: corpo.message_id, html: '🥧 Gerando em <b>pizza</b>…'}, {tipo: 'arquivo', id: base + 2, nome: 'grafico-pizza.pdf', mime: 'application/pdf', b64: pdfMin, legenda: '📄 <b>Valor das contas por secretaria</b>'}]
+        : [{tipo: 'texto', id: base + 1, html: '📊 <b>Valor das contas por localidade e secretaria</b>\n🔎 Contas · Todas\n<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>'},
+           {tipo: 'arquivo', id: base + 2, nome: 'grafico-barras.pdf', mime: 'application/pdf', b64: pdfMin, legenda: '📄 <b>Valor das contas por localidade e secretaria</b>\n36 contas · R$ 12.300,00',
+            kb: [[{text: '🥧 Em pizza', callback_data: 'gf:pz'}, {text: '📄 Abrir PDF', url: 'https://x.supabase.co/functions/v1/telegram-bot?pdf=1'}]]}];
+      return route.fulfill({contentType: 'application/json', body: JSON.stringify({ok: true, msgs, espera: false})});
+    });
+    await page.fill('.ajr-ask input', 'gráfico de barras dos custos de contas por localidade e secretaria');
+    await page.press('.ajr-ask input', 'Enter');
+    await page.waitForFunction(() => /grafico-barras\.pdf/.test(document.querySelector('.ajr-chat')?.textContent || ''), null, {timeout: 10000});
+    assert.equal(pedidos.length, 1, 'o pedido de gráfico não foi ao Pepe do servidor');
+    assert.equal(pedidos[0].corpo.text, 'gráfico de barras dos custos de contas por localidade e secretaria');
+    assert.equal(pedidos[0].h['x-pms-site'], '1'); assert.equal(pedidos[0].h.authorization, 'Bearer fake', 'sem o login do site');
+    const txt = await page.locator('.ajr-chat').innerText();
+    assert.match(txt, /Valor das contas por localidade e secretaria/); assert.match(txt, /36 contas · R\$ 12\.300,00/);
+    assert.equal(await page.evaluate(() => window.__xss || 0), 0, 'texto do servidor executou código');
+    assert.equal(await page.locator('.ajr-chat a[href*="?pdf="]').count(), 0, 'botão "Abrir PDF" do Telegram apareceu no site');
+    await settle(page);
+    await noOverflow(page, 'gráfico do Pepe');
+    for (const m of await page.locator('.ajr-chat .ajr-msg').all()) if (/grafico-barras|localidade e secretaria/.test(await m.textContent())) assert.deepEqual(await m.evaluate(el => window.__contrastAudit(el)), []);
+    await page.screenshot({path: `${SHOTS}/3f-grafico-pepe-${W}.png`});
+    await page.locator('.ajr-chat [data-pepe-ver]').last().click();
+    await page.locator('.pdfv').waitFor({state: 'visible'});
+    await page.click('.pdfv [data-pdfv="fechar"]');
+    await page.locator('.pdfv').waitFor({state: 'hidden'});
+    // tocar num botão do Pepe manda o mesmo código do Telegram e troca a mensagem no lugar
+    await page.locator('.ajr-chat button[data-pepe="gf:pz"]').click();
+    await page.waitForFunction(() => /grafico-pizza\.pdf/.test(document.querySelector('.ajr-chat')?.textContent || ''), null, {timeout: 10000});
+    assert.deepEqual(pedidos[1].corpo, {data: 'gf:pz', message_id: 9012});
+    assert.match(await page.locator('.ajr-chat').innerText(), /Gerando em pizza/);
+    // pergunta de "como usar" continua com a ajuda do próprio site
+    await page.fill('.ajr-ask input', 'como gerar o relatório em pdf');
+    await page.press('.ajr-ask input', 'Enter');
+    await page.waitForTimeout(900);
+    assert.equal(pedidos.length, 2, '"como gerar o relatório" foi ao servidor');
+    await page.unroute('**/functions/v1/telegram-bot');
+  }
+
   // 4) "Ir direto para": filtra e leva à tela.
   await page.click('.ajr-tab[data-tab="atalhos"]');
   await page.locator('.ajr-menu [data-tab="ir"]').click();

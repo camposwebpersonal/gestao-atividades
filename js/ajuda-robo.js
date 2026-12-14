@@ -876,10 +876,16 @@
   }
   function reply(q) {
     const n = norm(q);
+    // Mesmo Pepe do Telegram (js/pepe-bot.js): gráficos, plano anual, lançamento por texto, fotos e faturas, perguntas com números
+    // e qualquer conversa que o Pepe do servidor começou (ele está esperando uma resposta) vão para ele.
+    const pb = W.db && W.pepeBot;
+    if (pb?.aguardando?.()) return pb.perguntar(q);
     const small = SMALL.find(x => x.re.test(n));
     if (small) return small.f();
+    if (pb?.antes?.(q)) return pb.perguntar(q);
     const rel = W.ajudaRelatorio?.responder?.(q);
     if (rel) return rel;
+    if (pb?.depois?.(q)) return pb.perguntar(q);
     const hits = answer(q);
     const pl = placeMatches(q, places(), true).slice(0, 4);
     const tk = tokens(q);
