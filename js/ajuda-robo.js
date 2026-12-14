@@ -419,7 +419,7 @@
         <button type="button" class="ajr-novas" data-ajr="fim" hidden>⬇ Mensagens novas</button>
       </div>
       <form class="ajr-ask" autocomplete="off">
-        <input type="text" enterkeyhint="send" aria-label="Escreva sua dúvida" placeholder="Escreva aqui. Ex.: relatório deste mês">
+        <textarea class="ajr-campo" rows="1" enterkeyhint="send" autocomplete="off" autocorrect="on" spellcheck="true" aria-label="Escreva sua dúvida" placeholder="Escreva aqui. Ex.: relatório deste mês"></textarea>
         ${speech() ? '<button type="button" class="ajr-btn soft ajr-mic" data-ajr="mic" aria-label="Falar a dúvida" title="Falar a dúvida">🎤</button>' : ''}
         <button type="submit" class="ajr-btn send" aria-label="Perguntar">➤ <span>Perguntar</span></button>
       </form></div>`;
@@ -427,7 +427,7 @@
     win = ov.querySelector('.ajr-win');
     chat = ov.querySelector('.ajr-chat');
     side = ov.querySelector('.ajr-side');
-    input = ov.querySelector('.ajr-ask input');
+    input = ov.querySelector('.ajr-ask .ajr-campo');
     ov.addEventListener('click', ev => {
       if (ev.target === ov) return close();
       const b = ev.target.closest('[data-ajr],[data-tab],[data-entry],[data-act],[data-place],[data-pick],[data-create],[data-rel],[data-ex]');
@@ -451,15 +451,23 @@
     const form = ov.querySelector('.ajr-ask');
     form.addEventListener('submit', ev => { ev.preventDefault(); send(); });
     form.querySelector('.send').addEventListener('click', ev => { ev.preventDefault(); send(); });
-    input.addEventListener('input', () => { form.classList.remove('is-empty'); form.querySelector('.ajr-ask-hint')?.remove(); });
+    // Campo de várias linhas (textarea): o Brave/Chrome não põe a barra de senha/cartão/endereço em cima do teclado,
+    // que era o que escondia o campo. Enter envia; Shift+Enter quebra a linha.
+    input.addEventListener('input', () => { form.classList.remove('is-empty'); form.querySelector('.ajr-ask-hint')?.remove(); crescer(); });
+    input.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); } });
     // Conversa rolada para cima: aparece "⬇ Mensagens novas" para voltar ao fim.
     chat.addEventListener('scroll', () => { const longe = chat.scrollHeight - chat.scrollTop - chat.clientHeight > 160; ov.querySelector('.ajr-novas').hidden = !longe; }, {passive: true});
     // Teclado do celular: a janela do Pepe encolhe junto com a parte visível da tela, e o campo de escrever fica sempre à vista.
     const vv = W.visualViewport;
-    if (vv) { vv.addEventListener('resize', caber); vv.addEventListener('scroll', caber); }
-    W.addEventListener('resize', caber);
-    input.addEventListener('focus', () => { setTimeout(() => { caber(); fimDaConversa(); }, 120); setTimeout(caber, 450); });
-    input.addEventListener('blur', () => setTimeout(caber, 120));
+    if (vv) { vv.addEventListener('resize', acompanhar); vv.addEventListener('scroll', acompanhar); }
+    W.addEventListener('resize', acompanhar);
+    // Ao tocar no campo, a janela segue o teclado quadro a quadro até ele terminar de abrir (inclusive depois de um PDF).
+    input.addEventListener('focus', () => { acompanhar(1400); setTimeout(fimDaConversa, 160); });
+    input.addEventListener('pointerdown', () => acompanhar(1400));
+    input.addEventListener('blur', () => acompanhar(700));
+    // Voltando da aba do PDF (ou de outro app), a janela se ajusta de novo à tela.
+    D.addEventListener('visibilitychange', () => { if (!D.hidden) acompanhar(900); });
+    W.addEventListener('pageshow', () => acompanhar(900));
     ov.addEventListener('keydown', ev => {
       if (ev.key === 'Escape') { if (W.pdfViewerAberto?.()) return; ev.preventDefault(); close(); return; }
       if (ev.key === 'Tab') trapFocus(ev);
@@ -479,8 +487,28 @@
     if (!ov || ov.hidden) return;
     const vv = W.visualViewport;
     if (!vv || !matchMedia('(max-width:640px)').matches) { ov.style.removeProperty('height'); ov.style.removeProperty('top'); return; }
-    ov.style.height = Math.round(vv.height) + 'px';
-    ov.style.top = Math.round(vv.offsetTop) + 'px';
+    const topo = Math.max(0, vv.offsetTop), alto = Math.round(vv.height);
+    ov.style.top = Math.round(topo) + 'px';
+    ov.style.height = alto + 'px';
+    // Conferência final: se o campo ainda passa da parte visível (barra do teclado que o navegador não conta), encolhe.
+    const form = ov.querySelector('.ajr-ask');
+    if (!form || ov.querySelector('.ajr-win')?.dataset.tab === 'ir') return;
+    const sobra = form.getBoundingClientRect().bottom - (topo + vv.height);
+    if (sobra > 1) ov.style.height = Math.max(200, alto - Math.ceil(sobra)) + 'px';
+  }
+  // Repete caber() a cada quadro por um tempo: o teclado abre em etapas e o navegador nem sempre avisa a última.
+  let ateQuando = 0, girando = false;
+  function acompanhar(ms) {
+    caber();
+    ateQuando = Math.max(ateQuando, performance.now() + (typeof ms === 'number' ? ms : 500));
+    if (girando) return;
+    girando = true;
+    const passo = () => { caber(); if (performance.now() < ateQuando && ov && !ov.hidden) requestAnimationFrame(passo); else girando = false; };
+    requestAnimationFrame(passo);
+  }
+  function crescer() {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight + 2, 120) + 'px';
   }
   function fimDaConversa(suave) {
     if (!chat) return;
@@ -538,6 +566,7 @@
       chat.scrollTop = Math.max(0, Math.min(top, chat.scrollHeight - chat.clientHeight));
     };
     go(); requestAnimationFrame(go); setTimeout(go, 160); setTimeout(go, 420);
+    acompanhar(500);
   }
   function meMsg(text) {
     const el = D.createElement('div');
@@ -591,7 +620,7 @@
   function greet(again) {
     if (!again) chat.innerHTML = '';
     botMsg(`<h4>${esc(saudacao())}</h4>
-      <p>Eu sou o <b>Pepe</b>, o assistente do site, o mesmo do Telegram. <b>Como posso ajudar?</b></p>
+      <p>Eu sou o <b>Pepe</b>, o assistente do site. <b>Como posso ajudar?</b></p>
       <p>Escreva aqui embaixo do seu jeito. Ex.: <i>“${esc(exemploCurto())}”</i>. Eu respondo na hora e entrego o <b>PDF com o timbre</b> aqui mesmo.</p>
       <p class="ajr-dica-atalhos">⚡ Prefere tocar? As opções prontas estão em <button type="button" class="ajr-link" data-tab="atalhos">Atalhos</button>, lá em cima.</p>
       <p class="ajr-here-line">📍 Você está em: <b>${esc(hereText())}</b></p>`);
@@ -655,6 +684,7 @@
     q = String(q || '').trim().slice(0, 300);
     if (!q) return;
     input.value = '';
+    crescer();
     if (touch()) input.blur();
     setTab('chat');
     meMsg(q);
@@ -1129,7 +1159,7 @@
     setTab('chat');
     ov.hidden = false;
     D.body.classList.add('ajr-open');
-    caber();
+    acompanhar(600);
     fimDaConversa();
     refresh();
     if (q) ask(q);

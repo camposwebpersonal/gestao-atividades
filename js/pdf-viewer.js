@@ -1,7 +1,11 @@
-/* Visualizador de PDF dentro do próprio site.
- * Antes o PDF abria numa aba "blob:https://…" que ficava esquecida em branco no celular.
- * Agora ele abre por cima da tela, com Baixar, Compartilhar e Fechar, e nenhuma aba nova é criada.
- * Uso: window.verPdf(blob, 'nome.pdf')  →  abre;  window.fecharPdf()  →  fecha.
+/* Visualizador de PDF.
+ * Ricardo (14/12/2026): o PDF abre em OUTRA ABA (pdf.html?id=…). O arquivo fica guardado neste
+ * aparelho (js/pdf-guardado.js), então se o navegador reabrir a aba depois o PDF continua lá
+ * (nada de aba "blob:" em branco). As páginas são desenhadas com pdf.js porque o Chrome/Brave
+ * do Android não mostram PDF sozinhos.
+ * Uso: window.verPdf(blob, 'nome.pdf')  →  abre em outra aba (ou por cima da tela, se o navegador
+ *      bloquear a aba nova);  const aba = window.preAbrirPdf() antes de um await, e depois
+ *      window.verPdf(blob, nome, aba), quando o PDF ainda vai ser baixado.
  */
 (function () {
   'use strict';
@@ -84,7 +88,7 @@
       else if (a === 'share') compartilhar();
       else if (a === 'mais' || a === 'menos') zoom(a === 'mais' ? 1.25 : 0.8);
     });
-    ov.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); fechar(); } });
+    ov.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !atual?.pagina) { ev.preventDefault(); ev.stopPropagation(); fechar(); } });
     W.visualViewport?.addEventListener('resize', altura);
     W.addEventListener('resize', altura);
   }
@@ -137,12 +141,38 @@
     desenhar();
   }
 
-  function ver(blob, name) {
-    if (!blob) return;
+  /** Abre já a aba do PDF (precisa ser dentro do toque, senão o navegador bloqueia). */
+  function preAbrir() {
+    if (W.pdfGuardado == null || W.PDF_PAGINA) return null;
+    const id = W.pdfGuardado.novoId();
+    let w = null;
+    try { w = W.open('pdf.html?id=' + encodeURIComponent(id), '_blank'); } catch (_) { w = null; }
+    if (!w) return null;
+    try { w.opener = null; } catch (_) {}
+    return {id, w};
+  }
+  function cancelarAba(aba) { try { aba?.w?.close(); } catch (_) {} }
+  function abrirAba(blob, nome, aba) {
+    aba = aba?.w ? aba : preAbrir();
+    if (!aba) return false;
+    W.pdfGuardado.guardar(aba.id, blob, nome).catch(e => console.warn('pdf-guardado', e));
+    // Também manda por mensagem: serve quando o aparelho não deixa guardar (aba anônima, por exemplo).
+    let n = 0;
+    const t = setInterval(() => {
+      if (++n > 25 || aba.w.closed) return clearInterval(t);
+      try { aba.w.postMessage({pdfId: aba.id, blob, nome}, location.origin); } catch (_) { clearInterval(t); }
+    }, 400);
+    return true;
+  }
+
+  function ver(blob, name, opt) {
+    if (!blob) { if (opt?.w) cancelarAba(opt); return; }
+    const pagina = !!(opt?.pagina || W.PDF_PAGINA);
+    if (!pagina && abrirAba(blob, String(name || 'relatorio.pdf'), opt)) return;
     montar();
     if (atual) URL.revokeObjectURL(atual.url);
     const nome = String(name || 'relatorio.pdf');
-    atual = {blob, name: nome, url: URL.createObjectURL(blob), zoom: 1, kb: Math.max(1, Math.round(blob.size / 1024)), foco: D.activeElement};
+    atual = {blob, name: nome, url: URL.createObjectURL(blob), zoom: 1, kb: Math.max(1, Math.round(blob.size / 1024)), foco: D.activeElement, pagina};
     const share = podeCompartilhar(atual) ? '<button type="button" class="pdfv-b" data-pdfv="share" aria-label="Compartilhar o PDF">📤 <span>Compartilhar</span></button>' : '';
     ov.innerHTML = `<div class="pdfv-bar">
         <span class="pdfv-ic" aria-hidden="true">PDF</span>
@@ -150,13 +180,13 @@
         <span class="pdfv-zoom"><button type="button" class="pdfv-b" data-pdfv="menos" aria-label="Diminuir">−</button><button type="button" class="pdfv-b" data-pdfv="mais" aria-label="Aumentar">+</button></span>
         <a class="pdfv-b" href="${atual.url}" download="${esc(nome)}" aria-label="Baixar o PDF">⬇️ <span>Baixar</span></a>
         ${share}
-        <button type="button" class="pdfv-b main" data-pdfv="fechar" aria-label="Fechar o PDF">✕ <span>Fechar</span></button>
+        ${pagina ? '<a class="pdfv-b main" href="./" data-pdfv="site" aria-label="Voltar ao site">↩ <span>Site</span></a>' : '<button type="button" class="pdfv-b main" data-pdfv="fechar" aria-label="Fechar o PDF">✕ <span>Fechar</span></button>'}
       </div>
       <div class="pdfv-pages"></div>`;
     ov.hidden = false;
     D.body.classList.add('pdfv-open');
     altura();
-    setTimeout(() => ov.querySelector('[data-pdfv="fechar"]')?.focus({preventScroll: true}), 40);
+    setTimeout(() => ov.querySelector('[data-pdfv="fechar"],[data-pdfv="site"]')?.focus({preventScroll: true}), 40);
     desenhar();
   }
 
@@ -175,6 +205,8 @@
   }
 
   W.verPdf = ver;
+  W.preAbrirPdf = preAbrir;
+  W.cancelarAbaPdf = cancelarAba;
   W.fecharPdf = fechar;
   W.pdfViewerAberto = () => !!(ov && !ov.hidden);
 })();

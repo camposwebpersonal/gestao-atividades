@@ -195,13 +195,15 @@ window.planoResponsaveis = planoId => {
 };
 
 window.planoDocumento = async id => {
+  // A aba do PDF é aberta já no toque (depois do await o navegador bloquearia a aba nova).
+  const aba = window.preAbrirPdf?.() || null;
   toast('Abrindo o PDF completo…', 'info', 3000);
   const {data, error} = await supabase.rpc('pms_plano_documento', {p_id: id});
-  if (error || !data?.base64) return toast(error?.message || 'O PDF não foi encontrado.', 'error', 7000);
+  if (error || !data?.base64) { window.cancelarAbaPdf?.(aba); return toast(error?.message || 'O PDF não foi encontrado.', 'error', 7000); }
   const bin = atob(data.base64), bytes = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
   const blob = new Blob([bytes], {type: data.mime || 'application/pdf'}), nome = data.nome || 'plano-anual.pdf';
-  // Abre dentro do site (js/pdf-viewer.js): sem aba "blob:" que fica para trás em branco no celular.
-  if (window.verPdf) return window.verPdf(blob, nome);
+  // Abre em outra aba que continua mostrando o PDF se o navegador reabrir a aba (js/pdf-viewer.js).
+  if (window.verPdf) return window.verPdf(blob, nome, aba);
   const url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 120000);

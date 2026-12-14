@@ -237,6 +237,18 @@ function filtroTexto(p, c, comPeriodo = false) {
   return [comPeriodo && p.per && p.per.code !== 'tudo' ? 'Período: ' + p.per.label : '', condicoesLabel(uniq), filtrosLabel(f)].filter(Boolean).join(' · ');
 }
 
+// Pediu PDF: só uma linha curta e o PDF logo abaixo, sem o quadro do resumo antes (Ricardo, 14/12/2026: "diminuir a poluição visual").
+// A resposta já é o cartão "Preparando o PDF…", que vira o cartão do arquivo quando o PDF fica pronto.
+// "info" é uma linha só com o filtro e os números (o filtro sempre à vista, como no topo do PDF).
+function avisoPdf(nome, info = '') {
+  return `<div class="ajr-res ajr-res--pdf"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">📄</span><div><small>PDF</small><h4>Preparando o PDF de ${esc(nome)}…</h4></div></div>${info}<span class="ajr-typing" aria-label="Preparando"><i></i><i></i><i></i></span></div>`;
+}
+const infoPdf = (filtro, resto) => `<p class="ajr-rel-filtro ajr-pdf-info">${filtro ? `🎯 <b>Filtro:</b> ${esc(filtro)} · ` : ''}${resto}</p>`;
+/** O primeiro PDF usa a própria mensagem da resposta (com a linha do filtro); os seguintes chegam em mensagens novas. */
+function reusa(el, api, info = '') {
+  let usado = !el;
+  return {...api, say: h => { if (!usado) { usado = true; el._pdfInfo = info; return el; } return api.say(h); }};
+}
 function montar(p) {
   const gids = gruposDo(p);
   if (!gids.length) return perguntarLugar({...p, alvo: null}, 'Não achei grupos seus nesse lugar.');
@@ -275,12 +287,15 @@ function montar(p) {
   html += `<p class="ajr-small ajr-rel-dica">Dica: escreva também o período ou a situação. Ex.: <b>“pendentes de novembro”</b>.</p></div>`;
   const querPdf = p.fmt === 'p' || p.fmt === 'a';
   if (!c.total || !querPdf) return {html, after: null, dados: c};
-  if (!varios) return {html, after: (card, api) => pdf(k, gids[0], api), dados: c};
+  const info = infoPdf(filtro, `${esc(sub)} · <b>${plural(c.total, 'pedido', 'pedidos')}</b>`);
+  const curto = avisoPdf(varios ? titulo(p, gids) : nomeGrupo(gids[0]), info);
+  if (!varios) return {html: curto, after: (card, api) => pdf(k, gids[0], reusa(card, api, info)), dados: c};
   // Pediu PDF de vários grupos: entrega aqui mesmo os PDFs dos que têm pedidos (os 5 com mais pendências).
   const por = new Map();
   c.lista.forEach(x => { const o = por.get(x.g) || {t: 0, w: 0}; o.t++; if (!x.done) o.w++; por.set(x.g, o); });
   const alvos = [...por.entries()].sort((a, b) => b[1].w - a[1].w || b[1].t - a[1].t).map(([g]) => g);
-  return {html, dados: c, after: async (card, api) => {
+  return {html: curto, dados: c, after: async (card, api0) => {
+    const api = reusa(card, api0, info);
     for (const g of alvos.slice(0, 5)) await pdf(k, g, api);
     if (alvos.length > 5) api.say(`<div class="ajr-res ajr-res--info"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">📄</span><div><small>PDF</small><h4>Entreguei os 5 grupos com mais pedidos aguardando</h4></div></div><p>Os outros ${alvos.length - 5} têm o botão <b>📄 PDF</b> na lista acima.</p></div>`);
   }};
@@ -331,7 +346,11 @@ function pocosRel(p, gid) {
   acts.push(`<button type="button" class="ajr-btn soft" data-rel="abrir" data-g="${esc(gid)}">📁 Abrir os poços</button>`);
   html += `<div class="ajr-actions">${acts.join('')}</div><p class="ajr-small ajr-rel-dica">Dica: dá para juntar filtros. Ex.: <b>“poços executados e não pagos de novembro”</b>.</p></div>`;
   const querPdf = (p.fmt === 'p' || p.fmt === 'a') && lista.length;
-  return {html, dados: {total: lista.length, conds, lista}, after: querPdf ? (card, api) => pdf(k, gid, api) : null};
+  if (querPdf) {
+    const info = infoPdf(filtro || 'Todas as perfurações', `<b>${plural(lista.length, 'perfuração', 'perfurações')}</b>`);
+    return {html: avisoPdf(nomeGrupo(gid), info), dados: {total: lista.length, conds, lista}, after: (card, api) => pdf(k, gid, reusa(card, api, info))};
+  }
+  return {html, dados: {total: lista.length, conds, lista}, after: null};
 }
 
 // ── o PDF do site, entregue no chat ───────────────────────────
@@ -396,6 +415,7 @@ async function entregar(api, nome, gerar, tentar, onde) {
   let cap = null, erro = null;
   try { cap = await gerar(); } catch (e) { erro = e; console.error('ajuda-relatorio', e); }
   const card = box.querySelector('.ajr-card') || box;
+  const info = box._pdfInfo || '';
   if (!cap) {
     card.innerHTML = `<div class="ajr-res ajr-res--warn"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">⚠️</span><div><small>PDF</small><h4>Não consegui montar o PDF agora</h4></div></div>
       <p>${erro ? 'O gerador de PDF ainda não carregou. Espere alguns segundos e toque de novo.' : 'Nenhum PDF foi gerado.'} Você também pode gerar ${onde}, em <b>📄 PDF</b>.</p>
@@ -408,7 +428,7 @@ async function entregar(api, nome, gerar, tentar, onde) {
   while (urls.length > 12) URL.revokeObjectURL(urls.shift());
   const kb = Math.max(1, Math.round(cap.blob.size / 1024));
   const podeComp = (() => { try { return !!(navigator.canShare && navigator.canShare({files: [new File([cap.blob], cap.name, {type: 'application/pdf'})]})); } catch (_) { return false; } })();
-  card.innerHTML = `<div class="ajr-res ajr-res--pdf"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">📄</span><div><small>PDF PRONTO</small><h4>Seu PDF de ${esc(nome)} está aqui</h4></div></div>
+  card.innerHTML = `<div class="ajr-res ajr-res--pdf"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">📄</span><div><small>PDF PRONTO</small><h4>Seu PDF de ${esc(nome)} está aqui</h4></div></div>${info}
     <div class="ajr-file"><span class="ajr-file-ic" aria-hidden="true">PDF</span><span class="ajr-file-txt"><b>${esc(cap.name)}</b><small>Com o timbre da Prefeitura · ${kb} KB</small></span></div>
     <div class="ajr-actions"><button type="button" class="ajr-btn" data-rel="ver">👁️ Ver o PDF</button><a class="ajr-btn soft" href="${url}" download="${esc(cap.name)}" data-rel-link="1">⬇️ Baixar</a>${podeComp ? `<button type="button" class="ajr-btn soft" data-rel="share" data-u="${urls.length - 1}">📤 Compartilhar</button>` : ''}</div></div>`;
   card._pdf = cap;
@@ -424,7 +444,7 @@ export function click(btn, api) {
   if (a === 'cpdf' || a === 'epdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return a === 'cpdf' ? contasPdf(k, g, api) : estoquePdf(g, api); }
   if (a === 'pergunta') { const q = btn.dataset.q; if (q && api.ask) api.ask(q); return; }
   if (a === 'ver') {
-    // Abre por cima do site (js/pdf-viewer.js): nada de aba "blob:" esquecida em branco no celular.
+    // Abre em outra aba (pdf.html, js/pdf-viewer.js) com o PDF guardado no aparelho: reabrir a aba mostra o PDF.
     const cap = btn.closest('.ajr-card')?._pdf;
     if (!cap) return;
     if (W.verPdf) return W.verPdf(cap.blob, cap.name);
@@ -519,7 +539,11 @@ function contasRel(p) {
     <div class="ajr-actions">${res.map(x => `<button type="button" class="ajr-btn" data-rel="cpdf" data-k="${k}" data-g="${esc(x.g.id)}">📄 PDF${res.length > 1 ? ' · ' + esc(x.g.name) : ' com o timbre'}</button>`).join('')}<button type="button" class="ajr-btn soft" data-rel="contas">🧾 Abrir Contas</button></div>
     <p class="ajr-small ajr-rel-dica">Dica: diga também o tipo e o período. Ex.: <b>“contas de luz a pagar de novembro”</b>.</p></div>`;
   const auto = p.fmt !== 't';
-  return {html, after: auto ? async (card, api) => { for (const x of res.slice(0, 3)) await contasPdf(k, x.g.id, api); } : null};
+  if (auto) {
+    const info = infoPdf('', `${esc(sub)} · <b>${plural(tot.qtd, 'conta', 'contas')}</b> · ${real(tot.pago)} pagos · ${real(pend)} a pagar`);
+    return {html: avisoPdf(nomeQ, info), after: async (card, api0) => { const api = reusa(card, api0, info); for (const x of res.slice(0, 3)) await contasPdf(k, x.g.id, api); }};
+  }
+  return {html, after: null};
 }
 
 function semContas(p, o, gs, nomeQ, sub) {

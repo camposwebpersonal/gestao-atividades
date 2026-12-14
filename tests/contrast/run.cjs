@@ -16,7 +16,7 @@ async function boot(browser, {width: w = width, seed = null, tz = undefined} = {
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   page.on('dialog', d => d.dismiss().catch(() => {}));
-  await page.route('**/*', route => {
+  await ctx.route('**/*', route => {
     const url = route.request().url();
     if (url.includes('esm.sh/@supabase') || url.includes('/js/vendor/supabase-js.mjs')) return route.fulfill({contentType: 'application/javascript', path: DIR + '/fake-supabase.js'});
     if (LIBS && url.includes('leaflet') && url.includes('/dist/')) return route.fulfill({path: LIBS + 'leaflet/dist/' + url.split('/dist/')[1].split('?')[0]});

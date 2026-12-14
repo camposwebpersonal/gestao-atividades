@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#0c2f45">
+<meta name="robots" content="noindex">
+<title>PDF · Gestão de Atividades</title>
+<link rel="icon" type="image/png" sizes="192x192" href="img/logo_sertania-icon-192.png">
+<style>
+html,body{margin:0;height:100%;background:#e9eef2;color:#0c2f45;font:600 15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.pdfp{min-height:100%;display:grid;place-items:center;padding:20px;box-sizing:border-box}
+.pdfp-msg{max-width:420px;padding:22px;border-radius:16px;background:#ffffff;color:#0c2f45;text-align:center;box-shadow:0 4px 18px rgba(12,47,69,.12)}
+.pdfp-msg h1{margin:0 0 6px;font-size:18px;color:#0c2f45}
+.pdfp-msg p{margin:0;color:#334e60}
+.pdfp-b{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;margin-top:14px;padding:0 16px;border-radius:12px;background:#0c2f45;color:#ffffff;font:800 15px/1 system-ui,sans-serif;text-decoration:none}
+.pdfp-b:focus-visible{outline:3px solid #0b5f94;outline-offset:2px}
+.pdfp-load{width:34px;height:34px;margin:0 auto 10px;border-radius:50%;border:4px solid #cfe1ea;border-top-color:#0b5f94;animation:pdfp-g .9s linear infinite}
+@keyframes pdfp-g{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.pdfp-load{animation:none}}
+</style>
+</head>
+<body>
+<main class="pdfp" id="pdfp" aria-live="polite"><div class="pdfp-msg"><div class="pdfp-load" aria-hidden="true"></div>Abrindo o PDF…</div></main>
+<script src="js/pdf-guardado.js?v=d9253832" defer></script>
+<script src="js/pdf-viewer.js?v=78ce9aed" defer></script>
+<script src="js/pdf-pagina.js?v=d1ec3fca" defer></script>
+</body>
+</html>

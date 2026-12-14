@@ -1,8 +1,9 @@
-const CACHE_NAME = 'gestao-pms-v386';
-// assets-hash: 6d57354e48be (gerado por tools/stamp-versions.mjs — não editar)
+const CACHE_NAME = 'gestao-pms-v387';
+// assets-hash: 09231c7ca0cb (gerado por tools/stamp-versions.mjs — não editar)
 const STATIC_ASSETS = [
   'index.html',
   'login.html',
+  'pdf.html',
   'system/index.html',
   'system/cartao.html',
   'system/pagar.html',
@@ -152,6 +153,8 @@ const STATIC_ASSETS = [
   'js/anexos.js',
   'js/site-facil.js',
   'js/pdf-viewer.js',
+  'js/pdf-guardado.js',
+  'js/pdf-pagina.js',
   'js/ajuda-robo.js',
   'js/ajuda-relatorio.js',
   'js/bot-periodo.js',
@@ -190,7 +193,7 @@ const REF_RE = /["'`(]((?:\.{1,2}\/|\/)?[A-Za-z0-9_@][A-Za-z0-9_@./-]*\.(?:m?js|
 async function guardarSiteCompleto() {
   const assets = await caches.open(ASSET_CACHE);
   const usados = new Set();
-  const fila = ['index.html', 'login.html'].map(p => new URL(p, SCOPE).href);
+  const fila = ['index.html', 'login.html', 'pdf.html'].map(p => new URL(p, SCOPE).href);
   const vistos = new Set(fila);
   let falhas = 0;
   const lerRefs = (texto, base) => {
