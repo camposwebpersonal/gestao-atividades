@@ -5,7 +5,7 @@
 // A leitura da frase é a mesma do bot do Telegram: js/bot-periodo.js é gerado de
 // supabase/functions/telegram-bot/periodo.ts por tools/robo-periodo.mjs.
 // Acesso: só os grupos que o login da pessoa abre (lista vem de ajudaRobo._acesso()).
-import {lerPeriodo, lerFiltros, lerFormato, acharAlvo, palavrasChave, norm, br, filtrosLabel, lerCondicoes, condicoesLabel} from './bot-periodo.js?v=ab75a691';
+import {lerPeriodo, lerFiltros, lerFormato, acharAlvo, palavrasChave, norm, br, filtrosLabel, lerCondicoes, condicoesLabel} from './bot-periodo.js?v=9511f9fb';
 
 const W = globalThis;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

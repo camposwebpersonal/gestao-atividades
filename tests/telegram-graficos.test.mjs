@@ -31,6 +31,7 @@ assert.match(g.resto, /extintores/);
 assert.equal(lerGrafico('barras por bairro do saneamento').dim, 'campo');
 assert.equal(lerGrafico('barras por bairro do saneamento').campo, 'bairro');
 assert.equal(lerGrafico('gráfico de colunas mês a mês').dim, 'mes');
+// título com a palavra certa ("responsável", "lugar")
 assert.equal(lerGrafico('pizza só dos pendentes por espaço').so, true);
 assert.ok(lerGrafico('gráfico do valor das contas por tipo').valor);
 
@@ -198,7 +199,7 @@ assert.match(nomeArquivoGrafico(dd), /^Grafico_.*\.pdf$/);
   for (const ped of ['ranking dos lugares que mais gastam com água', 'gráfico dos prédios que mais gastam', 'quais locais gastam mais com luz em gráfico']) {
     assert.ok(ehPedidoGrafico(ped), ped);
     const r = await montarGrafico(db2, G, ped, NOW); assert.ok(r.ok, ped);
-    assert.equal(r.dados.dim, 'local', ped + ' → ' + r.dados.dim); assert.ok(r.dados.valor, ped);
+    assert.equal(r.dados.dim, 'local', ped + ' → ' + r.dados.dim); assert.ok(r.dados.valor, ped); assert.doesNotMatch(r.dados.titulo, /lugare|predio |locai/, r.dados.titulo);
   }
   // um tipo só ("contas de água"): separa por lugar, não por tipo (daria uma barra só)
   d3 = (await montarGrafico(db2, G, 'gráfico das contas de água', NOW)).dados;
@@ -220,6 +221,10 @@ dd = (await montarGrafico(db, G, 'barras dos lançamentos por espaço e secretar
 assert.equal(dd.dim, 'espaco'); assert.deepEqual([...new Set(dd.cats.map(c => c.pai))], ['INFRAESTRUTURA', 'SAÚDE', 'DEFESA CIVIL']);
 pdf(dd, '8-espacos-por-secretaria');
 
+// títulos com a palavra certa, com acento e no singular
+for (const [ped, re] of [['barras dos lançamentos por responsável', /por responsável$/], ['barras dos lançamentos por responsavel', /por responsável$/], ['barras dos lançamentos por espaço', /por espaço$/], ['barras dos lançamentos por espacos', /por espaço$/]]) {
+  const r = await montarGrafico(db, G, ped, NOW); assert.ok(r.ok, ped); assert.match(r.dados.titulo, re, ped + ' → ' + r.dados.titulo);
+}
 // texto sempre legível sobre as cores (branco no escuro, escuro no claro)
 assert.deepEqual(textoSobre([30, 128, 84]), [255, 255, 255]);
 assert.notDeepEqual(textoSobre([230, 165, 50]), [255, 255, 255]);

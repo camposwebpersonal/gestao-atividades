@@ -44,6 +44,10 @@ const lerDim = (w: string): {dim: Dim | null; campo?: string} => {
 };
 
 /** Lê forma, "por X", valor e rótulos; devolve o texto que sobra para achar o alvo e o período. */
+const ACENTO: Record<string, string> = {responsavel: 'responsável', predio: 'prédio', espaco: 'espaço', situacao: 'situação', mes: 'mês', regiao: 'região', servico: 'serviço', orgao: 'órgão'};
+/** "lugares" → "lugar", "responsavel" → "responsável": como a palavra aparece no título */
+const rotulo = (w: string) => SINGULAR[w] || ACENTO[w] || ((x: string) => ACENTO[x] || x)(w.replace(/oes$/, 'ao').replace(/res$/, 'r').replace(/s$/, ''));
+const SINGULAR: Record<string, string> = {lugares: 'lugar', locais: 'local', localidades: 'localidade', predios: 'prédio', comunidades: 'comunidade', escolas: 'escola', unidades: 'unidade', setores: 'setor', fornecedores: 'fornecedor', empresas: 'empresa', responsaveis: 'responsável', equipes: 'equipe', espacos: 'espaço', grupos: 'grupo', tipos: 'tipo', bairros: 'bairro'};
 export function lerGrafico(txt: string): PedidoGrafico {
   let n = ' ' + norm(txt) + ' ';
   const formas: Forma[] = [];
@@ -72,7 +76,7 @@ export function lerGrafico(txt: string): PedidoGrafico {
   if (!dim && / (mes a mes|evolucao|ao longo d[oa]s? meses|por mes|mensal) /.test(n)) dim = 'mes';
   if (!dim && / (das|de todas as|entre as) secretarias /.test(n)) dim = 'secretaria';
   // "ranking dos lugares que mais gastam", "quais prédios gastam mais": o substantivo já diz como separar
-  if (!dim) { const m3 = n.match(/ (?:dos|das|os|as|quais|qual|entre os|entre as|nos|nas) (lugares|locais|localidades|predios|comunidades|escolas|unidades|setores|fornecedores|empresas|responsaveis|equipes|espacos|grupos|tipos|bairros) /); if (m3) { const r3 = lerDim(m3[1]); if (r3.dim) { dim = r3.dim; campo = r3.campo; palavra = m3[1]; } } }
+  if (!dim) { const m3 = n.match(/ (?:dos|das|os|as|quais|qual|entre os|entre as|nos|nas) (lugares|locais|localidades|predios|comunidades|escolas|unidades|setores|fornecedores|empresas|responsaveis|equipes|espacos|grupos|tipos|bairros) /); if (m3) { const r3 = lerDim(m3[1]); if (r3.dim) { dim = r3.dim; campo = r3.campo; palavra = SINGULAR[m3[1]] || m3[1]; } } }
   if (!dim && formas.includes('linha')) dim = 'mes'; // linha é a evolução no tempo
   const valor = / (valor(es)?|gastos?|gasto total|custos?|reais|quanto (custou|custaram|gastou|gastamos|pagamos|deu)|soma|somatorio|dinheiro|gastam|gastaram|gastou|gasta|custam|custaram|custa|consome|consomem) /.test(n);
   const femininas = / (demandas?|solicitac[a-z]*|ocorrencias?|requisic[a-z]*|contas?|faturas?) /.test(n);
@@ -321,7 +325,7 @@ export async function montarGrafico(db: any, grupos: Grupo[], txt: string, now =
   // a tabela com os números entra sempre (é o "quantitativo" do gráfico), menos quando já é só tabela
   if (!formas.includes('tabela')) formas.push('tabela');
   // o rótulo repete a palavra do pedido ("localidade", "secretaria") quando ela é a mesma coisa
-  const palavraDe = (dd: Dim, w?: string, pd?: Dim | null) => (w && pd && (pd === dd || (pd === 'campo' && dd === 'local') || (pd === 'secretaria' && dd === 'setor') || (pd === 'categoria' && dd === 'setor')) ? w.replace(/s$/, '').replace(/oe$/, 'ao').replace(/^secretaria$/, 'secretaria') : '');
+  const palavraDe = (dd: Dim, w?: string, pd?: Dim | null) => (w && pd && (pd === dd || (pd === 'campo' && dd === 'local') || (pd === 'secretaria' && dd === 'setor') || (pd === 'categoria' && dd === 'setor')) ? rotulo(w) : '');
   const dimLabel = D === 'campo' ? campoLabel : (palavraDe(D, pg.palavra, pg.dim) || DIM_LABEL[D]) + (D2 ? ` e ${palavraDe(D2, pg.palavra2, pg.dim2) || DIM_LABEL[D2]}` : '');
   const titulo = D === 'situacao' ? `${titulo0} · ${series.map(s => s.label.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' e $1')}` : `${titulo0} por ${dimLabel}`;
   const filtros = [f.resp ? `Responsável: ${f.resp.toUpperCase()}` : '', f.busca ? `Com “${f.busca}”` : '', f.campo && f.valor ? `${f.campo}: “${f.valor}”` : '', f.tipo && contas ? `Tipo: ${f.tipo}` : '', f.sit && pg.so ? `Só ${series.find(s => s.k === (f.sit === 'late' ? 'late' : f.sit === 'done' ? 'done' : 'pend'))?.label.toLowerCase() || ''}` : ''].filter(Boolean).join(' · ');

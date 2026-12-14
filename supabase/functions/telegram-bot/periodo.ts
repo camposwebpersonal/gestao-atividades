@@ -187,7 +187,12 @@ export function lerFiltros(texto: string): {f: Filtro; resto: string} {
   if (r && r[1].trim().length >= 2) { f.resp = r[1].trim(); n = n.replace(r[0], ' '); }
   const b = !f.busca && n.match(RE_BUSCA);
   if (b && b[1].trim().length >= 2) { f.busca = b[1].trim(); n = n.replace(b[0], ' '); }
-  if (/ (nao conclu[a-z]*|nao pag[oa]s?|a pagar|em aberto|pendentes?|aguardando|abert[oa]s?) /.test(n)) f.sit = 'pend';
+  // "pagas e a pagar", "concluídos e pendentes": as duas situações juntas = todas (sem filtro)
+  const RE_PEND = / (nao conclu[a-z]*|nao pag[oa]s?|a pagar|em aberto|pendentes?|aguardando|abert[oa]s?) /;
+  const semPend = n.replace(/ nao (conclu[a-z]*|pag[oa]s?|finalizad[oa]s?|resolvid[oa]s?) /g, ' ').replace(/ a pagar /g, ' ');
+  const ambas = RE_PEND.test(n) && / (conclu[a-z]*|finalizad[oa]s?|resolvid[oa]s?|pag[oa]s?|quitad[oa]s?) /.test(semPend);
+  if (ambas) { /* todas */ }
+  else if (RE_PEND.test(n)) f.sit = 'pend';
   else if (/ (atrasad[oa]s?|vencid[oa]s?|prazo vencido|em atraso|recarga|recarregar) /.test(n)) f.sit = 'late';
   else if (/ em andamento /.test(n)) f.sit = 'doing';
   else if (/ (conclu[a-z]*|finalizad[oa]s?|resolvid[oa]s?|pag[oa]s?|quitad[oa]s?|em dia) /.test(n)) f.sit = 'done';
