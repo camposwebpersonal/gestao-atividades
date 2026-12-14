@@ -105,6 +105,7 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
   await page.click('#modal-ov .modal-actions .btn-save');
   await page.waitForFunction(() => window.S.items.filter(i => i.atividade_id === 'mu-at').length === 2);
   assert.equal(await cadCount(), 3, 'ficha nova em Mulheres cadastradas');
+  assert.equal(await page.evaluate(() => { const ids = window.S.items.map(i => i.id); return ids.length - new Set(ids).size; }), 0, 'a mesma ficha apareceu duas vezes na lista');
   const nova = await page.evaluate(() => { const i = window.S.items.find(x => x.description === 'SICRANA NOVA TESTE' && x.atividade_id === 'mu-cad'); const e = typeof i.extra_fields === 'string' ? JSON.parse(i.extra_fields) : i.extra_fields || {}; return {id: i.id, cpf: e.CPF || i.CPF, nasc: e['Data de nascimento'] || i['Data de nascimento'], tok: e.mulher_token || i.mulher_token}; });
   assert.equal(nova.cpf, '999.888.777-66'); assert.equal(nova.nasc, '2000-01-31'); assert.ok(String(nova.tok).length >= 30, 'token do QR');
   assert.ok((await atend()).some(a => a.d === 'SICRANA NOVA TESTE' && a.m === nova.id), 'atendimento ligado à ficha nova');
