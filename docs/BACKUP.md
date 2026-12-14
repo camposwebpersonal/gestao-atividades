@@ -18,10 +18,17 @@ uma cópia completa do site e guarda no Dropbox. Roda sozinho, sem gastar nada.
 | Arquivo | Conteúdo |
 |---|---|
 | `banco.tar.gz` | `roles.sql` (papéis), `schema.sql` (tabelas, funções, regras de acesso), `data.sql` (todos os dados, inclusive os logins de `auth.users`) e `contagens.tsv` (linhas por tabela) |
-| `arquivos.tar.gz` | Fotos e arquivos dos buckets públicos do Storage (`gestao-imagens`, `notice-assets`) |
+| `arquivos.tar.gz` | Fotos e anexos do Storage: buckets públicos (`gestao-imagens`, `notice-assets`) e privados (`anexos`, `contas-comprovantes`) |
 | `codigo.zip` | O código do site (este repositório) no dia da cópia, inclusive as Edge Functions |
 | `LEIA-ME.md` | Este guia |
 | `SHA256SUMS.txt` | Impressões digitais dos arquivos, para conferir que não se corromperam |
+
+**Anexos privados:** os buckets privados não têm endereço público. O fluxo grava no banco o hash de
+uma senha aleatória de uso único (tabela `backup_tokens`, migração `20261214071800_backup_tokens.sql`) e
+chama a Edge Function `backup-arquivos` com ela; a função confere a senha, apaga e devolve links
+assinados de 30 minutos. Nenhuma chave extra. A função precisa estar publicada com
+`verify_jwt` desligado (ela faz a própria conferência):
+`supabase functions deploy backup-arquivos --no-verify-jwt`.
 
 **Não entram** (anote em lugar seguro): os segredos das Edge Functions (token do Telegram,
 WhatsApp etc.), as configurações de login do Supabase (e-mail SMTP, URLs de retorno) e as chaves
@@ -76,7 +83,8 @@ O jeito mais simples: peça ao Claude "restaure o backup de AAAA-MM-DD". Para fa
    rode sem `--single-transaction` e sem `ON_ERROR_STOP` e confira as contagens com
    `banco/contagens.tsv`. Para testar sem tocar em nada, há o script
    `tools/backup/conferir-restauracao.sh banco`, que restaura num Supabase local (Docker).
-3. **Fotos.** Com os buckets criados como públicos e com o mesmo nome, envie o conteúdo de
+3. **Fotos e anexos.** Crie os buckets com o mesmo nome e o mesmo tipo (`gestao-imagens` e
+   `notice-assets` públicos; `anexos` e `contas-comprovantes` privados) e envie o conteúdo de
    `arquivos/<bucket>/` para cada bucket (painel do Supabase → Storage, ou
    `supabase storage cp -r arquivos/gestao-imagens ss:///gestao-imagens --remote=REF_DO_PROJETO`).
 4. **Código.** O site continua no GitHub; `codigo.zip` é a cópia de reserva. Republique as Edge

@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
-"""Baixa as fotos e arquivos dos buckets PÚBLICOS do Supabase Storage.
+"""Baixa as fotos e arquivos do Supabase Storage para o backup.
 
-  baixar_arquivos.py <ref do projeto> <lista.tsv> <pasta de destino>
+  baixar_arquivos.py publicos <ref do projeto> <lista.tsv> <pasta de destino>
+      lista.tsv: bucket<TAB>nome (buckets públicos, vinda de storage.objects)
+  baixar_arquivos.py privados <resposta.json> <pasta de destino>
+      resposta.json: {"arquivos":[{"bucket","name","url"}]} da Edge Function backup-arquivos
+      (links assinados de curta duração para os buckets privados, ex.: anexos)
 
-lista.tsv: bucket<TAB>nome do objeto (uma linha por arquivo), vinda de storage.objects.
-Grava em <destino>/<bucket>/<nome>. Não imprime nomes de arquivos (o log do GitHub é público).
+Grava em <destino>/<bucket>/<nome>. Não imprime nomes nem links (o log do GitHub é público).
+Se algum arquivo falhar, avisa no log e o resto do backup segue.
 """
-import os, sys, time, urllib.error, urllib.parse, urllib.request
+import json, os, sys, time, urllib.error, urllib.parse, urllib.request
 
-def main(ref, lista, dest):
-    base = f"https://{ref}.supabase.co/storage/v1/object/public/"
+
+def baixar(itens, dest):
     ok = fail = 0
-    with open(lista, encoding="utf-8") as f:
-        rows = [l.rstrip("\n").split("\t", 1) for l in f if l.strip()]
-    for bucket, name in rows:
-        if name.startswith("/") or ".." in name.split("/"):
+    for bucket, name, url in itens:
+        if not url or not name or name.startswith("/") or ".." in name.split("/") or "/" in bucket:
             fail += 1
             continue
         out = os.path.join(dest, bucket, name)
         os.makedirs(os.path.dirname(out), exist_ok=True)
-        url = base + urllib.parse.quote(bucket) + "/" + urllib.parse.quote(name)
         for attempt in range(3):
             try:
                 with urllib.request.urlopen(url, timeout=120) as r, open(out, "wb") as w:
@@ -37,9 +38,33 @@ def main(ref, lista, dest):
                     time.sleep(3)
     print(f"arquivos baixados: {ok}; falharam: {fail}")
     if fail:
-        print(f"::warning::{fail} arquivo(s) do Storage não puderam ser baixados.")
+        print(f"::warning::{fail} arquivo(s) do Storage não puderam ser baixados; o resto do backup segue.")
+
+
+def publicos(ref, lista, dest):
+    base = f"https://{ref}.supabase.co/storage/v1/object/public/"
+    itens = []
+    with open(lista, encoding="utf-8") as f:
+        for l in f:
+            if l.strip():
+                bucket, name = l.rstrip("\n").split("\t", 1)
+                itens.append((bucket, name, base + urllib.parse.quote(bucket) + "/" + urllib.parse.quote(name)))
+    baixar(itens, dest)
+
+
+def privados(resposta, dest):
+    with open(resposta, encoding="utf-8") as f:
+        data = json.load(f)
+    if "arquivos" not in data:
+        sys.exit("::error::A função backup-arquivos não devolveu a lista de arquivos.")
+    baixar([(a.get("bucket", ""), a.get("name", ""), a.get("url")) for a in data["arquivos"]], dest)
+
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    a = sys.argv[1:]
+    if a[:1] == ["publicos"] and len(a) == 4:
+        publicos(*a[1:])
+    elif a[:1] == ["privados"] and len(a) == 3:
+        privados(*a[1:])
+    else:
         sys.exit(__doc__)
-    main(*sys.argv[1:])

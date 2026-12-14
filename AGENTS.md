@@ -875,7 +875,7 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 ## Backup semanal no Dropbox (13/12/2026)
 
 - `.github/workflows/backup-dropbox.yml` + `tools/backup/`: banco (supabase db dump: papéis, estrutura, dados),
-  fotos dos buckets públicos e código vão para o Dropbox do usuário (app folder, pasta AAAA-MM-DD, 8 cópias).
+  fotos e anexos (buckets públicos e privados, via função backup-arquivos) e código vão para o Dropbox do usuário (app folder, pasta AAAA-MM-DD, 8 cópias).
   Depois o fluxo baixa o banco do Dropbox, restaura num Supabase local e confere linhas por tabela.
 - Guia completo e restauração: `docs/BACKUP.md`. Segredos só em GitHub Actions secrets; repo público, então
   o log não pode mostrar dados, nomes de arquivos ou segredos.
