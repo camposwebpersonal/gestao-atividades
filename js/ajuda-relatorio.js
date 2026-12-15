@@ -668,7 +668,7 @@ export function gruposContrato() {
 function ehPedidoSeguro(texto, n, forte, alvo) {
   if (!SEGURO.test(n) || SEG_CONTA.test(n)) return false;
   const SV = W.segurosVig;
-  if (!SV || !(forte || SITUACAO.test(n) || SV.lerSituacao(texto) || / (apolices?|vigencias?) /.test(n))) return false;
+  if (!SV || !(forte || SITUACAO.test(n) || SV.lerSituacao(texto) || / (apolices?|vigencias?|frotas?|veiculos?|carros?) /.test(n) || /^ *seguros? /.test(n))) return false;
   const gs = gruposSeguro();
   if (!gs.length) return false;
   // "veículos da educação sem seguro": é o campo SEGURO do próprio grupo, não as apólices.
