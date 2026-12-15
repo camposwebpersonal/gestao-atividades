@@ -81,6 +81,7 @@ jobs:
             run W=$w node tests/anexos.browser.cjs
             run W=$w node tests/ajuda-robo.browser.cjs
             run W=$w node tests/mulher-atendimentos.browser.cjs
+            run W=$w node tests/sala-lilas.browser.cjs
           done
           run W=768 node tests/ajuda-robo.browser.cjs   # tablet
           run W=390 node tests/offline-campo.browser.cjs   # campo sem internet

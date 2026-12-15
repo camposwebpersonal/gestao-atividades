@@ -33,6 +33,7 @@
   window.mulherModoClassicoReset = () => { classico = false; };
 
   const ESPACOS = [
+    [/sala lilas/, '🟣', 'Notificações compulsórias e encaminhamentos', 'lilac', true],
     [/cadastrad|mulher_cadastro/, '👩', 'Fichas, ocorrências e PDF com QR', 'rose', true],
     [/levantamento/, '🗺️', 'Mapa dos serviços da rede no município', 'mint', true],
     [/rede de prote/, '🤲', 'Parceiros que acolhem e protegem', 'sky'],

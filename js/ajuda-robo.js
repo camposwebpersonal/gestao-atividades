@@ -189,7 +189,8 @@
     pipa: () => abrirGrupo(ehPipaG),
     licitacoes: () => abrirGrupo(ehLicitG),
     defesa: () => call('openDefesaQuestionarios'),
-    agua: () => call('renderWaterCollectionPoints')
+    agua: () => call('renderWaterCollectionPoints'),
+    salalilas: () => abrirGrupo(g => !!W.isSalaLilasGroup?.(g))
   });
   const searchSel = () => (mobile() ? '.global-search-mobile' : '#global-search-wrap');
   const menuSel = () => (mobile() ? '#sidebar-toggle' : '#sidebar-modules');
@@ -360,6 +361,14 @@
       p: ['Abra <b>🎯 Plano anual 2027</b> no menu.', 'Cada item mostra a situação: <b>Em planejamento</b>, <b>Em execução</b> ou <b>Executado</b>. Só quem foi escolhido como responsável muda a situação; quem vê a secretaria acompanha.',
         'Use os filtros (seção, mês, situação) e <b>🖨️ Relatório em PDF</b>. Quem vê tudo no site também abre o <b>📄 PDF completo</b>.', 'No Telegram, peça ao PEPE: <i>plano anual</i>, <i>plano executados</i> ou <i>plano em pdf</i>.'],
       a: [{l: '🎯 Abrir o Plano anual', go: GO.plano}]},
+    {id: 'salalilas', cat: 'Telas especiais', ic: '🟣', t: 'Sala Lilás: notificações compulsórias (SINAN) e encaminhamentos',
+      k: 'sala lilas notificacao notificacoes compulsoria compulsorias sinan ficha violencia vitima enfermagem medico encaminhamento encaminhamentos encaminhar secretaria email emails conferida',
+      // Só para quem tem acesso ao grupo SALA LILÁS da Secretaria da Mulher (dados sigilosos).
+      pode: () => !!grupoCom(g => !!W.isSalaLilasGroup?.(g)),
+      p: ['Abra a <b>Secretaria da Mulher</b> e toque no card <b>🟣 Sala Lilás</b>.', 'Em <b>＋ Nova notificação</b> a ficha (modelo SINAN) vem em 7 passos curtos: notificação, pessoa atendida, residência, violência, provável autor, encaminhamento e quem preencheu. Dá para anexar PDF ou foto da ficha.',
+        'Na ficha, toque em <b>🔎 Marcar como conferida</b> e em <b>➡️ Encaminhar</b> para mandar a uma secretaria. A aba <b>✉️ E-mails das secretarias</b> guarda para onde vai o aviso (o e-mail leva só o protocolo, sem dados da pessoa).',
+        'No Telegram, peça ao PEPE: <i>sala lilás</i> ou <i>notificações da sala lilás</i>.'],
+      a: [{l: '🟣 Abrir a Sala Lilás', go: GO.salalilas}]},
     {id: 'extintores', cat: 'Telas especiais', ic: '🧯', t: 'Controle de Extintores: validade, recarga e relatório',
       k: 'extintor extintores validade recarga vencido vencidos vencer inspecao localizacao abc co2 bombeiro',
       pode: () => modVis('extintores'),

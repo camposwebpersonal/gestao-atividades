@@ -95,6 +95,15 @@
    "tela:estoque",
    "busca"
   ],
+  "sala_lilas_config": "interno: chave do envio automático de e-mails da Sala Lilás",
+  "sala_lilas_destinos": [
+   "tela:salalilas",
+   "ajuda:salalilas"
+  ],
+  "sala_lilas_envios": [
+   "tela:salalilas",
+   "ajuda:salalilas"
+  ],
   "secretarias": [
    "ajuda:secretarias",
    "busca"
@@ -302,7 +311,12 @@
   "js/universo.js": "suporte: visual do site (neuroarquitetura)",
   "js/usuario-login.js": "ajuda:senha",
   "js/water-points.js": "tela:agua",
-  "js/whatsapp-avisos.js": "tela:avisos"
+  "js/whatsapp-avisos.js": "tela:avisos",
+  "js/sala-lilas.js": [
+   "tela:salalilas",
+   "ajuda:salalilas",
+   "relatorio"
+  ]
  },
  "provas": {
   "seguros vencidos (site e Telegram)": [
@@ -341,6 +355,10 @@
   "onde fica cada tela (Telegram)": [
    "supabase/functions/telegram-bot/index.ts::perguntaDeTela",
    "supabase/functions/telegram-bot/telas.ts::pepe-telas.js"
+  ],
+  "sala lilás (site e Telegram)": [
+   "js/pepe-telas.js::salalilas",
+   "js/ajuda-robo.js::salalilas"
   ]
  }
 }

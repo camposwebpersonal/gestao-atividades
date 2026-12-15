@@ -1,0 +1,103 @@
+// SALA LILÁS (Secretaria da Mulher): notificação compulsória em 7 passos (modelo SINAN), conferir, encaminhar para
+// uma secretaria (registra o aviso de e-mail), cadastro de e-mails por secretaria, PDFs e contraste.
+// Uso: python3 -m http.server 8090 e  NODE_PATH=$(npm root -g) LIBS=/caminho/node_modules/ W=390 node tests/sala-lilas.browser.cjs
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const os = require('os');
+const {boot} = require('./contrast/run.cjs');
+const W = Number(process.env.W || 390);
+const now = new Date().toISOString();
+const row = o => ({order_num: 0, created_at: now, updated_at: now, extra_fields: {}, ...o});
+const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, ' ');
+const audit = async (page, sel, nome) => assert.deepEqual(await page.evaluate(s => window.__contrastAudit(document.querySelector(s)), sel), [], 'contraste ' + nome);
+(async () => {
+  const browser = await chromium.launch();
+  const seed = {
+    secretarias: [row({id: 'a827', name: 'SECRETARIA DA MULHER'}), row({id: 'sec1', name: 'SECRETARIA DE SAÚDE'}), row({id: 'sec2', name: 'SECRETARIA DE AGRICULTURA'})],
+    atividades: [row({id: 'sl', name: 'SALA LILÁS', extra_fields: {modulo: 'atendimentos', sala_lilas: 1}})],
+    items: [row({id: 'n1', atividade_id: 'sl', description: 'ANA MARIA DA SILVA', extra_fields: {'Data da notificação': now.slice(0, 10), 'Data de nascimento': '1995-03-02', 'Tipo de violência': ['Física', 'Psicológica / moral'], 'Chegou acompanhada por': 'Polícia Militar', 'Situação da notificação': 'Registrada'}})],
+    sala_lilas_config: [{id: 1, envio_auto: false, contato_retorno: 'Secretaria da Mulher de Sertânia'}],
+    sala_lilas_destinos: [{id: 'sec1', secretaria_id: 'sec1', emails: ['saude@sertania.pe.gov.br']}],
+    sala_lilas_envios: [],
+  };
+  const {page, errors} = await boot(browser, {width: W, seed});
+  page.setDefaultTimeout(9000);
+  await page.evaluate(() => { globalThis.__fakeRpc = {pms_sala_lilas_registrar_envio: a => (window.__rpc = a, {ok: true, situacao: 'registrado', protocolo: 'SL-261215-ABCD'})}; });
+  await page.evaluate(() => window.openActivity('sl'));
+  await page.waitForSelector('.sl-hero');
+  assert.match(await txt(page, '.sl-hero'), /Sala Lilás.*1 notificação compulsória.*1 a conferir/);
+  assert.match(await txt(page, '.sl-hero'), /Envio automático de e-mails desligado/);
+  assert.match(await txt(page, '.sl-row'), /ANA MARIA DA SILVA.*Física.*Polícia Militar.*Registrada.*sem nº SINAN/);
+  await audit(page, '#content', 'lista');
+  await page.screenshot({path: os.tmpdir() + `/sala-lilas-lista-${W}.png`, fullPage: true});
+
+  // nova notificação: 7 passos, um por vez, condicionais de múltipla escolha
+  await page.click('.sl-hero .mu-cta');
+  await page.waitForSelector('.sl-form');
+  assert.equal(await page.locator('.sl-step').count(), 7);
+  assert.equal(await page.locator('.sl-step:visible').count(), 1, 'um passo por vez');
+  await page.click('[data-mk="Chegou acompanhada por"] label:has-text("Guarda Municipal")');
+  await page.fill('#sl-nome-de-quem-acompanhou', 'GM Souza');
+  await audit(page, '#modal-ov', 'passo 1');
+  await page.click('#sl-prox');
+  await page.fill('#sl-nome', 'BEATRIZ SOUZA');
+  await page.click('.sl-passos button:nth-child(4)');
+  assert.ok(await page.locator('[data-se="Tipo de violência"]').first().isHidden(), 'violência sexual escondida');
+  await page.click('[data-mk="Tipo de violência"] label:has-text("Sexual")');
+  assert.ok(await page.locator('[data-se="Tipo de violência"]').first().isVisible(), 'violência sexual aparece com Sexual marcado');
+  await page.click('[data-mk="Violência sexual"] label:has-text("Estupro")');
+  await audit(page, '#modal-ov', 'passo violência');
+  await page.screenshot({path: os.tmpdir() + `/sala-lilas-ficha-${W}.png`, fullPage: false});
+  await page.click('#sl-salvar');
+  await page.waitForFunction(() => window.S.items.some(i => i.description === 'BEATRIZ SOUZA'));
+  const b = await page.evaluate(() => { const i = window.S.items.find(x => x.description === 'BEATRIZ SOUZA'); const e = typeof i.extra_fields === 'string' ? JSON.parse(i.extra_fields) : i.extra_fields; return e; });
+  assert.equal(b['Chegou acompanhada por'], 'Guarda Municipal');
+  assert.deepEqual(b['Violência sexual'], ['Estupro']);
+  assert.equal(b['Situação da notificação'], 'Registrada');
+  await page.waitForSelector('.sl-ver');
+  await audit(page, '#modal-ov', 'ver ficha');
+
+  // conferir e encaminhar
+  const bid = await page.evaluate(() => window.S.items.find(x => x.description === 'BEATRIZ SOUZA').id);
+  await page.click('.sl-ver-acoes button:has-text("conferida")');
+  await page.waitForFunction(id => { const i = window.S.items.find(x => x.id === id); const e = typeof i.extra_fields === 'string' ? JSON.parse(i.extra_fields) : i.extra_fields; return e['Situação da notificação'] === 'Conferida'; }, bid);
+  await page.waitForSelector('.sl-ver-acoes button:has-text("Encaminhar")');
+  await page.click('.sl-ver-acoes button:has-text("Encaminhar")');
+  await page.waitForSelector('.sl-enc-form');
+  await page.selectOption('#sl-dest', 'sec1');
+  await page.click('[data-mk="Serviço solicitado"] label:has-text("Atendimento de saúde")');
+  await audit(page, '#modal-ov', 'encaminhar');
+  await page.click('#sl-enc-salvar');
+  await page.waitForFunction(() => window.__rpc);
+  const sub = await page.evaluate(() => window.S.subitems.find(s => String(s.id) === String(window.__rpc.p_sub)));
+  const se = typeof sub.extra_fields === 'string' ? JSON.parse(sub.extra_fields) : sub.extra_fields;
+  assert.equal(se._sl_secretaria_id, 'sec1'); assert.equal(se['Serviço solicitado'], 'Atendimento de saúde');
+  await page.waitForFunction(id => { const i = window.S.items.find(x => x.id === id); const e = typeof i.extra_fields === 'string' ? JSON.parse(i.extra_fields) : i.extra_fields; return e['Situação da notificação'] === 'Encaminhada'; }, bid);
+
+  // aba de e-mails
+  await page.evaluate(() => window.closeModal());
+  await page.evaluate(() => window.slAba('sl', 'mail'));
+  await page.waitForSelector('.sl-mails');
+  assert.equal(await page.inputValue('.sl-mails input[data-sec="sec1"]'), 'saude@sertania.pe.gov.br');
+  assert.match(await txt(page, '.sl-box'), /Envio automático desligado/);
+  await page.fill('.sl-mails input[data-sec="sec2"]', 'agricultura@sertania.pe.gov.br');
+  await page.click('.sl-box .mu-foot button');
+  await page.waitForFunction(() => document.querySelector('.sl-mails input[data-sec="sec2"]')?.value === 'agricultura@sertania.pe.gov.br');
+  await audit(page, '#content', 'e-mails');
+  await page.screenshot({path: os.tmpdir() + `/sala-lilas-emails-${W}.png`, fullPage: true});
+  await page.evaluate(() => window.slAba('sl', 'enc'));
+  await page.waitForSelector('.sl-filtros');
+  await audit(page, '#content', 'encaminhamentos');
+
+  // PDFs
+  if (process.env.LIBS) {
+    await page.evaluate(() => { window.__pdfs = []; window.jspdf.jsPDF.API.save = function (name) { window.__pdfs.push({name, pages: this.getNumberOfPages()}); }; });
+    await page.evaluate(id => window.slPdfFicha('sl', id), bid);
+    await page.evaluate(() => { window.slAba('sl', 'not'); return window.slPdfLista('sl'); });
+    const pdfs = await page.evaluate(() => window.__pdfs);
+    assert.equal(pdfs.length, 2); assert.match(pdfs[0].name, /^NOTIFICACAO-BEATRIZ-SOUZA-/); assert.match(pdfs[1].name, /^SALA-LILAS-NOTIFICACOES-/);
+  }
+  assert.deepEqual(errors, []);
+  await browser.close();
+  console.log(`sala-lilas (${W}): ok`);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -56,6 +56,13 @@ assert.deepEqual(acharAlvo('iluminacao publica', grupos, secs).grupos.map(g => g
 assert.deepEqual(acharAlvo('pipa defesa civil', grupos, secs).grupos.map(g => g.id), ['g4']); // espaço + secretaria
 assert.equal(acharAlvo('infra', grupos, secs).secretaria?.id, 's1');
 {
+  // Sala Lilás (Secretaria da Mulher): o PEPE acha o grupo pelo nome e o trata como dado da Mulher
+  const GS = [{id: 'sl', name: 'SALA LILÁS', secId: 'sm', secName: 'SECRETARIA DA MULHER', modulo: 'atendimentos', tipo: 'itens', mulher: true},
+    {id: 'mc', name: 'MULHERES CADASTRADAS', secId: 'sm', secName: 'SECRETARIA DA MULHER', modulo: 'atendimentos', tipo: 'itens', mulher: true}];
+  for (const t of ['sala lilás', 'notificações da sala lilás', 'encaminhamentos da sala lilas']) assert.equal(entender(t, GS, false, NOW).sel.grp, 'sl', t);
+  assert.equal(entender('sala lilás em pdf', GS, false, NOW).fmt, 'p');
+}
+{
   const G = [
     {id: 'g1', name: 'SANEAMENTO BÁSICO', secId: 's1', secName: 'INFRAESTRUTURA', modulo: 'atendimentos', tipo: 'itens'},
     {id: 'g2', name: 'POSTES', secId: 's1', secName: 'INFRAESTRUTURA', modulo: 'atendimentos', tipo: 'itens'},

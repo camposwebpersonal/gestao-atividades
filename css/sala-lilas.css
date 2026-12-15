@@ -1,0 +1,76 @@
+/* 🟣 Sala Lilás (Secretaria da Mulher) — usa o visual da ficha das mulheres (mu-*) e acrescenta abas,
+   passos da ficha, situação e envio de e-mail. Fundo claro → texto escuro; fundo escuro → texto claro. */
+.sl{display:flex;flex-direction:column;gap:14px}
+.sl-hero .sl-auto{margin-top:6px}
+.sl-auto{display:inline-flex;align-items:center;gap:6px;width:fit-content;max-width:100%;padding:5px 11px;border-radius:999px;font-size:13px;font-weight:800;line-height:1.3}
+.sl-auto.is-off{background:#fff7e6;color:#7a4300;border:1px solid #f5d7a0}
+.sl-auto.is-on{background:#e8f8ef;color:#14532d;border:1px solid #bde5cc}
+.sl-tabs button b{display:inline-block;min-width:22px;margin-left:4px;padding:0 7px;border-radius:999px;background:#ede9fe;color:#3b0764;font-size:12px}
+.sl-tabs button.on b{background:#5b21b6;color:#ffffff}
+.sl-av{background:#ede9fe;color:#3b0764;font-size:18px}
+.sl-sit{font-style:normal;font-weight:800}
+.mu-chips em.sl-sit-registrada{background:#fff7e6;color:#7a4300;border-color:#f5d7a0}
+.mu-chips em.sl-sit-conferida{background:#e6f4fa;color:#0c4a6e;border-color:#b6dcef}
+.mu-chips em.sl-sit-encaminhada{background:#e8f8ef;color:#14532d;border-color:#bde5cc}
+.sl-ver-top .sl-sit{display:inline-flex;align-items:center;padding:5px 12px;border-radius:999px;border:1px solid transparent;font-size:13.5px}
+.sl-ver-top .sl-sit-registrada{background:#fff7e6;color:#7a4300;border-color:#f5d7a0}
+.sl-ver-top .sl-sit-conferida{background:#e6f4fa;color:#0c4a6e;border-color:#b6dcef}
+.sl-ver-top .sl-sit-encaminhada{background:#e8f8ef;color:#14532d;border-color:#bde5cc}
+.sl-env{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-style:normal;font-size:12px;font-weight:800;border:1px solid transparent}
+.sl-env-calm{background:#f1f5f9;color:#334155;border-color:#dbe3ec}
+.sl-env-amber{background:#fff7e6;color:#7a4300;border-color:#f5d7a0}
+.sl-env-ok{background:#e8f8ef;color:#14532d;border-color:#bde5cc}
+.sl-env-red{background:#fff1f0;color:#991b1b;border-color:#f6c8c4}
+.sl-filtros{display:flex;flex-wrap:wrap;gap:6px}
+.sl-filtros button{min-height:38px;padding:0 13px;border-radius:999px;border:1px solid #d8d0f3;background:#ffffff;color:#3b2a6b;font-size:13px;font-weight:800;cursor:pointer}
+.sl-filtros button.on{background:#5b21b6;border-color:#5b21b6;color:#ffffff}
+
+/* ficha em passos (um por vez) */
+.sl-prog{height:6px;border-radius:999px;background:#ede9fe;overflow:hidden;margin-bottom:8px}
+.sl-prog span{display:block;height:100%;background:linear-gradient(90deg,#7c3aed,#db2777);border-radius:inherit;transition:width .25s}
+.sl-passos{display:flex;gap:4px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;scrollbar-width:thin}
+.sl-passos button{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;min-height:48px;padding:5px 8px;border:1px solid #e2dafc;border-radius:12px;background:#ffffff;color:#3b2a6b;font-size:18px;cursor:pointer}
+.sl-passos button small{font-size:11px;font-weight:800;white-space:nowrap}
+.sl-passos button.feito{background:#f5f0ff}
+.sl-passos button.on{background:#5b21b6;border-color:#5b21b6;color:#ffffff}
+.sl-foot{position:sticky;bottom:0;z-index:2;background:#ffffff;padding-top:10px;border-top:1px solid #ede9fe;flex-wrap:wrap}
+.sl-foot .btn-action{flex:1 1 120px}
+.sl-anexo{border-top:1px dashed #e2dafc;padding-top:10px}
+
+/* ver ficha */
+.sl-ver{display:flex;flex-direction:column;gap:12px}
+.sl-ver-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.sl-ver-top>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sl-ver-nome{font-size:19px;font-weight:900;color:#2e1065}
+.sl-ver-top small{font-size:13px;color:#4b4f6b;font-weight:700}
+.sl-ver-acoes{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sl-sec{border:1px solid #ece6fb;border-radius:14px;padding:10px 12px;background:#fdfcff}
+.sl-sec h4{margin:0 0 6px;font-size:14px;font-weight:900;color:#3b0764}
+.sl-sec dl{display:grid;grid-template-columns:minmax(120px,38%) 1fr;gap:4px 10px;margin:0}
+.sl-sec dt{font-size:12.5px;font-weight:800;color:#5b5670}
+.sl-sec dd{margin:0;font-size:13.5px;color:#1f1235;overflow-wrap:anywhere}
+.sl-encs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.sl-encs li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 10px;border-radius:12px;background:#ffffff;border:1px solid #ece6fb}
+.sl-encs li b{color:#2e1065}
+.sl-encs li small{color:#4b4f6b;font-weight:700;flex:1 1 160px}
+.sl-mini{min-width:36px;min-height:36px;border:1px solid #e2dafc;border-radius:10px;background:#ffffff;color:#3b2a6b;cursor:pointer}
+.sl-vazio,.sl-quem{margin:0;font-size:13.5px;color:#4b4f6b}
+.sl-aviso{margin:6px 0 0;padding:8px 11px;border-radius:10px;background:#f5f3ff;color:#3b0764;font-size:13px;font-weight:700}
+
+/* e-mails das secretarias */
+.sl-box{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:18px;border:1px solid #e2dafc;background:#ffffff}
+.sl-box h3{margin:0;font-size:16px;font-weight:900;color:#2e1065}
+.sl-box p{margin:0;font-size:13.5px;line-height:1.45;color:#3a3f5c}
+.sl-admin{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.sl-admin label{flex:1 1 240px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:800;color:#3b2a6b}
+.sl-admin input,.sl-mail-row input{min-height:42px;padding:0 11px;border:1px solid #d8d0f3;border-radius:10px;background:#ffffff;color:#1f1235;font-size:14px}
+.sl-mails{display:flex;flex-direction:column;gap:8px}
+.sl-mail-row{display:grid;grid-template-columns:minmax(180px,34%) 1fr;gap:6px 12px;align-items:center;padding:8px 0;border-bottom:1px solid #f1edff}
+.sl-mail-row label{display:flex;flex-direction:column;gap:1px;font-size:13.5px;color:#2e1065}
+.sl-mail-row small{font-size:11.5px;color:#5b5670;font-weight:600}
+.sl-mail-row input[readonly]{background:#f8f7fc}
+@media (max-width:640px){
+  .sl-mail-row{grid-template-columns:1fr}
+  .sl-sec dl{grid-template-columns:1fr}
+  .sl-sec dt{margin-top:4px}
+}
