@@ -481,7 +481,8 @@ async function noOverflow(page, where) {
       if (req.method() === 'OPTIONS') return route.fulfill({status: 204});
       const corpo = JSON.parse(req.postData() || '{}'); pedidos.push({corpo, h: req.headers()});
       const base = 9000 + pedidos.length * 10;
-      const msgs = corpo.data
+      const msgs = /tudo bem/i.test(corpo.text || '') ? [{tipo: 'texto', id: base + 1, html: 'Tudo ótimo por aqui! 😊 Quer que eu busque algum relatório para você?'}]
+        : corpo.data
         ? [{tipo: 'texto', id: corpo.message_id, html: '🥧 Gerando em <b>pizza</b>…'}, {tipo: 'arquivo', id: base + 2, nome: 'grafico-pizza.pdf', mime: 'application/pdf', b64: pdfMin, legenda: '📄 <b>Valor das contas por secretaria</b>'}]
         : [{tipo: 'texto', id: base + 1, html: '📊 <b>Valor das contas por localidade e secretaria</b>\n🔎 Contas · Todas\n<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>'},
            {tipo: 'arquivo', id: base + 2, nome: 'grafico-barras.pdf', mime: 'application/pdf', b64: pdfMin, legenda: '📄 <b>Valor das contas por localidade e secretaria</b>\n36 contas · R$ 12.300,00',
@@ -518,6 +519,21 @@ async function noOverflow(page, where) {
     await page.press('.ajr-ask .ajr-campo', 'Enter');
     await page.waitForTimeout(900);
     assert.equal(pedidos.length, 2, '"como gerar o relatório" foi ao servidor');
+    // IA grátis (Ricardo, 15/12/2026): com a IA ligada, conversa vai ao Pepe do servidor; ajuda de "como fazer" e assunto da
+    // Secretaria da Mulher continuam no site (a Mulher nunca vai para a IA).
+    await page.evaluate(() => window.pepeBot._iaTeste(true));
+    await page.fill('.ajr-ask .ajr-campo', 'tudo bem, Pepe?');
+    await page.press('.ajr-ask .ajr-campo', 'Enter');
+    await page.waitForFunction(() => /Tudo ótimo por aqui/.test(document.querySelector('.ajr-chat')?.textContent || ''), null, {timeout: 10000});
+    assert.equal(pedidos.length, 3); assert.equal(pedidos[2].corpo.text, 'tudo bem, Pepe?');
+    await page.fill('.ajr-ask .ajr-campo', 'como gerar o relatório em pdf');
+    await page.press('.ajr-ask .ajr-campo', 'Enter');
+    await page.waitForTimeout(700);
+    await page.fill('.ajr-ask .ajr-campo', 'quero ver as mulheres atendidas pela rede');
+    await page.press('.ajr-ask .ajr-campo', 'Enter');
+    await page.waitForTimeout(900);
+    assert.equal(pedidos.length, 3, 'ajuda ou assunto da Mulher foi para o Pepe com IA');
+    await page.evaluate(() => window.pepeBot._iaTeste(false));
     await page.unroute('**/functions/v1/telegram-bot');
   }
 

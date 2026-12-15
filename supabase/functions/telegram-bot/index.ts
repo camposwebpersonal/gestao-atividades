@@ -19,7 +19,8 @@ import {pedePlano, lerPedidoPlano, acharPlano, filtrarPlano, rotuloFiltro, resum
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
 import {perguntaDeTela, textoTela} from './telas.ts';
-import {buscar, textoBusca, textoNaoAchei} from './busca.ts';
+import {interpretar, iaLigada, sensivel, citaMulher, pareceConversa, dentroDaIa, semIa, type Fala} from './ia.ts';
+import {buscar, termos, textoBusca, textoNaoAchei} from './busca.ts';
 import {ehPedidoGrafico, montarGrafico, legendaGrafico, nomeArquivoGrafico, type Forma} from './grafico.ts';
 import {gerarPdfGrafico} from './grafico-pdf.ts';
 import {anexoRecebido, textoRecebido, botao as botaoLancar, type Ctx as CtxLancar} from './lancar-fluxo.ts';
@@ -550,10 +551,48 @@ async function mostrarTudo(chat: string, dest: Rec, grupos: Grupo[], txt: string
 }
 
 // ── pedido escrito ("saneamento novembro só pendentes pdf") ──
+// ── IA grátis (js: ia.ts) ──
+// Só entra quando o Pepe de sempre não entendeu, ou para conversar. A IA nunca vê dados: quando a pessoa quer uma informação,
+// ela devolve uma frase que roda aqui no Pepe de sempre (os números vêm das buscas dele). Sem IA, cota esgotada ou assunto da
+// Secretaria da Mulher: devolve false e o Pepe segue exatamente como antes.
+async function tentarIa(chat: string, dest: Rec, st: Rec, txt: string): Promise<boolean> {
+  if (dentroDaIa() || !iaLigada() || !txt || txt.startsWith('/') || sensivel(txt) || st.await || st.lanc || st.lancTxt?.espera) return false;
+  const grupos = await meus(dest).catch(() => [] as Grupo[]);
+  // Secretaria da Mulher (prometido ao Ricardo em 15/12/2026): se a frase cita qualquer coisa dos cadastros da Mulher que o
+  // login vê, quem responde é o Pepe de sempre; nada disso vai para a IA.
+  const mulher = grupos.filter(g => g.mulher).map(g => g.id);
+  const procurar = async (trecho: string) => {
+    const ts = termos(trecho);
+    if (!ts.length) return 0;
+    const {data, error} = await db.rpc('pms_busca_geral', {p_grupos: mulher, p_termos: ts, p_globais: false, p_extintores: false, p_secretarias: [], p_limite: 1});
+    if (error) throw new Error(error.message);
+    return (data || []).length;
+  };
+  if (mulher.length && await citaMulher(txt, procurar)) return false;
+  const historico: Fala[] = Array.isArray(st.ia) ? st.ia : [];
+  await tg('sendChatAction', {chat_id: chat, action: 'typing'}).catch(() => {});
+  const r = await interpretar(txt, {grupos, historico}).catch(e => { console.error('ia', e); return null; });
+  if (!r) return false;
+  const hist: Fala[] = [...historico, {r: 'u', t: cut(txt, 300)}];
+  if (r.tipo === 'conversa') {
+    st.ia = [...hist, {r: 'p', t: cut(r.texto, 300)}].slice(-6); await gravarEstado(chat, dest, st);
+    await send(chat, esc(r.texto), MENU_KB);
+    return true;
+  }
+  if (norm(r.frase) === norm(txt)) return false; // a IA não mudou o pedido: segue o Pepe de sempre
+  st.ia = [...hist, {r: 'p', t: cut(`Pedi ao Pepe: ${r.frase}`, 300)}].slice(-6); await gravarEstado(chat, dest, st);
+  if (r.fala) await send(chat, esc(r.fala));
+  await semIa(() => aoReceber({message: {chat: {id: chat, type: 'private'}, text: r.frase}}, dest));
+  return true;
+}
+
 async function pedidoEscrito(chat: string, dest: Rec, st: Rec, txt: string) {
   const grupos = await meus(dest);
   const e = entender(txt, grupos, !!st.sel?.sec);
+  let tentou = false;
+  if (e.acao === 'nao_achei' && pareceConversa(txt)) { tentou = true; if (await tentarIa(chat, dest, st, txt)) return; }
   if (e.acao === 'nao_achei' && await mostrarTudo(chat, dest, grupos, txt)) return;
+  if (e.acao === 'nao_achei' && !tentou && await tentarIa(chat, dest, st, txt)) return;
   if (e.acao === 'nao_achei') return send(chat, textoNaoEntendi(grupos, await ehAdmin(dest), !dest.user_id) + '\n\nOu toque em <b>📊 Pedir relatório</b> para escolher pelos botões.', MENU_KB);
   if (e.acao === 'sem_acesso') return semAcesso(chat, dest, e.modulo);
   if (e.acao === 'continuar') {
@@ -736,6 +775,7 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
   }
   if (/^\/(ajuda|help)\b|^❓|^ajuda$/i.test(txt)) return send(chat, AJUDA, MENU_KB);
   if (!txt) return;
+  if (/^(oi|ol[aá]|bom dia|boa tarde|boa noite|obrigad[oa]|valeu|ok|👍)[.! ]*$/i.test(txt) && await tentarIa(chat, dest, st, txt)) return;
   if (/^(oi|ol[aá]|bom dia|boa tarde|boa noite|obrigad[oa]|valeu|ok|👍)[.! ]*$/i.test(txt)) return send(chat, `${saudacaoNatal()}Olá, ${esc(primeiroNome(dest.nome))}! 😊 Aqui é o PEPE. Quando precisar, toque em <b>📊 Pedir relatório</b> ou em <b>📝 Novo lançamento</b>, ou escreva o que quer, como <i>plano anual</i>.`, MENU_KB);
   if (pedeAnexo(txt)) return pedidoAnexos(chat, dest, st, txt);
   return pedidoEscrito(chat, dest, st, txt);
@@ -814,6 +854,7 @@ async function responderPergunta(chat: string, dest: Rec, st: Rec, txt: string) 
     const f = lerFiltros(limpo).f;
     sel = {sec: '*', grp: '*', per: lerPeriodo(txt)?.code, f: Object.keys(f).length ? f : undefined};
   }
+  if (!sel && await tentarIa(chat, dest, st, txt)) return;
   if (!sel && await mostrarTudo(chat, dest, grupos, limpo)) return;
   if (!sel) return send(chat, textoNaoEntendi(grupos, admin, !dest.user_id), MENU_KB);
   if (!sel.per) sel.per = 'tudo';
@@ -896,6 +937,7 @@ Deno.serve(async req => {
   if (url.searchParams.get('setup') === '1') return json(await configurar());
   if (url.searchParams.get('pdf')) return abrirPdf(url);
   if (url.searchParams.get('armazenamento') === '1') return json(await alertaArmazenamento());
+  if (url.searchParams.get('ia') === '1') return jsonSite(req, {ia: iaLigada()}); // o site só pergunta se a IA está ligada
   let body: Rec = {};
   try { body = await req.json(); } catch { /* sem corpo */ }
   if (req.headers.get('x-pms-site') !== null) return noSite(req, body);

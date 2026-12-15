@@ -1148,6 +1148,7 @@
     const rel = W.ajudaRelatorio?.responder?.(q);
     if (rel) return rel;
     if (pb?.depois?.(q)) return pb.perguntar(q);
+    if (pb?.papo?.(q)) return pb.perguntar(q); // IA grátis: conversa com o Pepe (só quando a IA está ligada)
     const hits = answer(q);
     const pl = placeMatches(q, places(), true).slice(0, 4);
     const tk = tokens(q);
@@ -1184,7 +1185,7 @@
     }
     if (pl.length || found.length) return {html: tudoHtml(q, pl, partes, found.length, hits), after: completarComBanco(q, new Set(found.map(e => String(e.data?.id))))};
     const maybe = answer(q, 1).slice(0, 3);
-    if (typeof W.db?.rpc === 'function') return naoAcheiAinda(q, maybe);
+    if (typeof W.db?.rpc === 'function') return pb?.conversa?.(q) ? pb.perguntar(q) : naoAcheiAinda(q, maybe);
     return res('🔎', 'NÃO ENCONTREI', `Entendi: “${esc(q.slice(0, 60))}” 🌿`, `
       <p>Procurei <b>“${esc(q.slice(0, 60))}”</b> em tudo o que você pode ver (áreas, grupos, lançamentos e contatos) e não apareceu nada.</p>
       <p class="ajr-small">Tente só uma parte do nome, outra palavra ou confira a digitação.</p>

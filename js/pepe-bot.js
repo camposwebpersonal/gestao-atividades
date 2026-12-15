@@ -34,6 +34,21 @@ export const antes = q => espera || ['comando', 'espaco', 'usuarios', 'lancar', 
 export const depois = q => intencao(q) === 'pergunta';
 export const aguardando = () => espera;
 
+// IA grátis do Pepe (Ricardo, 15/12/2026): quando o servidor tem a IA ligada, conversa e frases que o site não entendeu vão
+// para o Pepe do servidor, que entende com a IA e busca os dados com o código de sempre. Assunto da Secretaria da Mulher
+// nunca vai para a IA (o servidor confere de novo). Sem IA: o site segue exatamente como antes.
+let iaOn = false;
+// (só no site publicado; nos testes locais a IA fica desligada, a não ser que o teste ligue com pepeBot._iaTeste)
+try { if (W.fetch && W.location?.origin === 'https://camposwebpersonal.github.io') W.fetch(URL_BOT + '?ia=1').then(r => r.json()).then(j => { iaOn = !!j?.ia; }).catch(() => {}); } catch (_) { /* sem rede */ }
+const SENS = /\b(mulher(es)?|lilas|atendid[ao]s?|atendimentos?|acolhid[ao]s?|vitimas?|violencias?|agress\w*|agredid[ao]s?|protetivas?|abrigos?|denuncias?|cpf)\b/;
+const PAPO = /^(oi+|ola|opa|e ai|eai|tudo (bem|bom|certo|joia)|como (vai|voce esta|vc esta|esta)|quem (e|eh) voce|quem e vc|qual (e |eh )?(o )?seu nome|voce (e|eh|pode|consegue|sabe|faz)|vc (e|pode|consegue|sabe|faz)|me (conta|fala|diz)|preciso|quero|queria|gostaria|sera que|por favor)\b/;
+/** Conversa clara ("tudo bem?", "quem é você?", "preciso de…"): vai direto ao Pepe com IA. */
+export const papo = q => { const n = norm(q); return iaOn && !espera && !!n && !SENS.test(n) && PAPO.test(n) && !COMO.test(n); };
+/** Frase que o site não achou em lugar nenhum: o Pepe com IA tenta entender antes de dizer "não encontrei". */
+export const conversa = q => { const n = norm(q); return iaOn && !!n && !SENS.test(n) && (PAPO.test(n) || String(q).includes('?') || n.split(' ').length >= 3); };
+export const iaLigada = () => iaOn;
+const _iaTeste = v => { iaOn = !!v; };
+
 // ── texto do Telegram → HTML seguro do site ──
 const TAGS = {B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', INS: 'u', S: 's', STRIKE: 's', DEL: 's', CODE: 'code', PRE: 'pre', BLOCKQUOTE: 'blockquote'};
 const esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -139,4 +154,4 @@ D.addEventListener('click', ev => {
   const b = ev.target.closest('button[data-pepe]');
   if (b && !b.disabled) tocar(b);
 });
-W.pepeBot = {intencao, antes, depois, aguardando, perguntar, seguro};
+W.pepeBot = {intencao, antes, depois, aguardando, perguntar, seguro, papo, conversa, iaLigada, _iaTeste};
