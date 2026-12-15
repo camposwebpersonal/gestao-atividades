@@ -74,9 +74,11 @@
   function multaOf(r, vmap) {
     const v = vmap.get(fv(r, 'cadastro_id'));
     const sit = fv(r, 'Situação') || (r.concluded == 1 ? 'Paga' : 'Em aberto');
-    const venc = fv(r, 'Vencimento') || (r.deadline_date ? String(r.deadline_date).slice(0, 10) : '');
+    let venc = fv(r, 'Vencimento') || (r.deadline_date ? String(r.deadline_date).slice(0, 10) : ''), defesa = false;
+    // notificação de autuação ainda sem boleto: o prazo que corre é o de defesa, anotado na observação (15/12/2026)
+    if (!venc) { const pd = /prazo de defesa[^0-9]{0,40}(\d{2})\/(\d{2})\/(\d{4})/i.exec(fv(r, 'Observações')); if (pd) { venc = `${pd[3]}-${pd[2]}-${pd[1]}`; defesa = true; } }
     const dv = FECHADA(sit) ? null : days(venc);
-    return {r, v, sit, venc, dv, ocorr: fv(r, 'Data da ocorrência'), valor: num(fv(r, 'Valor')), pts: Number(fv(r, 'Pontos')) || GRAV[fv(r, 'Gravidade')]?.pts || 0,
+    return {r, v, sit, venc, defesa, dv, ocorr: fv(r, 'Data da ocorrência'), valor: num(fv(r, 'Valor')), pts: Number(fv(r, 'Pontos')) || GRAV[fv(r, 'Gravidade')]?.pts || 0,
       placa: v?.placa || fv(r, 'Placa'), nome: v?.nome || fv(r, 'Veículo') || r.description, sec: v?.sec?.name || fv(r, 'Secretaria') || 'SEM SECRETARIA',
       infr: fv(r, 'Infração'), grav: fv(r, 'Gravidade'), auto: fv(r, 'Auto de infração'), condutor: fv(r, 'Condutor'), local: fv(r, 'Local'), orgao: fv(r, 'Órgão autuador'),
       pago: fv(r, 'Data do pagamento'), obs: fv(r, 'Observações')};
@@ -96,10 +98,11 @@
     if (m.sit === 'Cancelada') return '<span class="mt-badge off">Cancelada</span>';
     const extra = m.sit !== 'Em aberto' ? `<span class="mt-badge info">${esc(m.sit)}</span>` : '';
     if (m.dv === null) return extra + '<span class="mt-badge warn">Sem vencimento</span>';
-    if (m.dv < 0) return extra + `<span class="mt-badge bad">⚠ Vencida há ${-m.dv} dia${m.dv === -1 ? '' : 's'}</span>`;
-    if (m.dv === 0) return extra + '<span class="mt-badge bad">⏰ Vence HOJE</span>';
-    if (m.dv <= 7) return extra + `<span class="mt-badge warn">⏳ Vence em ${m.dv} dia${m.dv === 1 ? '' : 's'}</span>`;
-    return extra + `<span class="mt-badge neutral">Vence ${dBR(m.venc)}</span>`;
+    const df = m.defesa ? ' (prazo de defesa)' : '';
+    if (m.dv < 0) return extra + `<span class="mt-badge bad">⚠ ${m.defesa ? 'Prazo de defesa vencido' : 'Vencida'} há ${-m.dv} dia${m.dv === -1 ? '' : 's'}</span>`;
+    if (m.dv === 0) return extra + `<span class="mt-badge bad">⏰ Vence HOJE${df}</span>`;
+    if (m.dv <= 7) return extra + `<span class="mt-badge warn">⏳ Vence em ${m.dv} dia${m.dv === 1 ? '' : 's'}${df}</span>`;
+    return extra + `<span class="mt-badge neutral">Vence ${dBR(m.venc)}${df}</span>`;
   };
 
   window.renderControleMultas = function (secId) {
@@ -281,7 +284,7 @@
     list.forEach(m => {
       if (m.sec !== cur) { flushSub(); cur = m.sec; sub = {n: 0, v: 0}; body.push([{content: `SECRETARIA: ${m.sec}`, colSpan: 8, styles: {fontStyle: 'bold', fillColor: [11, 77, 59], textColor: [255, 255, 255]}}]); }
       sub.n++; sub.v += m.valor;
-      body.push([`${m.placa}\n${m.nome}`, dBR(m.ocorr), `${m.infr || '—'}${m.grav ? `\n${m.grav}${m.pts ? ' · ' + m.pts + ' pts' : ''}` : ''}`, [m.auto, m.orgao].filter(Boolean).join('\n') || '—', m.condutor || '—', dBR(m.venc), money(m.valor), m.sit === 'Paga' ? `Paga${m.pago ? ' ' + dBR(m.pago) : ''}` : m.sit === 'Cancelada' ? 'Cancelada' : m.dv !== null && m.dv < 0 ? `VENCIDA (${-m.dv}d)` : m.sit]);
+      body.push([`${m.placa}\n${m.nome}`, dBR(m.ocorr), `${m.infr || '—'}${m.grav ? `\n${m.grav}${m.pts ? ' · ' + m.pts + ' pts' : ''}` : ''}`, [m.auto, m.orgao].filter(Boolean).join('\n') || '—', m.condutor || '—', dBR(m.venc) + (m.defesa ? '\n(defesa)' : ''), money(m.valor), m.sit === 'Paga' ? `Paga${m.pago ? ' ' + dBR(m.pago) : ''}` : m.sit === 'Cancelada' ? 'Cancelada' : m.dv !== null && m.dv < 0 ? `VENCIDA (${-m.dv}d)` : m.sit]);
     });
     flushSub();
     body.push([{content: `TOTAL: ${list.length} multa(s) · ${money(list.reduce((a, m) => a + m.valor, 0))} · em aberto ${money(open.reduce((a, m) => a + m.valor, 0))}`, colSpan: 8, styles: {fontStyle: 'bold', fillColor: [15, 61, 49], textColor: [255, 255, 255], halign: 'right'}}]);

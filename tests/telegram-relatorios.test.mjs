@@ -274,6 +274,26 @@ assert.equal(frase(ctV), '1 contrato está vencido, em 1 secretaria.');
 assert.match(texto(ctV, 'R'), /Contrato 049\/2025/);
 assert.equal(ctV.seg.tipo, 'contratos');
 
+// multas: o prazo de cada multa em aberto no Controle de Multas (vencimento ou, sem ele, o prazo de defesa)
+tables.items.push(
+  {id: 'mu1', atividade_id: 'gm', description: 'SNM6G64', extra_fields: {Placa: 'SNM6G64', 'Veículo': 'FIAT CRONOS', Secretaria: 'SAÚDE', 'Situação': 'Em aberto', Valor: '130,16', Vencimento: '2026-12-01', 'Infração': 'Velocidade'}},
+  {id: 'mu2', atividade_id: 'gm', description: 'RZG6F82', extra_fields: {Placa: 'RZG6F82', Secretaria: 'SAÚDE', 'Situação': 'Em aberto', Vencimento: '', 'Observações': 'Notificação de autuação · PRAZO DE DEFESA/IDENTIFICAÇÃO DO CONDUTOR 22/12/2026 · x'}},
+  {id: 'mu3', atividade_id: 'gm', description: 'PGT0063', extra_fields: {Placa: 'PGT0063', Secretaria: 'AGRICULTURA', 'Situação': 'Em aberto', Valor: '1467,35', Vencimento: '2027-03-10'}},
+  {id: 'mu4', atividade_id: 'gm', description: 'PDR8887', concluded: 1, extra_fields: {Placa: 'PDR8887', Secretaria: 'GABINETE', 'Situação': 'Paga', Vencimento: '2026-11-07'}});
+const GM = [{id: 'gm', name: 'CONTROLE DE MULTAS', secId: 'mod:frota', secName: 'Frota', modulo: 'frota', tipo: 'itens'}];
+let em = entender('multas vencidas', GM, false, NOW);
+assert.deepEqual([em.acao, em.sel.grp, em.sel.f.vig, em.sel.f.multas], ['pronto', 'gm', 'venc', true]);
+assert.equal(entender('PDF das multas a vencer da saúde', GM, false, NOW).sel.f.vig, 'avencer');
+assert.notEqual(entender('multas pagas', GM, false, NOW).sel?.f?.multas, true, 'multas pagas seguem pelo espaço');
+const muV = await montar(db, GM, periodo('tudo', NOW), NOW, {vig: 'venc', dias: 30, termos: [], multas: true});
+assert.equal(muV.titulo, 'Multas vencidas');
+assert.match(frase(muV), /^1 multa está vencida, em 1 secretaria/);
+assert.match(muV.filtros, /Situação: Vencidas/);
+const muT = await montar(db, GM, periodo('tudo', NOW), NOW, {vig: 'todos', dias: 30, termos: [], multas: true});
+assert.match(frase(muT), /3 multas em aberto em 2 secretarias .*: 1 vencida, 1 a vencer em 30 dias e 1 no prazo/);
+assert.ok(muT.seg.lista.some(x => x.placa === 'RZG6F82' && /defesa/.test(x.vig)), 'prazo de defesa vale quando não há vencimento');
+assert.ok(!muT.seg.lista.some(x => x.placa === 'PDR8887'), 'paga fica de fora');
+
 // PDF de cada tipo abre sem erro
 const {jsPDF} = await import('jspdf').catch(() => ({}));
 if (jsPDF) for (const rel of [so, contas, ext]) assert.ok(gerarPdf(jsPDF, rel, 'Teste').length > 2000);

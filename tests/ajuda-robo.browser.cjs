@@ -54,6 +54,12 @@ async function noOverflow(page, where) {
   [['ct1', 'Aquisição de oxigênio medicinal', '049/2025', -30], ['ct2', 'Fornecimento de fraldas', '050/2025', 20], ['ct3', 'Material de limpeza', '051/2025', 300], ['ct4', 'Pregão revogado', '', null]]
     .forEach(([id, d, c, fim], i) => seed.subitems.push({id, item_id: 'l25', atividade_id: 'glic', parent_id: 'lsa', parent_type: 'subitem', description: d, status: 'pendente', concluded: 0, order_num: i + 1,
       extra_fields: {contrato: c, vigencia: fim === null ? 'Revogado' : dBR(fim), fornecedor_numero: 'Fornecedor ' + i + ' Ltda, inscrita no CNPJ 00'}, created_at: agora, updated_at: agora}));
+  // Controle de Multas: cada lançamento é uma multa; prazo no "Vencimento" ou, sem ele, o prazo de defesa da observação.
+  const isoD = d => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
+  seed.atividades.push({id: 'gmul', name: 'CONTROLE DE MULTAS', demanda_secretaria_id: 'sec2', order_num: 13, extra_fields: {modulo: 'frota', controle_multas: 1}, created_at: agora, updated_at: agora});
+  [['mu1', 'SNM6G64', 'SAÚDE', 'Em aberto', isoD(-3), ''], ['mu2', 'RZG6F82', 'SAÚDE', 'Em aberto', '', `Notificação de autuação · PRAZO DE DEFESA ${dBR(6)}`], ['mu3', 'PGT0063', 'AGRICULTURA', 'Em aberto', isoD(80), ''], ['mu4', 'PDR8887', 'GABINETE', 'Paga', isoD(-9), '']]
+    .forEach(([id, placa, sec, sit, venc, obs], i) => seed.items.push({id, atividade_id: 'gmul', description: `${placa} · multa`, status: sit === 'Paga' ? 'concluido' : 'pendente', concluded: sit === 'Paga' ? 1 : 0, order_num: i,
+      extra_fields: {Placa: placa, 'Veículo': 'CARRO ' + placa, Secretaria: sec, 'Situação': sit, Valor: '130,16', Vencimento: venc, 'Infração': 'Velocidade até 20% acima', 'Órgão autuador': 'DER-PE', 'Observações': obs}, created_at: agora, updated_at: agora}));
   const {page, errors} = await boot(browser, {width: W, seed});
   page.setDefaultTimeout(8000);
 
@@ -363,6 +369,13 @@ async function noOverflow(page, where) {
   assert.match(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-file').innerText(), /SEGUROS-VENCIDOS-.*\.pdf/);
   const hrefS = await page.locator('.ajr-chat .ajr-msg:last-child a.ajr-btn').first().getAttribute('href');
   assert.ok(await page.evaluate(async u => (await (await fetch(u)).blob()).size, hrefS) > 2000, 'PDF de seguros vazio');
+  // multas vencidas pelo chat: o PDF sai com os filtros no topo
+  await perguntaNoBotao('PDF das multas vencidas', /Preparando o PDF|PDF PRONTO/);
+  await page.waitForFunction(() => /PDF PRONTO|Não consegui montar/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''), null, {timeout: 20000});
+  const infoM = await page.locator('.ajr-chat .ajr-msg:last-child').innerText();
+  assert.match(infoM, /PDF PRONTO/, 'multas: o PDF não saiu');
+  assert.match(infoM, /Situação: Vencidas/, 'multas: o filtro não aparece');
+  assert.match(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-file').innerText(), /MULTAS-VENCIDAS-.*\.pdf/);
   const seg = q => page.evaluate(t => { const r = window.ajudaRelatorio.responder(t); const d = document.createElement('div'); d.innerHTML = r?.html || ''; return d.textContent; }, q);
   for (const q of ['seguro vencido', 'seguros vencidos aqui no chat', 'apólices vencidas', 'relatório da vigência dos seguros']) assert.doesNotMatch(await seg(q), /Não achei “/, `seguros: "${q}" não foi entendido`);
   assert.match(await seg('seguros a vencer no chat'), /1 veículo tem o seguro vencendo nos próximos 30 dias/);
@@ -373,6 +386,12 @@ async function noOverflow(page, where) {
   assert.match(await seg('seguros vencidos do xyzw no chat'), /Não achei “xyzw” no nome das apólices/);
   // Contratos (varredura do site, 15/12/2026): "contratos vencidos" também sai.
   assert.match(await seg('contratos vencidos no chat'), /1 contrato está vencido, em 1 secretaria/);
+  // multas: vencidas, a vencer (o prazo de defesa conta), por secretaria; pagas ficam de fora
+  assert.match(await seg('multas vencidas no chat'), /1 multa está vencida, em 1 secretaria/);
+  assert.match(await seg('multas a vencer no chat'), /1 multa vence nos próximos 30 dias/);
+  assert.match(await seg('multas em aberto no chat'), /3 multas em aberto em 2 secretarias .*1 vencida, 1 a vencer em 30 dias e 1 no prazo/);
+  assert.match(await seg('multas da agricultura no chat'), /1 multa em aberto em 1 secretaria/);
+  assert.doesNotMatch(await seg('multas vencidas no chat'), /PDR8887/);
   assert.match(await seg('contratos a vencer no chat'), /1 contrato vence nos próximos 30 dias/);
   assert.match(await seg('vigência dos contratos no chat'), /3 contratos em 1 secretaria: 1 vencido, 1 a vencer em 30 dias e 1 em dia/);
   assert.match(await seg('licitações vencidas no chat'), /1 contrato está vencido/);
