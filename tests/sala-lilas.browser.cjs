@@ -13,16 +13,16 @@ const audit = async (page, sel, nome) => assert.deepEqual(await page.evaluate(s 
 (async () => {
   const browser = await chromium.launch();
   const seed = {
-    secretarias: [row({id: 'a827', name: 'SECRETARIA DA MULHER'}), row({id: 'sec1', name: 'SECRETARIA DE SAÚDE'}), row({id: 'sec2', name: 'SECRETARIA DE AGRICULTURA'})],
+    secretarias: [row({id: 'a827', name: 'SECRETARIA DA MULHER'})],
     atividades: [row({id: 'sl', name: 'SALA LILÁS', extra_fields: {modulo: 'atendimentos', sala_lilas: 1}})],
     items: [row({id: 'n1', atividade_id: 'sl', description: 'ANA MARIA DA SILVA', extra_fields: {'Data da notificação': now.slice(0, 10), 'Data de nascimento': '1995-03-02', 'Tipo de violência': ['Física', 'Psicológica / moral'], 'Chegou acompanhada por': 'Polícia Militar', 'Situação da notificação': 'Registrada'}})],
     sala_lilas_config: [{id: 1, envio_auto: false, contato_retorno: 'Secretaria da Mulher de Sertânia'}],
     sala_lilas_destinos: [{id: 'sec1', secretaria_id: 'sec1', emails: ['saude@sertania.pe.gov.br']}],
-    sala_lilas_envios: [],
+    sala_lilas_envios: [{id: 'v0', encaminhamento_id: 'x0', secretaria_id: 'sec2', secretaria_nome: 'SECRETARIA DE AGRICULTURA', protocolo: 'SL-261215-AAAA', situacao: 'sem_email', emails: [], created_at: now}],
   };
   const {page, errors} = await boot(browser, {width: W, seed});
   page.setDefaultTimeout(9000);
-  await page.evaluate(() => { globalThis.__fakeRpc = {pms_sala_lilas_registrar_envio: a => (window.__rpc = a, {ok: true, situacao: 'registrado', protocolo: 'SL-261215-ABCD'})}; });
+  await page.evaluate(() => { globalThis.__fakeRpc = {pms_sala_lilas_smtp_ok: () => false, pms_sala_lilas_registrar_envio: a => (window.__rpc = a, {ok: true, situacao: 'registrado', protocolo: 'SL-261215-ABCD'})}; });
   await page.evaluate(() => window.openActivity('sl'));
   await page.waitForSelector('.sl-hero');
   assert.match(await txt(page, '.sl-hero'), /Sala Lilás.*1 notificação compulsória.*1 a conferir/);
@@ -80,9 +80,14 @@ const audit = async (page, sel, nome) => assert.deepEqual(await page.evaluate(s 
   await page.waitForSelector('.sl-mails');
   assert.equal(await page.inputValue('.sl-mails input[data-sec="sec1"]'), 'saude@sertania.pe.gov.br');
   assert.match(await txt(page, '.sl-box'), /Envio automático desligado/);
+  assert.match(await txt(page, '.sl-mail-row:has(input[data-sec="sec2"])'), /1 aviso esperando este e-mail/);
+  assert.equal(await page.locator('.sl-auto.is-warn').count(), 0, 'sem aviso de remetente com o envio desligado');
+  await page.evaluate(() => { window.__fakeDb.sala_lilas_config[0].envio_auto = true; });
   await page.fill('.sl-mails input[data-sec="sec2"]', 'agricultura@sertania.pe.gov.br');
   await page.click('.sl-box .mu-foot button');
   await page.waitForFunction(() => document.querySelector('.sl-mails input[data-sec="sec2"]')?.value === 'agricultura@sertania.pe.gov.br');
+  assert.match(await txt(page, '.sl-box'), /Envio automático ligado.*sai sozinho quando você cadastrar/);
+  assert.match(await txt(page, '.sl-auto.is-warn'), /Falta configurar o e-mail que envia os avisos/);
   await audit(page, '#content', 'e-mails');
   await page.screenshot({path: os.tmpdir() + `/sala-lilas-emails-${W}.png`, fullPage: true});
   await page.evaluate(() => window.slAba('sl', 'enc'));

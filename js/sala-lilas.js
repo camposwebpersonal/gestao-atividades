@@ -99,7 +99,7 @@ const ENC = [
   {k: 'Situação do encaminhamento', t: 'pills', o: ['Aguardando retorno', 'Atendido pela secretaria', 'Sem retorno']},
   {k: 'Observação interna', t: 'textarea', dica: 'Fica só no sistema: não vai no e-mail'},
 ];
-const ENVIO = {registrado: ['🗂️', 'Registrado (envio automático desligado)', 'calm'], pendente: ['⏳', 'Na fila do e-mail', 'amber'], enviando: ['⏳', 'Enviando', 'amber'], enviado: ['✅', 'E-mail enviado', 'ok'], falhou: ['⚠️', 'E-mail não saiu', 'red'], sem_email: ['✉️', 'Secretaria sem e-mail cadastrado', 'red']};
+const ENVIO = {registrado: ['🗂️', 'Registrado (envio automático desligado)', 'calm'], pendente: ['⏳', 'Na fila: o e-mail sai sozinho', 'amber'], enviando: ['⏳', 'Enviando', 'amber'], enviado: ['✅', 'E-mail enviado', 'ok'], falhou: ['⚠️', 'E-mail não saiu', 'red'], sem_email: ['⏳', 'Esperando o e-mail da secretaria: sai sozinho quando cadastrar', 'amber']};
 
 // ── peças de formulário (mesmo visual da ficha das mulheres: classes mu-*) ──
 const fid = k => 'sl-' + norm(k).replace(/[^a-z0-9]+/g, '-');
@@ -147,17 +147,21 @@ const secNome = id => (S().secretarias || []).find(s => s.id === id)?.name || ''
 const resumoViolencia = n => arr(val(n, 'Tipo de violência')).join(', ');
 
 const st = {};
-const cache = {envios: {}, destinos: {}, config: null, carregado: 0};
+const cache = {envios: {}, destinos: {}, config: null, smtp: null, carregado: 0};
+// aviso quando o envio está ligado mas o e-mail remetente do site ainda não foi configurado (os avisos esperam na fila)
+const avisoSmtp = () => cache.config?.envio_auto && cache.smtp === false ? `<p class="sl-auto is-warn">⚠️ Falta configurar o e-mail que envia os avisos (Usuários e acessos › ✉️ E-mail para “Esqueci minha senha”). Até lá os avisos ficam na fila e saem sozinhos depois.</p>` : '';
 async function carregarApoio(force) {
   if (!force && Date.now() - cache.carregado < 20000) return;
-  const [e, d, c] = await Promise.all([
-    supabase.from('sala_lilas_envios').select('encaminhamento_id,protocolo,situacao,emails,erro,enviado_em,secretaria_nome,created_at'),
+  const [e, d, c, m] = await Promise.all([
+    supabase.from('sala_lilas_envios').select('encaminhamento_id,protocolo,situacao,emails,erro,enviado_em,secretaria_id,secretaria_nome,created_at'),
     supabase.from('sala_lilas_destinos').select('secretaria_id,emails,updated_by_name,updated_at'),
     supabase.from('sala_lilas_config').select('envio_auto,contato_retorno').eq('id', 1).maybeSingle(),
+    supabase.rpc('pms_sala_lilas_smtp_ok'),
   ]);
   cache.envios = Object.fromEntries((e.data || []).map(x => [x.encaminhamento_id, x]));
   cache.destinos = Object.fromEntries((d.data || []).map(x => [x.secretaria_id, x]));
   cache.config = c.data || {envio_auto: false, contato_retorno: 'Secretaria da Mulher de Sertânia'};
+  cache.smtp = m.error ? null : !!m.data; // null = não deu para saber
   cache.carregado = Date.now();
 }
 
@@ -186,7 +190,7 @@ function desenhar(gid) {
     <section class="mu-hero sl-hero"><div><span class="mu-hello">${saud}${nome ? ', ' + esc(nome) : ''} 🟣</span>
       <h2>Sala Lilás</h2>
       <p>${list.length ? `${list.length} notificaç${list.length === 1 ? 'ão' : 'ões'} compulsória${list.length === 1 ? '' : 's'} · ${cont.Registrada} a conferir · ${encs.length} encaminhamento${encs.length === 1 ? '' : 's'}` : 'Aqui ficam as fichas de notificação compulsória (SINAN) e os encaminhamentos para as secretarias.'}</p>
-      <p class="sl-auto ${auto ? 'is-on' : 'is-off'}">${auto ? '✉️ Envio automático de e-mails ligado' : '✉️ Envio automático de e-mails desligado: os encaminhamentos ficam registrados'}</p></div>
+      <p class="sl-auto ${auto ? 'is-on' : 'is-off'}">${auto ? '✉️ Envio automático de e-mails ligado' : '✉️ Envio automático de e-mails desligado: os encaminhamentos ficam registrados'}</p>${avisoSmtp()}</div>
       ${can(g) ? `<button type="button" class="mu-cta" onclick="slFicha('${gid}')">＋ Nova notificação</button>` : ''}</section>
     <nav class="mu-tabs sl-tabs" role="tablist" aria-label="Sala Lilás">${tab('not', '📋', 'Notificações compulsórias', list.length)}${tab('enc', '➡️', 'Encaminhamentos', encs.length)}${tab('mail', '✉️', 'E-mails das secretarias')}</nav>
     ${corpo}
@@ -231,7 +235,7 @@ function telaEncaminhamentos(gid, encs) {
   const s = st[gid], g = groupOf(gid);
   const vis = encs.filter(({e}) => s.ef === 'todos' || (cache.envios[e.id]?.situacao || 'registrado') === s.ef || s.ef === 'aguardando' && val(e, 'Situação do encaminhamento') !== 'Atendido pela secretaria');
   const f = (id, t) => `<button type="button" class="${s.ef === id ? 'on' : ''}" onclick="slFiltroEnc('${gid}','${id}')">${t}</button>`;
-  return `<div class="sl-filtros" role="group" aria-label="Filtrar encaminhamentos">${f('todos', 'Todos')}${f('aguardando', '⏳ Aguardando retorno')}${f('sem_email', '✉️ Sem e-mail')}${f('registrado', '🗂️ Só registrados')}${f('enviado', '✅ E-mail enviado')}</div>
+  return `<div class="sl-filtros" role="group" aria-label="Filtrar encaminhamentos">${f('todos', 'Todos')}${f('aguardando', '⏳ Aguardando retorno')}${f('sem_email', '⏳ Esperando e-mail')}${f('registrado', '🗂️ Só registrados')}${f('enviado', '✅ E-mail enviado')}</div>
     <section class="mu-list">${vis.map(({e, n}) => `<article class="mu-row sl-row">
       <button type="button" class="mu-row-main" onclick="slVer('${gid}','${esc(n.id)}')">
         <span class="mu-av sl-av" aria-hidden="true">➡️</span>
@@ -248,13 +252,14 @@ function telaEmails(gid) {
   const g = groupOf(gid), ed = can(g), c = cache.config || {};
   const linhas = secretarias().map(sc => {
     const d = cache.destinos[sc.id], lista = (d?.emails || []).join(', ');
-    return `<div class="sl-mail-row"><label for="slm-${esc(sc.id)}"><b>${esc(sc.name)}</b>${d?.updated_by_name ? `<small>atualizado por ${esc(d.updated_by_name)}</small>` : ''}</label>
+    const esperando = Object.values(cache.envios).filter(v => v.secretaria_id === sc.id && v.situacao === 'sem_email').length;
+    return `<div class="sl-mail-row"><label for="slm-${esc(sc.id)}"><b>${esc(sc.name)}</b>${esperando ? `<small class="sl-espera">⏳ ${esperando} aviso${esperando === 1 ? '' : 's'} esperando este e-mail</small>` : ''}${d?.updated_by_name ? `<small>atualizado por ${esc(d.updated_by_name)}</small>` : ''}</label>
       <input id="slm-${esc(sc.id)}" type="text" inputmode="email" data-sec="${esc(sc.id)}" value="${esc(lista)}" placeholder="email@sertania.pe.gov.br, outro@…" ${ed ? '' : 'readonly'} aria-label="E-mails da ${esc(sc.name)}"></div>`;
   }).join('');
   return `<section class="sl-box">
       <h3>✉️ Para onde vai o aviso de cada encaminhamento</h3>
       <p>Coloque um ou mais e-mails por secretaria, separados por vírgula. O e-mail leva só o protocolo, o serviço solicitado e o link do sistema: os dados da pessoa atendida não saem por e-mail.</p>
-      <p class="sl-auto ${c.envio_auto ? 'is-on' : 'is-off'}">${c.envio_auto ? '✅ Envio automático ligado: cada novo encaminhamento manda o e-mail em até 1 minuto.' : '⏸️ Envio automático desligado: os encaminhamentos ficam registrados, sem e-mail.'}</p>
+      <p class="sl-auto ${c.envio_auto ? 'is-on' : 'is-off'}">${c.envio_auto ? '✅ Envio automático ligado: cada encaminhamento manda o e-mail em até 1 minuto. Se a secretaria ainda não tem e-mail, o aviso espera e sai sozinho quando você cadastrar.' : '⏸️ Envio automático desligado: os encaminhamentos ficam registrados, sem e-mail.'}</p>${avisoSmtp()}
       ${S().isAdmin ? `<div class="sl-admin"><label><span>Contato para retorno (vai no e-mail)</span><input type="text" id="sl-contato" value="${esc(c.contato_retorno || '')}"></label>
         <button type="button" class="btn-action ${c.envio_auto ? '' : 'primary'}" onclick="slAuto(${c.envio_auto ? 'false' : 'true'})">${c.envio_auto ? '⏸️ Desligar envio automático' : '▶️ Ligar envio automático'}</button></div>` : ''}
       <div class="sl-mails">${linhas}</div>
@@ -277,7 +282,8 @@ window.slSalvarEmails = async function (gid) {
   try {
     if (ups.length) { const {error} = await supabase.from('sala_lilas_destinos').upsert(ups); if (error) throw error; }
     if (dels.length) { const {error} = await supabase.from('sala_lilas_destinos').delete().in('secretaria_id', dels); if (error) throw error; }
-    await carregarApoio(true); toast('✉️ E-mails salvos!', 'success'); desenhar(gid);
+    const espera = Object.values(cache.envios).filter(v => v.situacao === 'sem_email' && ups.some(u => u.secretaria_id === v.secretaria_id)).length;
+    await carregarApoio(true); toast(espera && cache.config?.envio_auto ? `✉️ E-mails salvos! ${espera} aviso${espera === 1 ? '' : 's'} que esperava${espera === 1 ? '' : 'm'} entr${espera === 1 ? 'ou' : 'aram'} na fila e sa${espera === 1 ? 'i' : 'em'} sozinho${espera === 1 ? '' : 's'}.` : '✉️ E-mails salvos!', 'success', 7000); desenhar(gid);
   } catch (err) { toast(window.friendlyDbError?.(err) || err.message, 'error', 7000); }
 };
 window.slAuto = async function (ligar) {
@@ -405,11 +411,11 @@ window.slSalvarEnc = async function (gid, nid, eid) {
     const {data: env, error} = await supabase.rpc('pms_sala_lilas_registrar_envio', {p_sub: String(sid)});
     await window.loadData(); await carregarApoio(true);
     const msg = error ? 'Encaminhamento salvo, mas o aviso por e-mail não foi registrado: ' + error.message
-      : env?.situacao === 'sem_email' ? `➡️ Encaminhado. A ${secNome(dest)} ainda não tem e-mail cadastrado: cadastre na aba ✉️.`
+      : env?.situacao === 'sem_email' ? `➡️ Encaminhado. A ${secNome(dest)} ainda não tem e-mail: o aviso fica esperando e sai sozinho quando você cadastrar o e-mail na aba ✉️.`
         : env?.situacao === 'pendente' ? `➡️ Encaminhado! O e-mail para a ${secNome(dest)} sai em até 1 minuto (protocolo ${env.protocolo}).`
           : env?.situacao === 'enviado' ? '➡️ Encaminhamento atualizado (o e-mail já tinha sido enviado).'
             : `➡️ Encaminhado e registrado (protocolo ${env?.protocolo || ''}).`;
-    toast(msg, error || env?.situacao === 'sem_email' ? 'warning' : 'success', 7000);
+    toast(msg, error ? 'warning' : 'success', 8000);
     window.slVer(gid, nid);
     if (document.querySelector('.sl')) desenhar(gid);
   } catch (err) { btn.disabled = false; toast(window.friendlyDbError?.(err) || err.message, 'error', 7000); }
