@@ -1,4 +1,4 @@
-/* ── CASA LILÁS · página de entrada da SECRETARIA DA MULHER (23/11/2026) ──
+/* ── Página de entrada da SECRETARIA DA MULHER (23/11/2026) ──
  * Pedido do usuário: um layout TOTALMENTE diferente do resto do site, inovador, com neuroarquitetura,
  * super intuitivo e com sensação maravilhosa. Em vez da grade genérica de grupos, a secretaria abre num
  * espaço de acolhimento:

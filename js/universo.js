@@ -1,6 +1,6 @@
 /* ── UNIVERSO SERTÂNIA · neuroarquitetura em TODO o site (pedido do usuário, 23/11/2026, 22h) ──
  * "Quero me sentir bem e maravilhado no site todo, como na Secretaria da Mulher; cada parte com identidade própria,
- *  nada de cards genéricos repetitivos." Padrão-ouro: Casa Lilás (js/mulher-home.js).
+ *  nada de cards genéricos repetitivos." Padrão-ouro: a entrada da Secretaria da Mulher (js/mulher-home.js).
  * Cada secretaria vira um MUNDO com nome, paleta, ilustração viva (SVG animado), frase e ícones próprios:
  *  • Página da secretaria (Controle de Demandas de UMA secretaria): hero com saudação + frase calculada dos dados,
  *    gestos grandes, busca instantânea, pulso, "Precisa de atenção" (prazos), últimos lançamentos e o MOSAICO de
@@ -73,7 +73,7 @@
     M('cedoca', /CEDOCA|LEITE|CAPRIN|CABRA|LATICIN/, 'Leite do Sertão', '🐐', 'leite', '#14532d', '#0f766e', ['rgba(254,243,199,.55)', 'rgba(167,243,208,.42)', 'rgba(253,230,138,.35)'], ['#fffdf5', '#f4fbf6'], ['#fef9c3', '#dcfce7', '#fffbeb', '#ecfccb'], 'Leite de cabra e derivados produzidos aqui no sertão.'),
     M('juventude', /CRIANCA|ADOLESC|JUVENTUDE/, 'Ninho de Sonhos', '🎈', 'baloes', '#4c1d95', '#7c3aed', ['rgba(249,168,212,.4)', 'rgba(147,197,253,.4)', 'rgba(253,230,138,.4)'], ['#fff8fc', '#f7fbff'], ['#fce7f3', '#dbeafe', '#fef9c3', '#ede9fe'], 'Infância e juventude cuidadas com carinho e atenção.'),
     M('esporte', /ESPORTE|LAZER/, 'Arena da Cidade', '⚽', 'bola', '#14532d', '#15803d', ['rgba(134,239,172,.45)', 'rgba(253,224,71,.35)', 'rgba(147,197,253,.38)'], ['#f5fdf6', '#fffdf2'], ['#dcfce7', '#fef9c3', '#dbeafe', '#ffedd5'], 'Saúde, união e alegria em movimento.'),
-    M('mulher', /MULHER/, 'Casa Lilás', '💜', 'maos', '#3b0764', '#7e22ce', ['rgba(196,181,253,.45)', 'rgba(249,168,212,.38)', 'rgba(167,243,208,.35)'], ['#fbf7ff', '#fffaf6'], ['#ede9fe', '#ffe4ef', '#d9f7ea', '#ffe7d6'], 'Espaço de acolhimento, proteção e autonomia das mulheres.'),
+    M('mulher', /MULHER/, 'Secretaria da Mulher', '💜', 'maos', '#3b0764', '#7e22ce', ['rgba(196,181,253,.45)', 'rgba(249,168,212,.38)', 'rgba(167,243,208,.35)'], ['#fbf7ff', '#fffaf6'], ['#ede9fe', '#ffe4ef', '#d9f7ea', '#ffe7d6'], 'Espaço de acolhimento, proteção e autonomia das mulheres.'),
   ];
   const PRACA = M('praca', /^$/, 'Praça de Sertânia', '🏙️', 'cidade', '#0f3b52', '#0e7490', ['rgba(125,211,252,.42)', 'rgba(167,243,208,.38)', 'rgba(253,224,71,.28)'], ['#f3fbff', '#f9fdf6'], ['#e0f2fe', '#dcfce7', '#fef9c3', '#ede9fe'], 'Um espaço de trabalho cuidado para servir melhor à cidade.');
   const mundoBase = nome => MUNDOS.find(m => m.re.test(norm(nome))) || PRACA;
@@ -81,7 +81,8 @@
    * nome '' = frase removida (some dos cards, selos e faixas); ausente = frase padrão do mundo. */
   const frasesTodas = () => { let v = (S().appSettings || []).find(r => r.id === 'blocos')?.value; try { if (typeof v === 'string') v = JSON.parse(v); } catch { v = {}; } return v?.frases || {}; };
   const mundoDe = nome => { const m = mundoBase(nome), f = nome ? frasesTodas()[norm(nome).replace(/\s+/g, ' ').trim()] : null;
-    const n = f && typeof f.nome === 'string' ? f.nome.trim() : m.nome, l = f && typeof f.lema === 'string' && f.lema.trim() ? f.lema.trim() : m.lema;
+    /* 15/12/2026: o nome antigo "Casa Lilás" saiu (pedido do Ricardo); só "Secretaria da Mulher". */
+    const n = f && typeof f.nome === 'string' && !/casa\s+lil[aá]s/i.test(f.nome) ? f.nome.trim() : m.nome, l = f && typeof f.lema === 'string' && f.lema.trim() ? f.lema.trim() : m.lema;
     return {...m, nome: n, lema: l, rotulo: n || String(nome || m.nome).trim(), padrao: m.nome, lemaPadrao: m.lema}; };
   window.universoMundoBase = mundoBase;
   window.universoMundo = mundoDe;

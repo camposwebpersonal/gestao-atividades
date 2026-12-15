@@ -30,6 +30,11 @@ const day = n => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA');
   await page.screenshot({path: `/tmp/uv-praca-${W}.png`});
   assert.ok(praca.h < (W < 800 ? 200 : 120), 'faixa fina: ' + praca.h);
   assert.equal(praca.cards, praca.uv); assert.ok(praca.mundos.includes('Roça Viva')); assert.ok(praca.mundos.includes('Casa do Cuidado'));
+  // 15/12/2026: "Casa Lilás" saiu; a Mulher se chama só "Secretaria da Mulher", mesmo se a frase antiga estiver gravada
+  const mu = await page.evaluate(() => { const a = window.universoMundo('SECRETARIA DA MULHER').nome; const b = S.appSettings.find(r => r.id === 'blocos'); const old = b && b.value;
+    const fake = {id: 'blocos', value: {frases: {'SECRETARIA DA MULHER': {nome: 'Casa Lilás'}}}}; if (b) b.value = fake.value; else S.appSettings.push(fake);
+    const c = window.universoMundo('Secretaria da Mulher').nome; if (b) b.value = old; else S.appSettings.splice(S.appSettings.indexOf(fake), 1); return [a, c]; });
+  assert.deepEqual(mu, ['Secretaria da Mulher', 'Secretaria da Mulher']);
   assert.deepEqual(await audit('.productivity-dashboard'), []); assert.deepEqual(await over('.productivity-dashboard'), []);
   await page.screenshot({path: `/tmp/uv-praca-${W}.png`});
   // personalizar a Praça: liga a saudação (céu) e desliga o mapa

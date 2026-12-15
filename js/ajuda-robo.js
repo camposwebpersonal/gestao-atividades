@@ -410,7 +410,7 @@
       p: ['Abra o grupo de <b>🚚 Distribuição</b>.', 'Cada beneficiário é um lançamento. Marque a entrega e veja quem ainda não recebeu.'],
       a: [{l: '🚚 Abrir Distribuição', go: GO.distribuicao}]},
     {id: 'mulher', cat: 'Telas especiais', ic: '🙋‍♀️', t: 'Rede da Mulher: cadastros e atendimentos',
-      k: 'mulher mulheres rede protecao assistencia atendimento atendimentos cadastrada cadastro cpf violencia',
+      k: 'mulher mulheres secretaria casa lilas rede protecao assistencia atendimento atendimentos cadastrada cadastro cpf violencia',
       pode: () => modVis('mulher'),
       p: ['Abra <b>🙋‍♀️ Rede de Assistência e Proteção da Mulher</b>.', 'No atendimento, o primeiro campo é a lista das mulheres cadastradas (nome, CPF ou nascimento). Se ela não estiver, cadastre ali mesmo.'],
       a: [{l: '🙋‍♀️ Abrir Rede da Mulher', go: GO.modulo('mulher')}]},

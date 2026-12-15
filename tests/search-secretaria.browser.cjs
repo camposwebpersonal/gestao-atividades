@@ -41,7 +41,7 @@ const now = new Date().toISOString();
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.getElementById('global-search-panel'))), []);
   await page.screenshot({path: `/tmp/search-sec-${W}.png`});
 
-  // Enter com o nome exato entra na secretaria (Casa Lilás / área da secretaria)
+  // Enter com o nome exato entra na secretaria (entrada da Secretaria da Mulher)
   await page.press('#global-search', 'Enter');
   await page.waitForFunction(() => /MULHER/i.test(document.querySelector('#content')?.textContent || '') && document.getElementById('global-search-panel').hidden);
   const route = await page.evaluate(() => ({hash: location.hash, view: window.__currentView, sel: window.currentDemandSecretaria}));
