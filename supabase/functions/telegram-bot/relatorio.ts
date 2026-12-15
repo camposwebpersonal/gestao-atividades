@@ -4,6 +4,7 @@
 //  • Sem login ligado: os espaços de Demandas do alcance do cadastro de avisos (mesma regra de noAlcance).
 // Dados protegidos nunca saem: cadastros, contatos e documentos pessoais. A Secretaria da Mulher só sai para login ligado com acesso a ela.
 import {isSystemKey, isBlankValue} from '../../../js/record-fields.js';
+import {montarSeguros, pedidoDeVigencia} from './seguros.ts';
 import {limitesUtc, norm, hojeRecife, br, noPeriodo, filtrosLabel, lerFiltros, lerPeriodo, lerFormato, acharAlvo, palavrasChave, lerCondicoes, CAMPOS_POCOS, valorPoco, type Periodo, type Filtro, type Situacao, type Formato, type CampoFiltro, type Condicao} from './periodo.ts';
 
 type Rec = Record<string, any>;
@@ -22,6 +23,8 @@ export type Relatorio = {
   extras: string[]; resumo: string; filtros: string; semResponsavel: boolean; semPeriodo: boolean;
   /** Linhas do banco, na ordem do relatório, para o PDF igual ao do site (site.ts). Só no de contas. */
   bruto?: Rec[];
+  /** Seguros: os dados da vigência (js/seguros-pdf.js), para o PDF igual ao do site. */
+  seg?: Rec;
 };
 
 export const ROT_ITENS: Rot = {itens: 'lançamentos', um: 'lançamento', done: 'concluídos', pend: 'aguardando', late: 'atrasados', secPend: 'Aguardando', secDone: 'Concluídos', grupo: 'Espaço', nome: 'Lançamento', criado: 'Aberto em', porGrupo: 'Por espaço'};
@@ -145,10 +148,10 @@ export function escolhidos(todos: Grupo[], sel: Sel): Grupo[] {
   if (sel.grp && sel.grp !== '*') return todos.filter(g => g.id === sel.grp);
   return todos.filter(g => g.secId === sel.sec);
 }
-const RE_CONTAS = / (contas?|faturas?|boletos?|seguros?) /;
+const RE_CONTAS = / (contas?|faturas?|boletos?|seguros?|apolices?) /;
 const RE_MODULOS: [string, RegExp][] = [['frota', / (frota|multas?|abastecimentos?) /], ['extintores', / extintor(es)? /], ['estoque', / (estoque|requisic[a-z]*) /]];
 // Palavras que fazem parte do pedido de contas, e não do lugar.
-const DA_CONTA = /^(contas?|faturas?|boletos?|carros?|veiculos?|frota|agua|luz|energia|telefone|internet|seguros?|aluguel|gas|controle|pagar|pagas?|pagos?|vencid[oa]s?|abert[oa]s?|pendentes?|atrasad[oa]s?|relatorio|pdf|texto)$/;
+const DA_CONTA = /^(contas?|faturas?|boletos?|carros?|veiculos?|frota|agua|luz|energia|telefone|internet|seguros?|apolices?|vigencias?|aluguel|gas|controle|pagar|pagas?|pagos?|vencid[oa]s?|abert[oa]s?|pendentes?|atrasad[oa]s?|relatorio|pdf|texto)$/;
 /** O lugar escrito num pedido de contas ("de Henrique Dias", "da escola") vira a palavra procurada. */
 export function localDoPedido(resto: string) {
   const ws = resto.split(' ').filter(Boolean), chave = new Set(palavrasChave(resto).filter(w => !DA_CONTA.test(w)));
@@ -180,10 +183,13 @@ export function entender(txt: string, grupos: Grupo[], temUltima = false, now = 
     if (!contas.length) return {acao: 'sem_acesso', modulo: 'contas'};
     const ff: Filtro = {...f};
     if (!ff.busca) { const l = localDoPedido(resto); if (l) ff.busca = l; }
-    const seguro = /\bseguros?\b/.test(norm(txt)), ehSeg = (g: Grupo) => norm(g.name).includes('seguro');
+    const seguro = /\b(seguros?|apolices?)\b/.test(norm(txt)), ehSeg = (g: Grupo) => norm(g.name).includes('seguro');
     let alvoC = seguro ? contas.filter(ehSeg) : ff.tipo ? contas.filter(g => !ehSeg(g)) : contas;
     if (!alvoC.length) alvoC = contas;
     if (alvoC.every(ehSeg)) delete ff.tipo; // seguros não têm tipo gravado
+    // "PDF dos seguros vencidos", "apólices a vencer": a vigência de cada veículo, e não as faturas (Ricardo, 15/12/2026).
+    const vig = seguro && alvoC.every(ehSeg) ? pedidoDeVigencia(txt) : null;
+    if (vig) return {acao: 'pronto', sel: {sec: contas[0].secId, grp: alvoC.length === 1 ? alvoC[0].id : '*', per: 'tudo', f: vig}, fmt: fmt0};
     const um = alvoC.length === 1 ? alvoC[0] : null;
     // "a pagar" / "vencidas" sem período: todas as que estão em aberto, de qualquer mês.
     // um lugar dito ("contas pagas e a pagar de Henrique Dias"): todas as contas dele, de qualquer mês.
@@ -288,7 +294,10 @@ export async function montar(db: any, grupos: Grupo[], p: Periodo, now = Date.no
   const gs = grupos.map(g => ({...g, tipo: g.tipo || 'itens'})) as Grupo[];
   if (gs.some(g => g.tipo === 'extintores')) return montarExtintores(db, p, now, f);
   const contas = gs.filter(g => g.tipo === 'contas');
-  if (contas.length && contas.length === gs.length) return montarContas(db, contas, p, now, f);
+  if (contas.length && contas.length === gs.length) {
+    if (f.vig) { const seg = contas.filter(g => norm(g.name).includes('seguro')); return montarSeguros(db, seg.length ? seg : contas, p, now, f); }
+    return montarContas(db, contas, p, now, f);
+  }
   const est = gs.filter(g => g.tipo === 'estoque');
   if (est.length && est.length === gs.length) return f.req ? montarRequisicoes(db, est, p, now, f) : montarEstoque(db, est, p, now, f);
   return montarItens(db, gs.filter(g => g.tipo === 'itens'), p, now, f);
@@ -623,6 +632,7 @@ export const qtd = (n: number, txt: string) => `${n} ${n === 1 ? txt.replace('pr
 /** Frase humana com a situação (vai no topo do texto e do PDF). */
 export function frase(r: Relatorio) {
   const rot = r.rot || ROT_ITENS;
+  if (r.seg) return r.resumo;
   if (r.tipo && r.tipo !== 'itens') {
     if (!r.total) return `Nenhum registro${r.semPeriodo ? '' : ' ' + noPeriodo(r.periodo)}${r.filtros ? ' com esses filtros' : ''}.`;
     const pend = r.aguardando - r.atrasados;

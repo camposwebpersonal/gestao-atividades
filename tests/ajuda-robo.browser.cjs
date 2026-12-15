@@ -39,6 +39,14 @@ async function noOverflow(page, where) {
   seed.items.push({id: 'pp1', atividade_id: 'gp', description: 'PERFURADORA SERTÃO', status: 'pendente', concluded: 0, order_num: 0, extra_fields: {}, created_at: agora, updated_at: agora});
   [['e', 'executada', 'pendente'], ['e', 'executada', 'pendente'], ['e', 'executada', 'pendente'], ['s', 'solicitada', 'pendente'], ['s', 'solicitada', 'pendente'], ['p', 'executada', 'pago'], ['p', 'executada', 'pago']].forEach(([t, perf, pg], i) =>
     seed.subitems.push({id: 'pw' + i, item_id: 'pp1', atividade_id: 'gp', parent_id: 'pp1', parent_type: 'item', description: `SÍTIO ${t.toUpperCase()}${i}`, responsaveis: 'JOSÉ', start_date: '2026-10-1' + i, status: 'pendente', concluded: perf === 'executada' ? 1 : 0, order_num: i, extra_fields: {registro_tipo: 'poco', status_perfuracao: perf, status_pagamento: pg, valor: 0}, created_at: agora, updated_at: agora}));
+  // Seguros (grupo do Controle de Contas): apólice = lançamento, veículo = subitem com "Vigência" (pedido do Ricardo, 15/12/2026).
+  const dBR = n => { const d = new Date(Date.now() + n * 864e5); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
+  seed.atividades.push({id: 'gseg', name: 'SEGUROS', demanda_secretaria_id: 'sec2', order_num: 11, controle_contas: 1, extra_fields: {controle_contas: 1}, created_at: agora, updated_at: agora});
+  seed.items.push({id: 'ap1', atividade_id: 'gseg', description: 'FROTA EDUCAÇÃO - MAPFRE', status: 'pendente', concluded: 0, order_num: 0, extra_fields: {}, created_at: agora, updated_at: agora},
+    {id: 'ap2', atividade_id: 'gseg', description: 'FROTA SAÚDE - PORTO SEGURO', status: 'pendente', concluded: 0, order_num: 1, extra_fields: {}, created_at: agora, updated_at: agora});
+  [['vs1', 'ap1', 'ÔNIBUS ESCOLAR - AAA1A11', 'AAA1A11', -400, -20], ['vs2', 'ap1', 'VAN ESCOLAR - BBB2B22', 'BBB2B22', -380, -5], ['vs3', 'ap2', 'AMBULÂNCIA - CCC3C33', 'CCC3C33', -350, 12], ['vs4', 'ap2', 'CARRO DA SAÚDE - DDD4D44', 'DDD4D44', -100, 200]]
+    .forEach(([id, ap, d, placa, ini, fim], i) => seed.subitems.push({id, item_id: ap, atividade_id: 'gseg', parent_id: ap, parent_type: 'item', description: d, status: 'pendente', concluded: 0, order_num: i,
+      extra_fields: {Placa: placa, 'Apólice': '21430002', Seguradora: ap === 'ap1' ? 'MAPFRE' : 'PORTO SEGURO', 'Vigência': `${dBR(ini)} a ${dBR(fim)}`}, created_at: agora, updated_at: agora}));
   const {page, errors} = await boot(browser, {width: W, seed});
   page.setDefaultTimeout(8000);
 
@@ -337,6 +345,25 @@ async function noOverflow(page, where) {
   assert.ok(await page.evaluate(async u => (await (await fetch(u)).blob()).size, hrefC) > 2000, 'PDF de contas vazio');
   assert.equal(baixou, false, 'o PDF de contas baixou sozinho');
   assert.equal(await page.evaluate(() => typeof window.jspdf.jsPDF.API), 'object');
+  // 3d2) Seguros vencidos (o chefe do Ricardo pediu e o Pepe disse "não achei", 15/12/2026): agora vem o PDF da vigência.
+  await perguntaNoBotao('PDF dos seguros vencidos', /Preparando o PDF|PDF PRONTO/);
+  await page.waitForFunction(() => /PDF PRONTO|Não consegui montar/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''), null, {timeout: 20000});
+  const infoS = await page.locator('.ajr-chat .ajr-msg:last-child').innerText();
+  assert.match(infoS, /PDF PRONTO/, 'seguros: o PDF não saiu');
+  assert.doesNotMatch(infoS, /Não achei/, 'seguros: voltou o "não achei"');
+  assert.match(infoS, /Situação da vigência: Vencidos/, 'seguros: o filtro não aparece');
+  assert.match(infoS, /2 veículos estão com o seguro vencido, em 1 apólice/);
+  assert.match(await page.locator('.ajr-chat .ajr-msg:last-child .ajr-file').innerText(), /SEGUROS-VENCIDOS-.*\.pdf/);
+  const hrefS = await page.locator('.ajr-chat .ajr-msg:last-child a.ajr-btn').first().getAttribute('href');
+  assert.ok(await page.evaluate(async u => (await (await fetch(u)).blob()).size, hrefS) > 2000, 'PDF de seguros vazio');
+  const seg = q => page.evaluate(t => { const r = window.ajudaRelatorio.responder(t); const d = document.createElement('div'); d.innerHTML = r?.html || ''; return d.textContent; }, q);
+  for (const q of ['seguro vencido', 'seguros vencidos aqui no chat', 'apólices vencidas', 'relatório da vigência dos seguros']) assert.doesNotMatch(await seg(q), /Não achei “/, `seguros: "${q}" não foi entendido`);
+  assert.match(await seg('seguros a vencer no chat'), /1 veículo tem o seguro vencendo nos próximos 30 dias/);
+  assert.match(await seg('seguros vencidos da educação no chat'), /2 veículos estão com o seguro vencido/);
+  assert.match(await seg('seguros vencidos da saúde no chat'), /Nenhum veículo com seguro vencido nessa busca/);
+  assert.match(await seg('seguro da frota no chat'), /4 veículos em 2 apólices: 2 vencidos, 1 a vencer em 30 dias e 1 em dia/);
+  assert.match(await seg('seguros em dia no chat'), /1 veículo está com o seguro em dia/);
+  assert.match(await seg('seguros vencidos do xyzw no chat'), /Não achei “xyzw” no nome das apólices/);
   // só as a pagar
   const soPend = await page.evaluate(() => window.ajudaRelatorio.responder('contas a pagar de henrique dias')?.html || '');
   assert.match(soPend, /Só as a pagar/);

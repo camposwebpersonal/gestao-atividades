@@ -80,8 +80,17 @@ assert.equal(acharAlvo('infra', grupos, secs).secretaria?.id, 's1');
   assert.deepEqual([e.acao, e.sel.grp, e.sel.f.tipo, e.sel.f.busca, e.fmt], ['pronto', 'c1', 'Água', 'henrique dias', 'p']);
   e = entender('Contas a pagar', GC, false, NOW);
   assert.deepEqual([e.sel.sec, e.sel.grp, e.sel.f.sit, e.sel.per], ['mod:contas', '*', 'pend', 'tudo']);
+  // "seguros vencidos" = a vigência das apólices (os veículos sem cobertura), não as faturas (15/12/2026)
   e = entender('seguros vencidos', GC, false, NOW);
-  assert.deepEqual([e.sel.grp, e.sel.f.sit, e.sel.f.tipo], ['s9', 'late', undefined]);
+  assert.deepEqual([e.acao, e.sel.grp, e.sel.per, e.sel.f.vig, e.sel.f.sit], ['pronto', 's9', 'tudo', 'venc', undefined]);
+  e = entender('PDF dos seguros vencidos', GC, false, NOW);
+  assert.deepEqual([e.sel.grp, e.sel.f.vig, e.fmt], ['s9', 'venc', 'p']);
+  assert.equal(entender('seguros a vencer', GC, false, NOW).sel.f.vig, 'avencer');
+  assert.equal(entender('seguro da frota', GC, false, NOW).sel.f.vig, 'todos');
+  assert.equal(entender('apólices vencidas', GC, false, NOW).sel.f.vig, 'venc');
+  // faturas do seguro continuam sendo contas
+  e = entender('contas de seguro pagas', GC, false, NOW);
+  assert.deepEqual([e.sel.grp, e.sel.f.vig, e.sel.f.sit], ['s9', undefined, 'done']);
   assert.equal(localDoPedido('contas de agua de henrique dias a pagar pdf'), 'henrique dias');
   // sem acesso ao módulo: o bot avisa em vez de procurar nos espaços de Demandas
   const SO_DEMANDAS = G.filter(g => g.secId === 's1');
@@ -230,6 +239,24 @@ assert.equal(ext.total, 2);
 assert.equal(ext.atrasados, 1);
 assert.ok(ext.semResponsavel && ext.semPeriodo);
 assert.match(texto(ext, 'R'), /Precisa de recarga/);
+
+// seguros: a vigência de cada veículo (Ricardo, 15/12/2026: "PDF de todos os seguros vencidos")
+tables.items.push({id: 'ap1', atividade_id: 'gs', description: 'FROTA EDUCAÇÃO - MAPFRE'}, {id: 'ap2', atividade_id: 'gs', description: 'FROTA MUNICÍPIO - PORTO SEGURO'});
+tables.subitems = [...(tables.subitems || []),
+  {id: 'v1', item_id: 'ap1', parent_type: 'item', description: 'VOLARE - SOE4E29', extra_fields: {Placa: 'SOE4E29', 'Apólice': '2143', Seguradora: 'MAPFRE', 'Vigência': '29/07/2025 a 29/07/2026'}},
+  {id: 'v2', item_id: 'ap1', parent_type: 'item', description: 'GOL - QYH3I40', extra_fields: {Placa: 'QYH3I40', Seguradora: 'MAPFRE', 'Vigência': '26/11/2025 a 29/07/2026'}},
+  {id: 'v3', item_id: 'ap2', parent_type: 'item', description: 'POLO - UHX0A64', extra_fields: {Placa: 'UHX0A64', Seguradora: 'PORTO SEGURO', 'Vigência': '01/07/2026 a 01/07/2027'}}];
+const GS = [{id: 'gs', name: 'SEGUROS', secId: 'mod:contas', secName: 'Controle de Contas', modulo: 'contas', tipo: 'contas'}];
+const segV = await montar(db, GS, periodo('tudo', NOW), NOW, {vig: 'venc', dias: 30, termos: []});
+assert.deepEqual([segV.total, segV.atrasados, segV.titulo], [2, 2, 'Seguros vencidos']);
+assert.match(frase(segV), /2 veículos estão com o seguro vencido, em 1 apólice/);
+assert.match(segV.filtros, /Situação da vigência: Vencidos/);
+assert.ok(segV.seg && segV.seg.lista.length === 2);
+assert.match(texto(segV, 'R'), /SOE4E29/);
+const segT = await montar(db, GS, periodo('tudo', NOW), NOW, {vig: 'todos', dias: 30, termos: []});
+assert.match(frase(segT), /3 veículos em 2 apólices: 2 vencidos, 0 a vencer em 30 dias e 1 em dia/);
+const segB = await montar(db, GS, periodo('tudo', NOW), NOW, {vig: 'venc', dias: 30, termos: ['xyzw']});
+assert.match(segB.resumo, /Não achei “xyzw”/);
 
 // PDF de cada tipo abre sem erro
 const {jsPDF} = await import('jspdf').catch(() => ({}));

@@ -33,6 +33,9 @@ const GERAL = / (geral|visao geral|todos os grupos|todas as secretarias|de todos
 const CONTAS = / (contas?|faturas?|boletos?|agua e luz|energia) /;
 const CONTA_SIT = / (pagas?|pagos?|quitad[oa]s?|a pagar|pendentes?|em aberto|nao pag[oa]s?|vencid[oa]s?|atrasad[oa]s?) /;
 const ESTOQUE = / (estoque|almoxarifado|requisicoes?) /;
+// Seguros: vigência das apólices (grupo SEGUROS do Controle de Contas). "PDF dos seguros vencidos" (Ricardo, 15/12/2026).
+const SEGURO = / (seguros?|apolices?|vigencias? (dos?|das?) (seguros?|apolices?|veiculos?|carros?|frota)|segurad[oa]s?) /;
+const SEG_CONTA = / (contas?|faturas?|boletos?|pag[oa]s?|a pagar|quitad[oa]s?|valor|valores|gastos?|custos?) /;
 
 /** Lê a frase. Devolve null quando não é pedido de relatório. */
 export function entender(texto, now = Date.now()) {
@@ -55,6 +58,7 @@ export function entender(texto, now = Date.now()) {
   const contas = CONTAS.test(n) && !!ac.contas && (forte || CONTA_SIT.test(n)) && !(alvo && alvo.tipo !== 'geral' && !forte);
   const estoque = !contas && ESTOQUE.test(n) && forte && gruposEstoque().length > 0;
   if (estoque) return {texto, per, f, fmt, alvo: null, contas: false, estoque: true, palavras: palavrasChave(texto)};
+  if (!contas && ehPedidoSeguro(texto, n, forte, alvo)) return {texto, per, f, fmt, alvo: null, contas: false, seguros: true, palavras: palavrasChave(texto)};
   // "poços não pagos", "cemitérios com luz desligada": filtro do próprio grupo também é pedido de relatório.
   const temCond = !!(alvo && alvo.grupos?.length === 1 && condsDo(texto, alvo.grupos[0]).length);
   if (!forte && !contas && !temCond && !(alvo && (per || SITUACAO.test(n)))) return null;
@@ -186,6 +190,7 @@ export function responder(texto) {
   if (!p) return null;
   if (p.contas) return contasRel(p);
   if (p.estoque) return estoqueRel(p);
+  if (p.seguros) return segurosRel(p);
   if (!p.alvo) {
     const aviso = p.palavras.length ? `Não achei <b>“${esc(p.palavras.join(' '))}”</b> entre os grupos que você pode ver.` : '';
     return perguntarLugar(p, aviso);
@@ -441,6 +446,7 @@ export function click(btn, api) {
   if (a === 'contas') { api.close(); setTimeout(() => api.contas?.(), 40); return; }
   if (a === 'abrir') { api.close(); setTimeout(() => W.openActivity?.(g), 40); return; }
   if (a === 'pdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return pdf(k, g, api); }
+  if (a === 'spdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return segurosPdf(k, api); }
   if (a === 'cpdf' || a === 'epdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return a === 'cpdf' ? contasPdf(k, g, api) : estoquePdf(g, api); }
   if (a === 'pergunta') { const q = btn.dataset.q; if (q && api.ask) api.ask(q); return; }
   if (a === 'ver') {
@@ -595,4 +601,64 @@ function estoquePdf(gid, api) {
   return entregar(api, g.name, () => capturarCom(() => W.ceGerarPdf(gid)), tentar, 'na tela do estoque');
 }
 
-if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, inicio, click, capturar, capturarCom, contar, camposDo, condsDo, filtrarCond, opcoes, pocosDoPedido, opcoesPocos};
+// ── seguros (vigência das apólices) ───────────────────────────
+/** Grupos de seguros que o login abre: do Controle de Contas (ou com SEGURO no nome) e com veículos com "Vigência". */
+export function gruposSeguro() {
+  const SV = W.segurosVig;
+  if (!SV) return [];
+  const gs = (S().secs || []).filter(g => g?.id && (ehContas(g) || /seguro/.test(norm(g.name))) && pode(g));
+  if (!gs.length) return [];
+  const ids = new Set(gs.map(g => g.id)), doItem = new Map((S().items || []).filter(i => ids.has(i.atividade_id)).map(i => [i.id, i.atividade_id])), com = new Set();
+  for (const s of S().subitems || []) { const g = doItem.get(s.item_id); if (g && !com.has(g) && s.parent_type !== 'subitem' && SV.temVigencia(s)) com.add(g); }
+  return gs.filter(g => com.has(g.id));
+}
+function ehPedidoSeguro(texto, n, forte, alvo) {
+  if (!SEGURO.test(n) || SEG_CONTA.test(n)) return false;
+  const SV = W.segurosVig;
+  if (!SV || !(forte || SITUACAO.test(n) || SV.lerSituacao(texto) || / (apolices?|vigencias?) /.test(n))) return false;
+  const gs = gruposSeguro();
+  if (!gs.length) return false;
+  // "veículos da educação sem seguro": é o campo SEGURO do próprio grupo, não as apólices.
+  if (alvo?.tipo === 'grupo' && alvo.grupos.length === 1 && !gs.some(g => g.id === alvo.grupos[0]) && condsDo(texto, alvo.grupos[0]).length) return false;
+  return true;
+}
+function pedidoSeguros(p) {
+  const SV = W.segurosVig, gs = gruposSeguro();
+  const o = {secs: gs, items: S().items || [], subitems: S().subitems || [], gids: gs.map(g => g.id), sit: SV.lerSituacao(p.texto), dias: SV.lerDias(p.texto), termos: SV.termos(p.texto)};
+  let d = SV.dados(o), aviso = '';
+  // Palavra que não está em nenhuma apólice ("seguros vencidos do chefe"): mostra todos e avisa o que procurou.
+  if (d.semBusca) { aviso = `Não achei “${o.termos.join(' ')}” no nome das apólices, nas placas, nos veículos nem nas seguradoras. Mostrei todos.`; o.termos = []; d = SV.dados(o); }
+  return {o, d, aviso, gs};
+}
+function segurosRel(p) {
+  const SV = W.segurosVig, {o, d, aviso, gs} = pedidoSeguros(p);
+  const k = guardar({seguros: true, o});
+  const nome = d.sit === 'venc' ? 'seguros vencidos' : d.sit === 'avencer' ? 'seguros a vencer' : d.sit === 'emdia' ? 'seguros em dia' : 'seguros (vigência)';
+  const chipsAp = d.todasAp.slice(0, 6).map(a => `<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="${esc(`PDF dos seguros ${d.sit === 'venc' ? 'vencidos ' : d.sit === 'avencer' ? 'a vencer ' : ''}${a.nome}`)}">🛡️ ${esc(a.nome)}</button>`);
+  if (!d.lista.length) {
+    const outros = [d.sit !== 'avencer' && d.tot.avencer ? ['a vencer', d.tot.avencer] : null, d.sit !== 'venc' && d.tot.venc ? ['vencidos', d.tot.venc] : null, d.sit !== 'emdia' && d.tot.emdia ? ['em dia', d.tot.emdia] : null].filter(Boolean);
+    return {html: `<div class="ajr-res ajr-res--warn"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">🛡️</span><div><small>RELATÓRIO DE SEGUROS</small><h4>${esc(SV.frase(d))}</h4><p>${esc(d.filtro)}</p></div></div>
+      ${aviso ? `<p>${esc(aviso)}</p>` : ''}${outros.length ? `<p>Quer ver outra situação?</p><div class="ajr-quick">${outros.map(([t, n]) => `<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="${esc('PDF dos seguros ' + t)}">🛡️ ${n} ${esc(t)}</button>`).join('')}</div>` : ''}
+      ${chipsAp.length > 1 ? `<p>Ou escolha uma apólice:</p><div class="ajr-quick">${chipsAp.join('')}</div>` : ''}
+      <div class="ajr-actions"><button type="button" class="ajr-btn soft" data-rel="contas">🧾 Abrir Contas</button></div></div>`};
+  }
+  const info = infoPdf(d.filtro, `<b>${esc(SV.frase(d))}</b>${aviso ? ' ' + esc(aviso) : ''}`);
+  if (p.fmt !== 't') return {html: avisoPdf(nome, info), after: (card, api0) => segurosPdf(k, reusa(card, api0, info))};
+  const html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">🛡️</span><div><small>RELATÓRIO DE SEGUROS</small><h4>${esc(nome[0].toUpperCase() + nome.slice(1))}</h4><p>${esc(d.filtro)}</p></div></div>
+    <p class="ajr-rel-frase">${esc(SV.frase(d))}</p>${aviso ? `<p class="ajr-small">${esc(aviso)}</p>` : ''}
+    <div class="ajr-kpis">${kpi(d.tot.venc, 'vencidos', d.tot.venc ? 'red' : 'green')}${kpi(d.tot.avencer, `a vencer (${d.dias} dias)`, d.tot.avencer ? 'amber' : 'green')}${kpi(d.tot.emdia, 'em dia', 'green')}</div>
+    <h5>🛡️ Por apólice</h5><ul class="ajr-rel-list">${d.apolices.slice(0, 8).map(a => `<li><span><b>${esc(a.nome)}</b><small>${a.veiculos.slice(0, 4).map(x => esc(x.placa || x.nome)).join(' · ')}${a.veiculos.length > 4 ? ` e mais ${a.veiculos.length - 4}` : ''} · ${esc(a.veiculos[0].situacao)}</small></span><span class="ajr-pill ${a.veiculos[0].sit === 'venc' ? 'late' : a.veiculos[0].sit === 'avencer' ? 'wait' : 'ok'}">${plural(a.veiculos.length, 'veículo', 'veículos')}</span></li>`).join('')}</ul>
+    <div class="ajr-actions"><button type="button" class="ajr-btn" data-rel="spdf" data-k="${k}">📄 PDF com o timbre</button><button type="button" class="ajr-btn soft" data-rel="contas">🧾 Abrir Contas</button></div>
+    ${gs.length && d.todasAp.length > 1 ? `<p class="ajr-small ajr-rel-dica">Dica: diga a apólice ou a secretaria. Ex.: <b>“seguros vencidos da educação”</b>.</p>` : ''}</div>`;
+  return {html, after: null};
+}
+function segurosPdf(k, api) {
+  const p = pedidos.get(k);
+  if (!p || !p.seguros) return;
+  const SV = W.segurosVig, d = SV.dados(p.o);
+  const nome = d.sit === 'venc' ? 'seguros vencidos' : d.sit === 'avencer' ? 'seguros a vencer' : d.sit === 'emdia' ? 'seguros em dia' : 'seguros';
+  const tentar = `<button type="button" class="ajr-btn" data-rel="spdf" data-k="${k}">🔁 Tentar de novo</button><button type="button" class="ajr-btn soft" data-rel="contas">🧾 Abrir Contas</button>`;
+  return entregar(api, nome, () => capturarCom(() => SV.pdf(d)), tentar, 'na tela de Contas, no painel 🛡️ Vigência das apólices');
+}
+
+if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, gruposSeguro, inicio, click, capturar, capturarCom, contar, camposDo, condsDo, filtrarCond, opcoes, pocosDoPedido, opcoesPocos};

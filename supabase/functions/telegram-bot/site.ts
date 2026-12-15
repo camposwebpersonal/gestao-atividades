@@ -119,6 +119,12 @@ export async function pdfContasDoSite(db: any, mod: Rec, JsPDF: any, logo: Logo 
   });
 }
 
+/** Seguros → o mesmo PDF da vigência das apólices que o Pepe entrega no site (js/seguros-pdf.js). */
+export function pdfSegurosDoSite(mod: Rec, JsPDF: any, logo: Logo | null, r: Relatorio) {
+  if (!r.seg) return Promise.resolve(null);
+  return gerarNoSite(mod, JsPDF, logo, {secs: [], items: [], subitems: []}, '', async W => { await W.segurosVig.pdf(r.seg); });
+}
+
 /** Atendimentos (demandas) → o mesmo "Relatório de demandas" do site. Vários espaços viram uma lista só, com o espaço de cada pedido. */
 export async function pdfDemandasDoSite(db: any, mod: Rec, JsPDF: any, logo: Logo | null, r: Relatorio, grupos: Grupo[], f: Rec) {
   if (!grupos.length || grupos.some(g => g.modulo !== 'atendimentos')) return null;

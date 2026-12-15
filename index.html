@@ -42,6 +42,7 @@
 <script src="js/mulher-atendimentos.js?v=f9b4a78d"></script>
 <script src="js/link-conferencia.js?v=f5d8f1cf"></script>
 <script src="js/contas-pdf-neuro.js?v=2bbae695"></script>
+<script src="js/seguros-pdf.js"></script>
 <script src="js/controle-distribuicao.js?v=e42eda0c"></script>
 <script src="js/controle-estoque.js?v=1cce0a85"></script>
 <style>
@@ -1004,7 +1005,7 @@ window.workspaceFromHash=workspaceFromHash;
 // ── PWA SERVICE WORKER ──
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=f35aeb6f';
+    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=9d6e2f5a';
     navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{
       // Sem internet a atualização falha: tenta de novo em silêncio quando a rede voltar.
       const atualizar=()=>{if(navigator.onLine===false)return;registration.update().catch(e=>console.info('SW: atualização fica para quando a internet voltar.',e?.message||e));};
@@ -5311,7 +5312,7 @@ window.importarContatosExpocose52=async function(){
 <script src="js/pdf-guardado.js?v=d9253832" defer></script>
 <script src="js/pdf-viewer.js?v=a1c0bb69" defer></script>
 <script src="js/ajuda-robo.js?v=bd6e4059" defer></script>
-<script type="module" src="js/ajuda-relatorio.js?v=37c0ed6f"></script>
+<script type="module" src="js/ajuda-relatorio.js?v=12c8a07c"></script>
 <script type="module" src="js/pepe-bot.js?v=95434067"></script>
 <script src="js/offline-aviso.js?v=55cea2e1" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>

@@ -14,7 +14,7 @@ import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
-import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite} from './site.ts';
+import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite, pdfSegurosDoSite} from './site.ts';
 import {pedePlano, lerPedidoPlano, acharPlano, filtrarPlano, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
@@ -200,7 +200,7 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
   const label = `${r.umGrupo ? r.titulo : r.titulo.replace(/^Todos os espaços · /, '')} · ${r.semPeriodo ? 'agora' : p.curto}${r.filtros ? ' · ' + r.filtros : ''}`;
   st.last = {sel: {...sel, fmt: undefined}, label}; await gravarEstado(chat, dest, st);
   // Anexos (fotos e PDFs) dos lançamentos deste relatório: o botão só aparece quando existe algum.
-  const anx = r.total && (r.tipo === 'itens' || r.tipo === 'contas') ? await listar(db, r).catch(() => null) : null;
+  const anx = r.total && !r.seg && (r.tipo === 'itens' || r.tipo === 'contas') ? await listar(db, r).catch(() => null) : null;
   const linhaAnexos = anx && anx.imgs + anx.pdfs ? [[btn(`📎 Ver anexos · ${contagem(anx.imgs, anx.pdfs, false)}`, 'ax')]] : [];
   const depois = (pdf: boolean) => ({inline_keyboard: [...linhaAnexos, [...(pdf ? [btn('📄 Receber em PDF', 'x:p')] : []), ...(r.semPeriodo ? [] : [btn('🗓️ Outro período', 'bp')])], [btn('🔎 Outro filtro', 'fl'), btn('📊 Novo relatório', 'm')]]});
   const titulo = cut(`${r.titulo}${r.filtros ? ' · ' + r.filtros : ''}`, 200);
@@ -213,7 +213,11 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
       // Atendimentos: o "Relatório de demandas" do site. Contas: o PDF da aba Procurar contas do site (mesmo desenho compacto, desde 13/12/2026).
       // Demais áreas, ou se o código do site falhar: pdf.ts, com o mesmo timbre.
       let pdf: Uint8Array | null = null, arquivo = nomeArquivo(r), modelo = 'bot';
-      if (r.tipo === 'itens' || (r.tipo === 'contas' && !r.cortados)) {
+      if (r.seg) {
+        // Seguros: o mesmo PDF da vigência que o Pepe entrega no site (js/seguros-pdf.js).
+        try { const mod = await codigoDoSite(SITE); const doSite = mod ? await pdfSegurosDoSite(mod, jsPDF, logo, r) : null; if (doSite?.bytes?.length) { pdf = doSite.bytes; modelo = 'site'; if (doSite.nome) arquivo = doSite.nome; } }
+        catch (e) { console.warn('PDF de seguros do site falhou; vai o do bot:', String((e as Error).message || e)); }
+      } else if (r.tipo === 'itens' || (r.tipo === 'contas' && !r.cortados)) {
         try {
           const mod = await codigoDoSite(SITE);
           // Um evento só (ex.: "relatório da Expocose 52"): o Relatório institucional de atividade do site (Ricardo, 13/12/2026).
