@@ -14,10 +14,11 @@ import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
-import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite, pdfSegurosDoSite} from './site.ts';
+import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite, pdfSegurosDoSite, pdfLeiteDoSite} from './site.ts';
 import {pedePlano, lerPedidoPlano, acharPlano, filtrarPlano, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
+import {perguntaDeTela, textoTela} from './telas.ts';
 import {buscar, textoBusca, textoNaoAchei} from './busca.ts';
 import {ehPedidoGrafico, montarGrafico, legendaGrafico, nomeArquivoGrafico, type Forma} from './grafico.ts';
 import {gerarPdfGrafico} from './grafico-pdf.ts';
@@ -200,7 +201,7 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
   const label = `${r.umGrupo ? r.titulo : r.titulo.replace(/^Todos os espaços · /, '')} · ${r.semPeriodo ? 'agora' : p.curto}${r.filtros ? ' · ' + r.filtros : ''}`;
   st.last = {sel: {...sel, fmt: undefined}, label}; await gravarEstado(chat, dest, st);
   // Anexos (fotos e PDFs) dos lançamentos deste relatório: o botão só aparece quando existe algum.
-  const anx = r.total && !r.seg && (r.tipo === 'itens' || r.tipo === 'contas') ? await listar(db, r).catch(() => null) : null;
+  const anx = r.total && !r.seg && !r.leite && (r.tipo === 'itens' || r.tipo === 'contas') ? await listar(db, r).catch(() => null) : null;
   const linhaAnexos = anx && anx.imgs + anx.pdfs ? [[btn(`📎 Ver anexos · ${contagem(anx.imgs, anx.pdfs, false)}`, 'ax')]] : [];
   const depois = (pdf: boolean) => ({inline_keyboard: [...linhaAnexos, [...(pdf ? [btn('📄 Receber em PDF', 'x:p')] : []), ...(r.semPeriodo ? [] : [btn('🗓️ Outro período', 'bp')])], [btn('🔎 Outro filtro', 'fl'), btn('📊 Novo relatório', 'm')]]});
   const titulo = cut(`${r.titulo}${r.filtros ? ' · ' + r.filtros : ''}`, 200);
@@ -217,6 +218,10 @@ async function gerar(chat: string, msgId: number | null, dest: Rec, st: Rec, fmt
         // Seguros: o mesmo PDF da vigência que o Pepe entrega no site (js/seguros-pdf.js).
         try { const mod = await codigoDoSite(SITE); const doSite = mod ? await pdfSegurosDoSite(mod, jsPDF, logo, r) : null; if (doSite?.bytes?.length) { pdf = doSite.bytes; modelo = 'site'; if (doSite.nome) arquivo = doSite.nome; } }
         catch (e) { console.warn('PDF de seguros do site falhou; vai o do bot:', String((e as Error).message || e)); }
+      } else if (r.leite) {
+        // Leite: o PDF da própria tela do Recebimento de Leite (js/controle-leite.js).
+        try { const mod = await codigoDoSite(SITE); const doSite = mod ? await pdfLeiteDoSite(mod, jsPDF, logo, r) : null; if (doSite?.bytes?.length) { pdf = doSite.bytes; modelo = 'site'; if (doSite.nome) arquivo = doSite.nome; } }
+        catch (e) { console.warn('PDF do leite do site falhou; vai o do bot:', String((e as Error).message || e)); }
       } else if (r.tipo === 'itens' || (r.tipo === 'contas' && !r.cortados)) {
         try {
           const mod = await codigoDoSite(SITE);
@@ -718,6 +723,9 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
     return planoAnual(chat, null, dest, t, lerPedidoPlano(t, hojePlano().mes));
   }
   if (!st.await && !esperaLancar && txt && ehPedidoGrafico(txt) && !pedeAnexo(txt) && !ehPedidoDeLancamento(txt)) return pedidoGrafico(chat, dest, st, txt);
+  // "onde fica a auditoria?", "como uso o controle de extintores?": o mapa das telas (o mesmo do Pepe do site).
+  const tela = !st.await && !esperaLancar ? perguntaDeTela(txt) : null;
+  if (tela) return send(chat, textoTela(tela), MENU_KB);
   if (!st.await && ehPergunta(txt) && !pedeAnexo(txt) && !ehPedidoDeLancamento(txt)) return responderPergunta(chat, dest, st, txt);
   if (!st.await && await textoRecebido(lanc, chat, dest, st, txt)) return;
   if (/^\/(relatorio|relatório)\b/i.test(txt) && txt.split(/\s+/).length > 1) return pedidoEscrito(chat, dest, st, txt.replace(/^\/\S+\s*/, ''));

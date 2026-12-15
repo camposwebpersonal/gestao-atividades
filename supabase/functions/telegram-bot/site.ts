@@ -120,6 +120,11 @@ export async function pdfContasDoSite(db: any, mod: Rec, JsPDF: any, logo: Logo 
 }
 
 /** Seguros → o mesmo PDF da vigência das apólices que o Pepe entrega no site (js/seguros-pdf.js). */
+/** Recebimento de Leite: o mesmo PDF do botão 📄 Relatório PDF da tela do leite (js/controle-leite.js). */
+export function pdfLeiteDoSite(mod: Rec, JsPDF: any, logo: Logo | null, r: Relatorio) {
+  const L = r.leite as Rec;
+  return gerarNoSite(mod, JsPDF, logo, L.S, '', async W => { await W.leiteVig.pdf(L.gid, L.kind, L.anchor); });
+}
 export function pdfSegurosDoSite(mod: Rec, JsPDF: any, logo: Logo | null, r: Relatorio) {
   if (!r.seg) return Promise.resolve(null);
   return gerarNoSite(mod, JsPDF, logo, {secs: [], items: [], subitems: []}, '', async W => { await W.segurosVig.pdf(r.seg); });

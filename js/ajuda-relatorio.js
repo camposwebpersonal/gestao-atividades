@@ -5,7 +5,7 @@
 // A leitura da frase é a mesma do bot do Telegram: js/bot-periodo.js é gerado de
 // supabase/functions/telegram-bot/periodo.ts por tools/robo-periodo.mjs.
 // Acesso: só os grupos que o login da pessoa abre (lista vem de ajudaRobo._acesso()).
-import {lerPeriodo, lerFiltros, lerFormato, acharAlvo, palavrasChave, norm, br, filtrosLabel, lerCondicoes, condicoesLabel} from './bot-periodo.js?v=ea34a1ae';
+import {lerPeriodo, lerFiltros, lerFormato, acharAlvo, palavrasChave, norm, br, filtrosLabel, lerCondicoes, condicoesLabel} from './bot-periodo.js?v=da805a70';
 
 const W = globalThis;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -60,6 +60,9 @@ export function entender(texto, now = Date.now()) {
   }
   // Contas: "relatório das contas pagas e a pagar de Henrique Dias" vira o relatório de contas com o PDF no chat.
   const contas = CONTAS.test(n) && !!ac.contas && (forte || CONTA_SIT.test(n)) && !(alvo && alvo.tipo !== 'geral' && !forte);
+  // Recebimento de Leite (CEDOCA): "leite da quinzena", "quanto leite recebemos esta semana", "PDF do leite de novembro".
+  const leite = !contas && gruposLeite().length ? W.leiteDados.lerPedido(texto, hoje()) : null;
+  if (leite) return {texto, per, f, fmt, alvo: null, contas: false, leite, palavras: palavrasChave(texto)};
   const estoque = !contas && ESTOQUE.test(n) && forte && gruposEstoque().length > 0;
   if (estoque) return {texto, per, f, fmt, alvo: null, contas: false, estoque: true, palavras: palavrasChave(texto)};
   if (!contas && ehPedidoSeguro(texto, n, forte, alvo)) return {texto, per, f, fmt, alvo: null, contas: false, seguros: true, palavras: palavrasChave(texto)};
@@ -227,7 +230,8 @@ function naoAchei(p) {
   if (gruposSeguro().length) vig.push(`<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="PDF dos seguros vencidos">🛡️ Seguros vencidos</button>`);
   if (gruposContrato().length) vig.push(`<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="PDF dos contratos vencidos">📑 Contratos vencidos</button>`);
   if (gruposMulta().length) vig.push(`<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="PDF das multas vencidas">🚦 Multas vencidas</button>`);
-  const onde = 'nos nomes dos grupos e das secretarias, nos lançamentos e cadastros, nas contas, nos seguros, nos contratos e nas multas';
+  if (gruposLeite().length) vig.push(`<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="leite recebido nesta quinzena">🥛 Leite da quinzena</button>`);
+  const onde = 'nos nomes dos grupos e das secretarias, nos lançamentos e cadastros, nas contas, nos seguros, nos contratos, nas multas e no leite recebido';
   if (!out.length && !vig.some(v => v.includes('🧾'))) {
     return perguntarLugar(p, `Não achei <b>“${esc(pal)}”</b>. Procurei ${onde}.` + (vig.length ? `</p><div class="ajr-quick">${vig.join('')}</div><p class="ajr-small">` : ''));
   }
@@ -241,6 +245,7 @@ export function responder(texto) {
   if (!p) return null;
   if (p.contas) return contasRel(p);
   if (p.estoque) return estoqueRel(p);
+  if (p.leite) return leiteRel(p);
   if (p.seguros) return segurosRel(p);
   if (!p.alvo) return naoAchei(p);
   if (p.alvo.tipo === 'escolher') {
@@ -496,6 +501,7 @@ export function click(btn, api) {
   if (a === 'pdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return pdf(k, g, api); }
   if (a === 'spdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return segurosPdf(k, api); }
   if (a === 'cpdf' || a === 'epdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return a === 'cpdf' ? contasPdf(k, g, api) : estoquePdf(g, api); }
+  if (a === 'ltpdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return leitePdf(g, btn.dataset.kind, btn.dataset.anchor, api); }
   if (a === 'pergunta') { const q = btn.dataset.q; if (q && api.ask) api.ask(q); return; }
   if (a === 'ver') {
     // Abre em outra aba (pdf.html, js/pdf-viewer.js) com o PDF guardado no aparelho: reabrir a aba mostra o PDF.
@@ -687,6 +693,32 @@ function ehPedidoContrato(texto, n, forte) {
   return gruposContrato().length > 0;
 }
 /** Grupos do Controle de Multas que o login abre. */
+/** Grupos de Recebimento de Leite (extra_fields.controle_leite) que o login pode abrir. */
+export function gruposLeite() {
+  if (!W.leiteDados || !W.leiteVig) return [];
+  return (S().secs || []).filter(g => g?.id && pode(g) && W.leiteDados.isLeiteGroup(g));
+}
+function leiteRel(p) {
+  const todos = gruposLeite(), nomeado = todos.filter(g => norm(p.texto).includes(norm(g.name))), gs = nomeado.length ? nomeado : todos, {kind, anchor} = p.leite;
+  if (gs.length > 1) return {html: escolhaHtml('De qual recebimento de leite?', gs.slice(0, 6).map(g => `<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="${esc('leite da ' + W.leiteDados.kindNome(kind) + ' ' + g.name)}">🥛 ${esc(g.name)}</button>`))};
+  const g = gs[0], r = W.leiteVig.resumo(g.id, kind, anchor), LD = W.leiteDados;
+  const top = r.s.rows.filter(x => x.litros > 0).sort((a, b) => b.litros - a.litros).slice(0, 5);
+  const outros = [['semana', 'leite desta semana'], ['quinzena', 'leite desta quinzena'], ['mes', 'leite deste mês'], ['passada', `leite da ${LD.kindNome(kind)} passada`]]
+    .filter(([k]) => k !== kind).map(([, q]) => `<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="${esc(q)}">🗓️ ${esc(q[0].toUpperCase() + q.slice(1))}</button>`).join('');
+  const html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">🥛</span><div><small>RECEBIMENTO DE LEITE · ${esc(r.p.label)}</small><h4>${esc(r.nome)}</h4></div></div>
+    <p class="ajr-rel-frase">${esc(r.frase)}</p>
+    <div class="ajr-kpis">${kpi(LD.L(r.s.litros) + ' L', 'recebidos', 'green')}${kpi(LD.money(r.s.valor), 'a pagar', 'amber')}${kpi(r.s.ds.length, r.s.ds.length === 1 ? 'dia de coleta' : 'dias de coleta', 'green')}${kpi(`${r.s.entregaram}/${r.s.ativos}`, 'produtores', 'green')}</div>
+    ${top.length ? `<h5>🏆 Maiores entregas</h5><ul class="ajr-rel-list">${top.map(x => `<li><span><b>${esc(x.p.nome)}</b><small>${x.dias} dia${x.dias === 1 ? '' : 's'} · ${esc(LD.money(x.valor))}</small></span><span class="ajr-pill ok">${esc(LD.L(x.litros))} L</span></li>`).join('')}</ul>` : ''}
+    <div class="ajr-actions"><button type="button" class="ajr-btn" data-rel="ltpdf" data-g="${esc(g.id)}" data-kind="${esc(kind)}" data-anchor="${esc(anchor)}">📄 PDF do leite · ${esc(r.p.short)}</button><button type="button" class="ajr-btn" data-rel="abrir" data-g="${esc(g.id)}">🥛 Abrir o Recebimento de Leite</button></div>
+    <p>Quer ver outro período?</p><div class="ajr-quick">${outros}</div></div>`;
+  return p.leite.pdf ? {html, after: (card, api) => leitePdf(g.id, kind, anchor, api)} : {html};
+}
+function leitePdf(gid, kind, anchor, api) {
+  if (!W.leiteVig) return;
+  const r = W.leiteVig.resumo(gid, kind, anchor);
+  const tentar = `<button type="button" class="ajr-btn" data-rel="ltpdf" data-g="${esc(gid)}" data-kind="${esc(kind)}" data-anchor="${esc(anchor)}">🔁 Tentar de novo</button>`;
+  return entregar(api, `leite · ${r.p.short}`, () => capturarCom(() => W.leiteVig.pdf(gid, kind, anchor)), tentar, 'na tela do Recebimento de Leite');
+}
 export function gruposMulta() {
   if (!W.segurosVig) return [];
   return (S().secs || []).filter(g => g?.id && pode(g) && (Number(extra(g).controle_multas) === 1 || extra(g).controle_multas === true));
@@ -751,4 +783,4 @@ function segurosPdf(k, api) {
   return entregar(api, nomeVig(d, tipo).replace(' (vigência)', ''), () => capturarCom(() => SV.pdf(d)), tentar, V.onde);
 }
 
-if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, gruposSeguro, gruposContrato, gruposMulta, ondeTem, inicio, click, capturar, capturarCom, contar, camposDo, condsDo, filtrarCond, opcoes, pocosDoPedido, opcoesPocos};
+if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, gruposSeguro, gruposContrato, gruposMulta, gruposLeite, ondeTem, inicio, click, capturar, capturarCom, contar, camposDo, condsDo, filtrarCond, opcoes, pocosDoPedido, opcoesPocos};

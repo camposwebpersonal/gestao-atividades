@@ -1,0 +1,69 @@
+/* ── MAPA DAS TELAS DO SITE PARA O PEPE (Ricardo, 15/12/2026) ──────────────────────────────
+ * "Esse Pepe tem que saber de tudo tudo tudo do site, inclusive coisas novas que forem implantadas."
+ * Uma lista só, usada pelo Pepe do site (js/ajuda-robo.js tem a ajuda completa de cada tela, com o mesmo id)
+ * e pelo Pepe do Telegram (supabase/functions/telegram-bot/telas.ts responde "onde fica…", "como uso…").
+ * Tela nova no site = uma linha nova aqui, e o teste tests/pepe-catalogo.test.mjs falha enquanto faltar.
+ * Só descreve onde fica e o que pedir: nenhum dado de ninguém sai daqui.
+ */
+(function () {
+  'use strict';
+  const TELAS = [
+    {id: 'contas', ic: '💰', nome: 'Controle de Contas', onde: 'Menu › Controle de Contas',
+      faz: 'Água, luz, telefone, internet, aluguel e seguros de cada prédio, com a fatura em PDF.',
+      pedir: ['contas de luz vencidas', 'quanto deu a conta de água em novembro'], k: 'conta contas agua luz energia telefone internet aluguel fatura faturas compesa celpe'},
+    {id: 'frota', ic: '🚗', nome: 'Frota: seguros, multas e IPVA', onde: 'Seguros: Controle de Contas › grupo SEGUROS. Multas: grupo Controle de Multas (Frota e Veículos)',
+      faz: 'A vigência do seguro de cada veículo e o vencimento e o prazo de defesa de cada multa.',
+      pedir: ['PDF dos seguros vencidos', 'multas a vencer', 'multas em aberto'], k: 'frota veiculo veiculos carro placa seguro seguros multa multas ipva infracao defesa'},
+    {id: 'extintores', ic: '🧯', nome: 'Controle de Extintores', onde: 'Menu › Controle de Extintores',
+      faz: 'Onde fica cada extintor, o tipo e as datas de recarga e validade.',
+      pedir: ['extintores vencidos', 'tabela dos extintores de cada lugar'], k: 'extintor extintores recarga validade'},
+    {id: 'estoque', ic: '📦', nome: 'Controle de Estoque', onde: 'Grupo de Controle de Estoque da secretaria',
+      faz: 'Entradas, saídas, estoque crítico e requisições de compra.',
+      pedir: ['estoque em pdf'], k: 'estoque produto produtos almoxarifado requisicao requisicoes compra'},
+    {id: 'pocos', ic: '🕳️', nome: 'Perfuração de poços', onde: 'Grupo de perfuração de poços',
+      faz: 'Situação de cada poço, pagamento, vazão e o PDF com os filtros da tela.',
+      pedir: ['poços perfurados e não pagos'], k: 'poco pocos perfuracao perfurado perfurados vazao'},
+    {id: 'pipa', ic: '🚰', nome: 'Água de pipa', onde: 'Grupo de água de pipa',
+      faz: 'Último abastecimento de cada local, quando precisa de novo e necessidades especiais (acamado, idoso).',
+      pedir: ['água de pipa últimos 7 dias'], k: 'pipa carro pipa abastecimento reabastecimento reabastecer cisterna'},
+    {id: 'licitacoes', ic: '📑', nome: 'Licitações e contratos', onde: 'Central de licitações (grupo de licitações da secretaria)',
+      faz: 'Cada processo por ano e grupo, com a situação e a vigência dos contratos.',
+      pedir: ['contratos vencidos', 'contratos a vencer'], k: 'licitacao licitacoes contrato contratos pregao edital processo'},
+    {id: 'leite', ic: '🥛', nome: 'Recebimento de leite', onde: 'Grupo RECEBIMENTO DE LEITE (CEDOCA)',
+      faz: 'Litros entregues por produtor em cada dia e quanto pagar na semana, quinzena ou mês.',
+      pedir: ['leite desta quinzena', 'PDF do leite de novembro'], k: 'leite recebimento litros produtor produtores cabra resfriador cedoca'},
+    {id: 'distribuicao', ic: '🚚', nome: 'Controle de Distribuição', onde: 'Grupo de distribuição (leite, cestas, benefícios)',
+      faz: 'Cada beneficiário e se já recebeu.', pedir: ['distribuição deste mês'], k: 'distribuicao distribuir beneficiario beneficiarios cesta cestas beneficio'},
+    {id: 'mulher', ic: '🙋‍♀️', nome: 'Rede de Assistência e Proteção da Mulher', onde: 'Menu › Rede da Mulher',
+      faz: 'Mulheres cadastradas e os atendimentos de cada uma.', pedir: ['atendimentos da mulher deste mês'], k: 'mulher mulheres rede protecao assistencia casa lilas atendimento'},
+    {id: 'agenda', ic: '📅', nome: 'Agenda da Prefeita', onde: 'Menu › Agenda da Prefeita',
+      faz: 'Compromissos da Prefeita com data e hora.', pedir: ['agenda da prefeita desta semana'], k: 'agenda prefeita compromisso compromissos'},
+    {id: 'auditoria', ic: '📋', nome: 'Auditoria da Defesa Civil (TCE-PE ICM)', onde: 'Secretaria Defesa Civil › 📋 AUDITORIA',
+      faz: 'Questionários do TCE-PE (ICM): diagnóstico de riscos e estrutura operacional de Proteção e Defesa Civil.',
+      pedir: [], k: 'auditoria defesa civil questionario questionarios tce icm'},
+    {id: 'agua', ic: '💧', nome: 'Locais de captação de água', onde: 'Secretaria de Agricultura › 💧 Locais de Captação de Água',
+      faz: 'Pontos para os caminhões-pipa, com fotos, referência, mapa e rota.', pedir: [], k: 'captacao agua ponto pontos local locais caminhao rota'},
+    {id: 'plano', ic: '🎯', nome: 'Plano anual 2027', onde: 'Menu › 🎯 Plano anual 2027',
+      faz: 'Metas e ações de cada secretaria e a situação de cada item.', pedir: ['plano anual', 'plano em pdf'], k: 'plano anual meta metas acao acoes planejamento'},
+    {id: 'avisos', ic: '🔔', nome: 'Avisos Telegram', onde: 'Cadastros e sistema › 🔔 Avisos (administradores)',
+      faz: 'Quem recebe avisos e resumos do Pepe no Telegram e de quais secretarias.', pedir: [], k: 'aviso avisos resumo resumos notificacao telegram'},
+    {id: 'mapa', ic: '🗺️', nome: 'Mapa', onde: 'Menu › Mapa', faz: 'Os lançamentos com localização, no mapa.', pedir: [], k: 'mapa localizacao gps'},
+    {id: 'areas', ic: '🗂️', nome: 'Eventos, projetos, obras, RH, cadastros e aluguéis', onde: 'Menu, cada área com seus grupos',
+      faz: 'Grupos de lançamentos de cada área.', pedir: ['obras este mês pdf'], k: 'eventos evento projetos projeto obras obra infraestrutura rh emprego cadastros aluguel alugueis'}
+  ];
+  const dobra = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const RAIZ = w => w.length > 5 ? w.slice(0, w.length - 1) : w; // "extintores" ~ "extintor"
+  /** As telas que a frase cita, a mais citada primeiro. */
+  function achar(frase) {
+    const ws = dobra(frase).split(' ').filter(w => w.length > 2);
+    if (!ws.length) return [];
+    return TELAS.map(t => {
+      const ks = dobra(t.nome + ' ' + t.k).split(' ');
+      const pts = ws.filter(w => ks.some(k => k === w || (w.length > 4 && k.length > 4 && (k.startsWith(RAIZ(w)) || w.startsWith(RAIZ(k)))))).length;
+      return {t, pts};
+    }).filter(x => x.pts > 0).sort((a, b) => b.pts - a.pts).map(x => x.t);
+  }
+  const api = {TELAS, achar, dobra};
+  globalThis.__pepeTelas = api;
+  if (typeof window !== 'undefined') window.pepeTelas = api;
+})();

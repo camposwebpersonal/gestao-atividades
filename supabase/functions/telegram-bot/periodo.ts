@@ -172,7 +172,9 @@ export type Filtro = {sit?: Situacao; resp?: string; busca?: string; subs?: bool
   /** Condições já lidas (Situação da perfuração = Executadas…), para o rótulo "Filtros:" no topo. */
   conds?: Condicao[];
   /** Seguros: vigência das apólices (venc | avencer | emdia | todos), a janela de "a vencer" em dias e as palavras procuradas. */
-  vig?: string; dias?: number; termos?: string[]; contratos?: boolean; multas?: boolean};
+  vig?: string; dias?: number; termos?: string[]; contratos?: boolean; multas?: boolean;
+  /** Recebimento de Leite: tipo do período (semana | quinzena | mes), o dia que o define e se pediu PDF (js/leite-dados.js). */
+  leite?: {kind: string; anchor: string; pdf?: boolean}};
 // Palavras que encerram um nome de responsável ou um bairro escrito no meio do pedido.
 const FIM = `(?=\\s+(?:em|de|do|da|dos|das|no|na|nos|nas|pdf|texto|hoje|ontem|ultimos?|ultimas?|este|esse|neste|nesse|mes|ano|desde|tudo|bairro|localidade|rua|responsavel|so|somente|apenas|com|e|pendentes?|concluid[oa]s?|atrasad[oa]s?|vencid[oa]s?|pag[oa]s?|abert[oa]s?|nao|semana|ate|a partir|por|pra|para|${MESES.map(norm).join('|')}|${MES_ABREV.join('|')})\\b|\\s+\\d|$)`;
 const RE_RESP = new RegExp(`\\b(?:do |da |pelo |pela )?responsavel(?: e)?\\s+([a-z0-9 ]+?)${FIM}`);

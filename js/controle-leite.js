@@ -32,23 +32,10 @@
   window.isLeiteGroup = isLeiteGroup;
   const groupOf = id => (S().secs || []).find(s => s.id === id);
 
-  // ── Períodos ──
-  function period(kind, anchor) {
-    const [y, m, d] = String(anchor).slice(0, 10).split('-').map(Number), ld = lastDay(y, m), ym = `${y}-${pad(m)}`;
-    if (kind === 'mes') return {kind, start: `${ym}-01`, end: `${ym}-${pad(ld)}`, label: `${MES[m - 1]} DE ${y}`, short: `${MES[m - 1].slice(0, 3)}/${y}`};
-    if (kind === 'quinzena') { const q1 = d <= 15; return {kind, start: `${ym}-${q1 ? '01' : '16'}`, end: `${ym}-${q1 ? '15' : pad(ld)}`, label: `${q1 ? '1ª' : '2ª'} QUINZENA DE ${MES[m - 1]} ${y}`, short: `${q1 ? '1ª' : '2ª'} quinz. ${MES[m - 1].slice(0, 3)}/${y}`}; }
-    const dt = parse(anchor), back = (dt.getDay() + 6) % 7, start = addDays(anchor, -back), end = addDays(start, 6);
-    return {kind: 'semana', start, end, label: `SEMANA DE ${dBR(start)} A ${dBR(end)}`, short: `${dm(start)} a ${dm(end)}`};
-  }
-  function shift(kind, anchor, dir) {
-    const [y, m, d] = String(anchor).slice(0, 10).split('-').map(Number);
-    if (kind === 'mes') { const t = new Date(y, m - 1 + dir, 1, 12); return ymd(t); }
-    if (kind === 'quinzena') {
-      if (d <= 15) return dir > 0 ? `${y}-${pad(m)}-16` : ymd(new Date(y, m - 2, 16, 12));
-      return dir > 0 ? ymd(new Date(y, m, 1, 12)) : `${y}-${pad(m)}-01`;
-    }
-    return addDays(anchor, 7 * dir);
-  }
+  // ── Períodos e contas: js/leite-dados.js (o mesmo cálculo do Pepe, no site e no Telegram) ──
+  const LD = window.leiteDados;
+  const period = (kind, anchor) => LD.period(kind, anchor);
+  const shift = (kind, anchor, dir) => LD.shift(kind, anchor, dir);
   function weeksOf(p) { // semanas (seg–dom) recortadas dentro do período
     const out = []; let s = p.start;
     while (s <= p.end) { const w = period('semana', s), e = w.end < p.end ? w.end : p.end; out.push({start: s, end: e, label: `${dm(s)}–${dm(e)}`}); s = addDays(e, 1); }
@@ -56,43 +43,10 @@
   }
 
   // ── Dados ──
-  function producers(sec) {
-    const gid = ef(sec).produtores_grupo;
-    return (S().items || []).filter(i => i.atividade_id === gid).map(p => ({
-      id: p.id, rec: p, nome: p.description || 'Produtor', n: Number(fv(p, 'Nº')) || Number(p.order_num) || 0,
-      ref: fv(p, 'Referência / responsável'), pix: fv(p, 'Chave PIX'), tel: fv(p, 'Telefone'), local: fv(p, 'Localidade'),
-      ativo: norm(fv(p, 'Situação') || 'Ativo') !== 'INATIVO',
-    })).sort((a, b) => (a.n || 9999) - (b.n || 9999) || a.nome.localeCompare(b.nome, 'pt-BR'));
-  }
-  function days(secId) {
-    const sec = groupOf(secId), cfg = ef(sec).leite_precos || {};
-    const list = (S().items || []).filter(i => i.atividade_id === secId).map(r => {
-      const e = ef(r), date = String(fv(r, 'Data') || r.start_date || '').slice(0, 10);
-      const ent = {}; let tot = 0;
-      Object.entries(e.leite_entregas && typeof e.leite_entregas === 'object' ? e.leite_entregas : {}).forEach(([k, v]) => { const n = num(v); if (n > 0) { ent[k] = n; tot += n; } });
-      return {id: r.id, r, date, ent, tot, preco: num(fv(r, 'Preço por litro')) || 0, resf: num(fv(r, 'Resfriador (L)')) || 0, obs: r.observacao || ''};
-    }).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d.date)).sort((a, b) => a.date.localeCompare(b.date));
-    let last = 0;
-    list.forEach(d => { if (!d.preco) d.preco = num(cfg[qKey(d.date)]) || last; last = d.preco || last; });
-    return list;
-  }
-  const priceFor = (secId, date) => { const ds = days(secId); const same = ds.find(d => d.date === date); if (same?.preco) return same.preco; const cfg = ef(groupOf(secId)).leite_precos || {}; if (num(cfg[qKey(date)])) return num(cfg[qKey(date)]); const prev = ds.filter(d => d.date <= date).pop() || ds[ds.length - 1]; return prev?.preco || 0; };
-
-  function summarize(secId, p) {
-    const sec = groupOf(secId), prods = producers(sec), all = days(secId);
-    const ds = all.filter(d => d.date >= p.start && d.date <= p.end);
-    const by = new Map(prods.map(x => [x.id, {p: x, litros: 0, valor: 0, dias: 0, por: {}, ult: ''}]));
-    const lastEver = new Map();
-    all.forEach(d => Object.keys(d.ent).forEach(k => lastEver.set(k, d.date)));
-    ds.forEach(d => Object.entries(d.ent).forEach(([k, v]) => {
-      if (!by.has(k)) by.set(k, {p: {id: k, nome: '(produtor fora do cadastro)', n: 0, ativo: true}, litros: 0, valor: 0, dias: 0, por: {}, ult: ''});
-      const x = by.get(k); x.litros += v; x.valor += v * d.preco; x.dias++; x.por[d.date] = (x.por[d.date] || 0) + v; x.ult = d.date;
-    }));
-    const rows = [...by.values()];
-    rows.forEach(x => { x.lastEver = lastEver.get(x.p.id) || ''; });
-    const litros = ds.reduce((a, d) => a + d.tot, 0), valor = rows.reduce((a, x) => a + x.valor, 0);
-    return {sec, prods, all, ds, rows, litros, valor, entregaram: rows.filter(x => x.litros > 0).length, ativos: prods.filter(x => x.ativo).length};
-  }
+  const producers = sec => LD.producers(sec, S().items || []);
+  const days = secId => LD.days(groupOf(secId), S().items || []);
+  const priceFor = (secId, date) => LD.priceFor(groupOf(secId), S().items || [], date);
+  const summarize = (secId, p) => LD.summarize(groupOf(secId), S().items || [], p);
 
   // ── Tela ──
   const state = new Map();
@@ -296,8 +250,7 @@
   // ── Resumo para WhatsApp ──
   window.ltCopiar = async function (secId) {
     const f = st(secId), p = period(f.kind, f.anchor), s = summarize(secId, p);
-    const top = [...s.rows].filter(x => x.litros).sort((a, b) => b.litros - a.litros).slice(0, 5);
-    const txt = [`🥛 *${groupOf(secId)?.name || 'RECEBIMENTO DE LEITE'}*`, `📅 ${p.label}`, '', `Leite recebido: *${L(s.litros)} L* em ${s.ds.length} dia(s)`, `A pagar: *${money(s.valor)}*`, `Produtores que entregaram: ${s.entregaram} de ${s.ativos}`, s.ds.length ? `Média por dia: ${L(s.litros / s.ds.length)} L` : '', '', '🏆 Maiores entregas:', ...top.map((x, i) => `${i + 1}. ${x.p.nome} — ${L(x.litros)} L`)].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
+    const txt = LD.texto(groupOf(secId)?.name, p, s);
     try { await navigator.clipboard.writeText(txt); window.toast?.('Resumo copiado — é só colar no WhatsApp 📋', 'success'); }
     catch { window.openModal('📋 Resumo do período', 'Copie o texto abaixo', `<textarea class="lt-copy" rows="14" readonly>${esc(txt)}</textarea><div class="modal-actions"><button class="btn-cancel" onclick="closeModal()">Fechar</button></div>`, {kind: 'leite'}); }
   };
@@ -393,5 +346,11 @@
     footer(doc, W, H, mx, 'RECIBOS DE LEITE');
     doc.save(pid ? `RECIBO-LEITE-${(rows[0].p.n || '')}-${p.start}.pdf` : `RECIBOS-LEITE-${p.kind.toUpperCase()}-${p.start}.pdf`);
     window.toast?.(pid ? 'Recibo gerado!' : `${rows.length} recibo(s) gerado(s)!`, 'success');
+  };
+  // Para o Pepe (site e Telegram): o resumo e o PDF de qualquer período, sem mexer no que a tela está mostrando.
+  window.leiteVig = {
+    grupos: () => (S().secs || []).filter(isLeiteGroup),
+    resumo(secId, kind, anchor) { const p = period(kind, anchor), s = summarize(secId, p), nome = groupOf(secId)?.name || 'RECEBIMENTO DE LEITE'; return {p, s, nome, frase: LD.frase(p, s), texto: LD.texto(nome, p, s, false)}; },
+    async pdf(secId, kind, anchor) { const f = st(secId), antes = {kind: f.kind, anchor: f.anchor}; f.kind = kind; f.anchor = anchor; try { await window.ltPdf(secId); } finally { Object.assign(f, antes); } }
   };
 })();

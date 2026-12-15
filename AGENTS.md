@@ -1,3 +1,24 @@
+# REGRA Nº 1: O PEPE SABE TUDO DO SITE (Ricardo, 15/12/2026, prioridade máxima)
+
+> "Esse Pepe tem que saber de tudo tudo tudo do site, inclusive coisas novas que forem implantadas. Tudo no site,
+> principalmente o Pepe, tem que ser implacável, produtivo, eficiente, ágil, inteligente, 200% eficiente e proativo."
+
+- **Todo módulo, tabela, campo de controle (`extra_fields.controle_*`), tela, página ou recurso novo é ensinado ao
+  Pepe no MESMO commit**, nos dois lados (é o mesmo robô):
+  1. `js/pepe-telas.js`: uma linha para a tela nova (onde fica, o que faz, o que pedir). O Pepe do Telegram responde
+     "onde fica…/como uso…" por ela (`supabase/functions/telegram-bot/telas.ts`).
+  2. `js/ajuda-robo.js`: a ajuda completa com o mesmo `id`, botão que leva até a tela e `pode` (só aparece para quem
+     tem acesso).
+  3. Se tem dados: entram na busca (`pms_busca_geral`) e, se a pessoa vai pedir lista ou PDF, o relatório existe no
+     Pepe do site (`js/ajuda-relatorio.js` ou `js/pepe-bot.js`) e no do Telegram (`relatorio.ts`), com o mesmo PDF do
+     site sempre que der (`site.ts`/`tools/bot-pdf-site.mjs`).
+  4. `docs/pepe-catalogo.json`: registre o que entrou e como o Pepe cobre.
+- `node tests/pepe-catalogo.test.mjs` **falha** quando existe no site algo que o catálogo do Pepe não cobre
+  (módulos, tabelas, controles, páginas, telas, destinos de secretaria e todo arquivo `js/*.js`). Nunca "conserte"
+  o teste marcando como interno algo que a pessoa usa: ensine ao Pepe. `--listar` mostra o que o site tem hoje.
+- Tabela que só existe no banco (criada fora das migrações) vai em `so_no_banco` e `banco` do catálogo; ao mexer no
+  banco, confira a lista de tabelas públicas contra o catálogo.
+
 # Preferências do usuário para este projeto
 
 - SEMPRE fazer commit e push (`git push`) de qualquer alteração diretamente para o
