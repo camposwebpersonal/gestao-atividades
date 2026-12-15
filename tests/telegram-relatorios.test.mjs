@@ -258,6 +258,22 @@ assert.match(frase(segT), /3 veículos em 2 apólices: 2 vencidos, 0 a vencer em
 const segB = await montar(db, GS, periodo('tudo', NOW), NOW, {vig: 'venc', dias: 30, termos: ['xyzw']});
 assert.match(segB.resumo, /Não achei “xyzw”/);
 
+// contratos da Licitação: a vigência de cada contrato, por secretaria
+tables.items.push({id: 'l25', atividade_id: 'gl', description: '2025'});
+tables.subitems.push({id: 'ps', item_id: 'l25', parent_type: 'item', description: 'SEC. SAÚDE'},
+  {id: 'k1', item_id: 'l25', parent_id: 'ps', parent_type: 'subitem', description: 'Materiais ambulatoriais', extra_fields: {vigencia: '12/06/2026', contrato: '049/2025', fornecedor_numero: 'BR Distribuição Ltda, inscrita no CNPJ sob o nº 1'}},
+  {id: 'k2', item_id: 'l25', parent_id: 'ps', parent_type: 'subitem', description: 'Oxigênio', extra_fields: {vigencia: '05/08/2027'}},
+  {id: 'k3', item_id: 'l25', parent_id: 'ps', parent_type: 'subitem', description: 'Pregão', extra_fields: {vigencia: 'Revogado'}});
+const GL = [{id: 'gl', name: 'LICITAÇÃO', secId: 'sa', secName: 'ADMINISTRAÇÃO', modulo: 'atendimentos', tipo: 'itens'}];
+let ec = entender('contratos vencidos', GL, false, NOW);
+assert.deepEqual([ec.acao, ec.sel.grp, ec.sel.f.vig, ec.sel.f.contratos], ['pronto', 'gl', 'venc', true]);
+ec = entender('PDF das licitações a vencer nos próximos 60 dias', GL, false, NOW);
+assert.deepEqual([ec.sel.f.vig, ec.sel.f.dias, ec.fmt], ['avencer', 60, 'p']);
+const ctV = await montar(db, GL, periodo('tudo', NOW), NOW, ec.sel.f.vig && {vig: 'venc', dias: 30, termos: [], contratos: true});
+assert.equal(frase(ctV), '1 contrato está vencido, em 1 secretaria.');
+assert.match(texto(ctV, 'R'), /Contrato 049\/2025/);
+assert.equal(ctV.seg.tipo, 'contratos');
+
 // PDF de cada tipo abre sem erro
 const {jsPDF} = await import('jspdf').catch(() => ({}));
 if (jsPDF) for (const rel of [so, contas, ext]) assert.ok(gerarPdf(jsPDF, rel, 'Teste').length > 2000);

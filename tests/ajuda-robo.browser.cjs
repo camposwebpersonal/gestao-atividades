@@ -47,6 +47,13 @@ async function noOverflow(page, where) {
   [['vs1', 'ap1', 'ÔNIBUS ESCOLAR - AAA1A11', 'AAA1A11', -400, -20], ['vs2', 'ap1', 'VAN ESCOLAR - BBB2B22', 'BBB2B22', -380, -5], ['vs3', 'ap2', 'AMBULÂNCIA - CCC3C33', 'CCC3C33', -350, 12], ['vs4', 'ap2', 'CARRO DA SAÚDE - DDD4D44', 'DDD4D44', -100, 200]]
     .forEach(([id, ap, d, placa, ini, fim], i) => seed.subitems.push({id, item_id: ap, atividade_id: 'gseg', parent_id: ap, parent_type: 'item', description: d, status: 'pendente', concluded: 0, order_num: i,
       extra_fields: {Placa: placa, 'Apólice': '21430002', Seguradora: ap === 'ap1' ? 'MAPFRE' : 'PORTO SEGURO', 'Vigência': `${dBR(ini)} a ${dBR(fim)}`}, created_at: agora, updated_at: agora}));
+  // Contratos da Licitação: item do ano → subitem da secretaria → subitem do contrato com "vigencia" (data do fim).
+  seed.atividades.push({id: 'glic', name: 'LICITAÇÃO', demanda_secretaria_id: 'sec2', order_num: 12, extra_fields: {}, created_at: agora, updated_at: agora});
+  seed.items.push({id: 'l25', atividade_id: 'glic', description: '2025', status: 'pendente', concluded: 0, order_num: 0, extra_fields: {}, created_at: agora, updated_at: agora});
+  seed.subitems.push({id: 'lsa', item_id: 'l25', atividade_id: 'glic', parent_id: 'l25', parent_type: 'item', description: 'SEC. SAÚDE', status: 'pendente', concluded: 0, order_num: 0, extra_fields: {}, created_at: agora, updated_at: agora});
+  [['ct1', 'Aquisição de oxigênio medicinal', '049/2025', -30], ['ct2', 'Fornecimento de fraldas', '050/2025', 20], ['ct3', 'Material de limpeza', '051/2025', 300], ['ct4', 'Pregão revogado', '', null]]
+    .forEach(([id, d, c, fim], i) => seed.subitems.push({id, item_id: 'l25', atividade_id: 'glic', parent_id: 'lsa', parent_type: 'subitem', description: d, status: 'pendente', concluded: 0, order_num: i + 1,
+      extra_fields: {contrato: c, vigencia: fim === null ? 'Revogado' : dBR(fim), fornecedor_numero: 'Fornecedor ' + i + ' Ltda, inscrita no CNPJ 00'}, created_at: agora, updated_at: agora}));
   const {page, errors} = await boot(browser, {width: W, seed});
   page.setDefaultTimeout(8000);
 
@@ -364,6 +371,17 @@ async function noOverflow(page, where) {
   assert.match(await seg('seguro da frota no chat'), /4 veículos em 2 apólices: 2 vencidos, 1 a vencer em 30 dias e 1 em dia/);
   assert.match(await seg('seguros em dia no chat'), /1 veículo está com o seguro em dia/);
   assert.match(await seg('seguros vencidos do xyzw no chat'), /Não achei “xyzw” no nome das apólices/);
+  // Contratos (varredura do site, 15/12/2026): "contratos vencidos" também sai.
+  assert.match(await seg('contratos vencidos no chat'), /1 contrato está vencido, em 1 secretaria/);
+  assert.match(await seg('contratos a vencer no chat'), /1 contrato vence nos próximos 30 dias/);
+  assert.match(await seg('vigência dos contratos no chat'), /3 contratos em 1 secretaria: 1 vencido, 1 a vencer em 30 dias e 1 em dia/);
+  assert.match(await seg('licitações vencidas no chat'), /1 contrato está vencido/);
+  // Quando não acha: diz onde procurou e oferece o mais parecido (nunca só "não achei entre os grupos").
+  const na = await seg('relatório de oxigênio');
+  assert.match(na, /Procurei “oxigênio” nos nomes dos grupos/);
+  assert.match(na, /LICITAÇÃO/);
+  assert.doesNotMatch(await seg('relatório de zzqxw'), /entre os grupos que você pode ver/);
+  assert.match(await seg('relatório de zzqxw'), /Procurei nos nomes dos grupos/);
   // só as a pagar
   const soPend = await page.evaluate(() => window.ajudaRelatorio.responder('contas a pagar de henrique dias')?.html || '');
   assert.match(soPend, /Só as a pagar/);

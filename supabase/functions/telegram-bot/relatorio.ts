@@ -4,7 +4,7 @@
 //  • Sem login ligado: os espaços de Demandas do alcance do cadastro de avisos (mesma regra de noAlcance).
 // Dados protegidos nunca saem: cadastros, contatos e documentos pessoais. A Secretaria da Mulher só sai para login ligado com acesso a ela.
 import {isSystemKey, isBlankValue} from '../../../js/record-fields.js';
-import {montarSeguros, pedidoDeVigencia} from './seguros.ts';
+import {montarSeguros, pedidoDeVigencia, pedidoDeContratos} from './seguros.ts';
 import {limitesUtc, norm, hojeRecife, br, noPeriodo, filtrosLabel, lerFiltros, lerPeriodo, lerFormato, acharAlvo, palavrasChave, lerCondicoes, CAMPOS_POCOS, valorPoco, type Periodo, type Filtro, type Situacao, type Formato, type CampoFiltro, type Condicao} from './periodo.ts';
 
 type Rec = Record<string, any>;
@@ -178,6 +178,9 @@ export function entender(txt: string, grupos: Grupo[], temUltima = false, now = 
   const nTxt = ' ' + norm(txt) + ' ';
   const seguroDeOutro = !/ (contas?|faturas?|boletos?) /.test(nTxt) && / seguros? /.test(nTxt)
     && acharAlvo(resto, grupos.filter(g => g.tipo !== 'contas').map(g => ({id: g.id, name: g.name, secId: g.secId})), []).grupos.length === 1;
+  // "contratos vencidos", "licitações a vencer": a vigência dos contratos (grupo Licitação), 15/12/2026.
+  const ctr = pedidoDeContratos(txt), gLic = ctr ? grupos.filter(g => g.tipo !== 'contratos' && g.tipo !== 'contas' && /licita/.test(norm(g.name))) : [];
+  if (ctr && gLic.length) return {acao: 'pronto', sel: {sec: gLic[0].secId, grp: gLic[0].id, per: 'tudo', f: ctr}, fmt: fmt0};
   if (RE_CONTAS.test(nTxt) && !seguroDeOutro) {
     const contas = grupos.filter(g => g.tipo === 'contas');
     if (!contas.length) return {acao: 'sem_acesso', modulo: 'contas'};
@@ -293,6 +296,7 @@ function fechar(r: Omit<Relatorio, 'grupos' | 'total' | 'concluidos' | 'aguardan
 export async function montar(db: any, grupos: Grupo[], p: Periodo, now = Date.now(), f: Filtro = {}): Promise<Relatorio> {
   const gs = grupos.map(g => ({...g, tipo: g.tipo || 'itens'})) as Grupo[];
   if (gs.some(g => g.tipo === 'extintores')) return montarExtintores(db, p, now, f);
+  if (f.vig && f.contratos) return montarSeguros(db, gs, p, now, f);
   const contas = gs.filter(g => g.tipo === 'contas');
   if (contas.length && contas.length === gs.length) {
     if (f.vig) { const seg = contas.filter(g => norm(g.name).includes('seguro')); return montarSeguros(db, seg.length ? seg : contas, p, now, f); }
