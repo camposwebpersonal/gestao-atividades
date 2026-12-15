@@ -1,0 +1,346 @@
+{
+ "_regra": "Tudo o que existe no site precisa estar aqui, com a forma como o Pepe (site e Telegram) conhece. Coisa nova no site = ensinar ao Pepe no mesmo commit (js/pepe-telas.js + ajuda em js/ajuda-robo.js + relatório/busca quando tiver dados) e registrar aqui. O teste tests/pepe-catalogo.test.mjs falha enquanto faltar.",
+ "_coberturas": "tela:<id> = tela do mapa js/pepe-telas.js (ajuda no site + 'onde fica' no Telegram); ajuda:<id> = ajuda do Pepe do site; busca = os dados entram na busca do Pepe (pms_busca_geral, site e Telegram); relatorio = o Pepe entrega relatório/PDF; interno/suporte/outro sistema: <motivo> = não é assunto para o Pepe, com o motivo.",
+ "modulos": {
+  "eventos": "tela:areas",
+  "projetos": "tela:areas",
+  "obras": "tela:areas",
+  "frota": "tela:frota",
+  "atendimentos": [
+   "ajuda:secretarias",
+   "relatorio"
+  ],
+  "rh": "tela:areas",
+  "cadastros": "tela:areas",
+  "contas": [
+   "tela:contas",
+   "relatorio"
+  ],
+  "distribuicao": "tela:distribuicao",
+  "estoque": [
+   "tela:estoque",
+   "relatorio"
+  ],
+  "extintores": [
+   "tela:extintores",
+   "relatorio"
+  ],
+  "alugueis": "tela:areas",
+  "mulher": "tela:mulher",
+  "agenda_prefeita": "tela:agenda",
+  "atividades": [
+   "ajuda:inicio",
+   "relatorio"
+  ]
+ },
+ "tabelas": {
+  "anexo_links": [
+   "ajuda:foto",
+   "relatorio"
+  ],
+  "anexos": [
+   "ajuda:foto",
+   "relatorio"
+  ],
+  "app_settings": "interno: configurações do sistema",
+  "atividades": [
+   "busca",
+   "relatorio"
+  ],
+  "aviso_resumos_config": "tela:avisos",
+  "aviso_resumos_execucoes": "tela:avisos",
+  "backup_tokens": "interno: chaves do backup semanal",
+  "bulk_entry_drafts": "ajuda:lote",
+  "conta_arquivo_links": "tela:contas",
+  "conta_arquivos": "tela:contas",
+  "contas": [
+   "tela:contas",
+   "relatorio"
+  ],
+  "defesa_civil_questionarios": "tela:auditoria",
+  "entity_images": "ajuda:foto",
+  "estoque": [
+   "tela:estoque",
+   "relatorio"
+  ],
+  "extintor_abas": "tela:extintores",
+  "extintores": [
+   "tela:extintores",
+   "busca",
+   "relatorio"
+  ],
+  "field_history": "ajuda:editar",
+  "field_templates": "suporte: campos de cada grupo",
+  "items": [
+   "busca",
+   "relatorio"
+  ],
+  "mail_settings": "interno: e-mail do 'Esqueci minha senha'",
+  "password_reset_tokens": "interno: links de troca de senha",
+  "plano_documentos": "tela:plano",
+  "plano_historico": "tela:plano",
+  "plano_itens": [
+   "tela:plano",
+   "busca",
+   "relatorio"
+  ],
+  "plano_responsaveis": "tela:plano",
+  "planos": [
+   "tela:plano",
+   "relatorio"
+  ],
+  "pms_bot_alertas": "interno: alertas de espaço do Pepe",
+  "pms_maintenance": "interno: limpeza automática do banco",
+  "requisicoes": [
+   "tela:estoque",
+   "busca"
+  ],
+  "secretarias": [
+   "ajuda:secretarias",
+   "busca"
+  ],
+  "share_links": "ajuda:conferir",
+  "subitems": [
+   "busca",
+   "relatorio"
+  ],
+  "supabase_egress_cache": "interno: painel de uso do Supabase",
+  "supabase_status_access": "interno: painel de uso do Supabase",
+  "telegram_bot_state": "interno: conversa em andamento do Pepe no Telegram",
+  "telegram_relatorios_log": "interno: registro dos relatórios enviados pelo Pepe",
+  "trash_items": "ajuda:excluir",
+  "users": [
+   "ajuda:usuarios",
+   "relatorio"
+  ],
+  "water_collection_points": [
+   "tela:agua",
+   "busca"
+  ],
+  "whatsapp_log": "tela:avisos",
+  "whatsapp_outbox": "tela:avisos",
+  "whatsapp_recipients": "tela:avisos"
+ },
+ "so_no_banco": [
+  "contatos",
+  "responsaveis",
+  "chamados",
+  "galeria",
+  "fp_canva_connections",
+  "fp_canva_oauth_states",
+  "fp_employees",
+  "fp_generation_logs",
+  "fp_notice_assets",
+  "fp_profiles",
+  "fp_time_off_balances",
+  "fp_time_off_generation_logs",
+  "fp_ultrasound_counters",
+  "fp_units"
+ ],
+ "banco": {
+  "contatos": [
+   "ajuda:inicio",
+   "busca"
+  ],
+  "responsaveis": [
+   "ajuda:inicio",
+   "busca"
+  ],
+  "chamados": "busca",
+  "galeria": "busca",
+  "fp_*": "outro sistema: tabelas de outro aplicativo no mesmo banco, fora do Gestão de Atividades"
+ },
+ "controles": {
+  "controle_contas": [
+   "tela:contas",
+   "relatorio"
+  ],
+  "controle_distribuicao": "tela:distribuicao",
+  "controle_estoque": [
+   "tela:estoque",
+   "relatorio"
+  ],
+  "controle_estoque_modelo": "tela:estoque",
+  "controle_leite": [
+   "tela:leite",
+   "relatorio"
+  ],
+  "controle_licitacoes": [
+   "tela:licitacoes",
+   "relatorio"
+  ],
+  "controle_multas": [
+   "tela:frota",
+   "relatorio"
+  ],
+  "controle_pendencias": "ajuda:concluir",
+  "controle_pocos": [
+   "tela:pocos",
+   "relatorio"
+  ]
+ },
+ "paginas": {
+  "agua": "tela:agua",
+  "defesa-questionarios": "tela:auditoria",
+  "plano-anual": "tela:plano",
+  "whatsapp-avisos": "tela:avisos"
+ },
+ "vistas": {
+  "adm": "ajuda:usuarios",
+  "cont": "ajuda:inicio",
+  "map": "tela:mapa",
+  "mod": "ajuda:inicio",
+  "resp": "ajuda:inicio",
+  "secr": "ajuda:secretarias",
+  "supabase-status": "interno: painel de uso do Supabase, só do dono do sistema",
+  "trash": "ajuda:excluir"
+ },
+ "destinos": {
+  "demands": "ajuda:secretarias",
+  "questionarios_icm": "tela:auditoria",
+  "water_points": "tela:agua"
+ },
+ "arquivos": {
+  "js/access-scope.js": "suporte: permissões de acesso (o Pepe só mostra o que o login vê)",
+  "js/ajuda-relatorio.js": "ajuda:robo",
+  "js/ajuda-robo.js": "ajuda:robo",
+  "js/anexos.js": [
+   "ajuda:foto",
+   "relatorio"
+  ],
+  "js/atendimento-fluxo.js": "ajuda:mover",
+  "js/atendimento-meta.js": "suporte: campos dos atendimentos (urgência, situação)",
+  "js/atividade-pdf.js": "ajuda:pdf",
+  "js/autoria.js": "suporte: quem criou e quem editou cada lançamento",
+  "js/blocos.js": "ajuda:personalizar",
+  "js/bot-periodo.js": "ajuda:robo",
+  "js/bulk-drafts-core.js": "ajuda:lote",
+  "js/bulk-entry.js": "ajuda:lote",
+  "js/bulk-entry-core.js": "ajuda:lote",
+  "js/cadastro-links.js": "suporte: cadastro único ligado aos lançamentos",
+  "js/camera-capture.js": "ajuda:foto",
+  "js/camera-capture-core.js": "ajuda:foto",
+  "js/completed-archive.js": "ajuda:concluir",
+  "js/conferir.js": "ajuda:conferir",
+  "js/config.js": "suporte: configuração antiga do Firebase",
+  "js/contas-facil.js": "tela:contas",
+  "js/contas-pdf-neuro.js": "tela:contas",
+  "js/contas-relatorio.js": "tela:contas",
+  "js/contas-simples.js": "tela:contas",
+  "js/controle-contas.js": "tela:contas",
+  "js/controle-distribuicao.js": "tela:distribuicao",
+  "js/controle-estoque.js": "tela:estoque",
+  "js/controle-extintores.js": "tela:extintores",
+  "js/controle-leite.js": "tela:leite",
+  "js/controle-licitacoes.js": "tela:licitacoes",
+  "js/controle-multas.js": "tela:frota",
+  "js/custom-fields.js": "suporte: campos personalizados de cada grupo",
+  "js/date-br.js": "suporte: datas em dd/mm/aaaa",
+  "js/defesa-civil-questionarios.js": "tela:auditoria",
+  "js/demand-pdf.js": "ajuda:pdf",
+  "js/demand-report.js": "ajuda:pdf",
+  "js/demandas-model.js": "ajuda:secretarias",
+  "js/demandas-secretarias.js": "ajuda:secretarias",
+  "js/field-labels.js": "suporte: nomes dos campos por grupo",
+  "js/firebase-init.js": "suporte: inicialização antiga do Firebase",
+  "js/geolocation.js": "tela:mapa",
+  "js/google-location.js": "tela:mapa",
+  "js/group-extras.js": "ajuda:exibicao",
+  "js/group-picker.js": "ajuda:mover",
+  "js/image-storage.js": "ajuda:foto",
+  "js/image-viewer.js": "ajuda:foto",
+  "js/leite-dados.js": "tela:leite",
+  "js/link-conferencia.js": "ajuda:conferir",
+  "js/mail-settings.js": "interno: e-mail do \"Esqueci minha senha\" (só administradores)",
+  "js/mass-select.js": "ajuda:concluir",
+  "js/migrate-data.js": "suporte: dados da migração antiga",
+  "js/modal-context.js": "suporte: topo fixo das janelas de edição",
+  "js/modulos.js": "ajuda:inicio",
+  "js/mulher-atendimentos.js": "tela:mulher",
+  "js/mulher-home.js": "tela:mulher",
+  "js/mulher-publica.js": "tela:mulher",
+  "js/multi-nest.js": "ajuda:sub",
+  "js/nav-trail.js": "ajuda:voltar",
+  "js/offline-aviso.js": "ajuda:offline",
+  "js/offline-store.js": "ajuda:offline",
+  "js/ordenacao-visual.js": "suporte: prévia ao arrastar para ordenar",
+  "js/pdf-guardado.js": "ajuda:pdf",
+  "js/pdf-layout.js": "ajuda:pdf",
+  "js/pdf-pagina.js": "ajuda:pdf",
+  "js/pdf-picker.js": "ajuda:pdf",
+  "js/pdf-records.js": "ajuda:pdf",
+  "js/pdf-rodape.js": "ajuda:pdf",
+  "js/pdf-tabela.js": "ajuda:pdf",
+  "js/pdf-viewer.js": "ajuda:pdf",
+  "js/pepe-bot.js": "ajuda:robo",
+  "js/pepe-telas.js": "ajuda:robo",
+  "js/perfuracao-pocos.js": "tela:pocos",
+  "js/pipa-necessidades.js": "tela:pipa",
+  "js/pipa-refill.js": "tela:pipa",
+  "js/plano-anual.js": "tela:plano",
+  "js/plano-anual-pdf.js": "tela:plano",
+  "js/public-client.js": "suporte: acesso público das páginas sem login",
+  "js/pwned-check.js": "ajuda:senha",
+  "js/record-context.js": "suporte: secretaria de cada lançamento",
+  "js/record-fields.js": "suporte: campos visíveis de um lançamento",
+  "js/regiao-local.js": "tela:contas",
+  "js/report-agrupado.js": "ajuda:pdf",
+  "js/report-filters.js": "ajuda:pdf",
+  "js/report-options.js": "ajuda:pdf",
+  "js/search-engine.js": "ajuda:buscar",
+  "js/search-results.js": "ajuda:buscar",
+  "js/search-reveal.js": "ajuda:buscar",
+  "js/secretaria-mulher.js": "tela:mulher",
+  "js/seguros-pdf.js": [
+   "tela:frota",
+   "tela:licitacoes"
+  ],
+  "js/site-facil.js": "suporte: dicas dos botões do site",
+  "js/smart-camera.js": "ajuda:foto",
+  "js/supabase-status.js": "interno: painel de uso do Supabase, só do dono do sistema",
+  "js/telegram-vincular.js": "ajuda:robo",
+  "js/universo.js": "suporte: visual do site (neuroarquitetura)",
+  "js/usuario-login.js": "ajuda:senha",
+  "js/water-points.js": "tela:agua",
+  "js/whatsapp-avisos.js": "tela:avisos"
+ },
+ "provas": {
+  "seguros vencidos (site e Telegram)": [
+   "js/ajuda-relatorio.js::ehPedidoContrato",
+   "supabase/functions/telegram-bot/seguros.ts::__segurosVig"
+  ],
+  "multas (site e Telegram)": [
+   "js/ajuda-relatorio.js::gruposMulta",
+   "js/seguros-pdf.js::prazoMulta"
+  ],
+  "leite (site e Telegram)": [
+   "js/ajuda-relatorio.js::leiteRel",
+   "supabase/functions/telegram-bot/relatorio.ts::montarLeite",
+   "supabase/functions/telegram-bot/site.ts::pdfLeiteDoSite"
+  ],
+  "estoque (site e Telegram)": [
+   "js/ajuda-relatorio.js::estoqueRel",
+   "supabase/functions/telegram-bot/relatorio.ts::'estoque'"
+  ],
+  "extintores (site e Telegram)": [
+   "js/pepe-bot.js::'extintores'",
+   "supabase/functions/telegram-bot/relatorio.ts::EXTINTORES_ID"
+  ],
+  "contas (site e Telegram)": [
+   "js/ajuda-relatorio.js::contasPdf",
+   "supabase/functions/telegram-bot/site.ts::pdfContasDoSite"
+  ],
+  "plano anual (site e Telegram)": [
+   "js/pepe-bot.js::pedePlano",
+   "supabase/functions/telegram-bot/plano.ts::pedePlano"
+  ],
+  "busca em tudo (site e Telegram)": [
+   "supabase/migrations/20261213190000_pepe_busca_geral.sql::water_collection_points",
+   "supabase/migrations/20261213200000_pepe_busca_site.sql::pms_busca_site"
+  ],
+  "onde fica cada tela (Telegram)": [
+   "supabase/functions/telegram-bot/index.ts::perguntaDeTela",
+   "supabase/functions/telegram-bot/telas.ts::pepe-telas.js"
+  ]
+ }
+}

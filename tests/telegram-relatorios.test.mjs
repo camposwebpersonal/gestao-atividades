@@ -148,6 +148,7 @@ const db = {from(t) {
     order(k, o) { const s = o?.ascending === false ? -1 : 1; rows.sort((x, y) => (x[k] > y[k] ? 1 : -1) * s); return b; },
     limit(n) { lim = n; return b; },
     range(a, z) { rows = rows.slice(a, z + 1); return b; },
+    maybeSingle() { return Promise.resolve({data: rows[0] || null, error: null}); },
     then(res) { const r = rows.slice(0, lim); return res(head ? {count: r.length, data: null} : {data: r}); },
   };
   return b;
@@ -293,6 +294,26 @@ const muT = await montar(db, GM, periodo('tudo', NOW), NOW, {vig: 'todos', dias:
 assert.match(frase(muT), /3 multas em aberto em 2 secretarias .*: 1 vencida, 1 a vencer em 30 dias e 1 no prazo/);
 assert.ok(muT.seg.lista.some(x => x.placa === 'RZG6F82' && /defesa/.test(x.vig)), 'prazo de defesa vale quando não há vencimento');
 assert.ok(!muT.seg.lista.some(x => x.placa === 'PDR8887'), 'paga fica de fora');
+
+// Recebimento de Leite: litros, valor e produtores do período (mesmo cálculo da tela, js/leite-dados.js)
+tables.atividades.push({id: 'glt', name: 'RECEBIMENTO DE LEITE', extra_fields: {controle_leite: 1, produtores_grupo: 'gpr', leite_precos: {'2026-12-1': 3.5}}});
+tables.items.push({id: 'pr1', atividade_id: 'gpr', description: 'MARIA DA CABRA', extra_fields: {'Nº': 1}}, {id: 'pr2', atividade_id: 'gpr', description: 'JOÃO BODE', extra_fields: {'Nº': 2}},
+  {id: 'pr3', atividade_id: 'gpr', description: 'ANA', extra_fields: {'Nº': 3}},
+  {id: 'lt1', atividade_id: 'glt', description: 'Coleta', extra_fields: {Data: '2026-12-03', leite_entregas: {pr1: 12, pr2: 4}}},
+  {id: 'lt2', atividade_id: 'glt', description: 'Coleta', extra_fields: {Data: '2026-12-10', 'Preço por litro': '4,00', leite_entregas: {pr1: 8}}},
+  {id: 'lt3', atividade_id: 'glt', description: 'Coleta', extra_fields: {Data: '2026-11-25', leite_entregas: {pr2: 30}}});
+const GLT = [{id: 'glt', name: 'RECEBIMENTO DE LEITE', secId: 'sec-cedoca', secName: 'CEDOCA', modulo: 'atendimentos', tipo: 'itens'}, {id: 'gdl', name: 'DISTRIBUIÇÃO DE LEITE', secId: 'mod:distribuicao', secName: 'Distribuição', modulo: 'distribuicao', tipo: 'itens'}];
+em = entender('quanto leite recebemos nesta quinzena', GLT, false, NOW);
+assert.deepEqual([em.acao, em.sel.grp, em.sel.f.leite.kind, em.sel.f.leite.anchor], ['pronto', 'glt', 'quinzena', '2026-12-12']);
+assert.equal(entender('PDF do leite de novembro', GLT, false, NOW).sel.f.leite.kind, 'mes');
+assert.notEqual(entender('relatório da distribuição de leite', GLT, false, NOW).sel?.f?.leite != null, true, 'distribuição de leite segue pelo espaço');
+const lt = await montar(db, GLT.slice(0, 1), periodo('tudo', NOW), NOW, em.sel.f);
+assert.equal(lt.titulo, 'Leite recebido · 1ª quinz. DEZ/2026');
+assert.match(lt.resumo, /^24 L recebidos em 2 dias .*R\$\s?88,00 a pagar, 2 de 3 produtores entregaram/);
+assert.deepEqual(lt.linhas.map(l => [l.nome, l.criado]), [['1 · MARIA DA CABRA', '20 L'], ['2 · JOÃO BODE', '4 L']]);
+assert.ok(lt.leite && lt.leite.gid === 'glt', 'o PDF usa a tela do leite');
+const ltNov = await montar(db, GLT.slice(0, 1), periodo('tudo', NOW), NOW, entender('leite de novembro', GLT, false, NOW).sel.f);
+assert.match(ltNov.resumo, /^30 L recebidos em 1 dia/);
 
 // PDF de cada tipo abre sem erro
 const {jsPDF} = await import('jspdf').catch(() => ({}));

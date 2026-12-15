@@ -31,6 +31,8 @@ espera(['cadastre uma conta de luz da escola x de 230 reais', 'lance no grupo de
 espera(['manda as fotos do poço 12', 'fotos dos lançamentos de iluminação de hoje', 'quero as faturas de energia de novembro', 'os comprovantes das contas pagas'], 'anexos');
 espera(['quanto espaço o site está usando?', 'como está o armazenamento do sistema'], 'espaco');
 espera(['quantos usuários tem no site?'], 'usuarios');
+// Extintores (15/12/2026): o relatório sai do Pepe do servidor, igual ao Telegram; "onde fica" continua na ajuda do site.
+espera(['extintores vencidos', 'PDF dos extintores', 'quais extintores estão vencidos', 'relatório dos extintores para recarga'], 'extintores');
 espera(['quantos poços foram perfurados em novembro?', 'quantas contas estão vencidas', 'tem pedido de pipa hoje?', 'quem é o responsável pela iluminação?', 'qual o total gasto com energia em novembro', 'cadê as demandas da saúde?', 'total de lançamentos da defesa civil'], 'pergunta');
 // fica com o próprio site (ajuda de como usar, relatórios do site, busca em tudo)
 espera(['como lanço um pedido?', 'como gerar o PDF', 'onde fica o mapa', 'o que é o painel', 'qual o caminho para os extintores', 'tem como exportar?', 'João Neto', 'rua das flores', 'relatório das contas pagas e a pagar de Henrique Dias', 'PDF de poços perfurados e não pagos', 'solicitação de luminária', 'oi', 'obrigado', ''], null);

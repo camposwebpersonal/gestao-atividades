@@ -30,7 +30,8 @@
 <script src="js/contas-simples.js?v=5384e835"></script>
 <script src="js/anexos.js?v=ea0eac64"></script>
 <script src="js/controle-multas.js?v=858ee253"></script>
-<script src="js/controle-leite.js?v=f832d200"></script>
+<script src="js/leite-dados.js?v=4f44dcc6"></script>
+<script src="js/controle-leite.js?v=9974a627"></script>
 <script src="js/pdf-layout.js?v=1bbcee81"></script>
 <script src="js/cadastro-links.js?v=d38efab6"></script>
 <script src="js/contas-relatorio.js?v=26e49090"></script>
@@ -1005,7 +1006,7 @@ window.workspaceFromHash=workspaceFromHash;
 // ── PWA SERVICE WORKER ──
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=9d6e2f5a';
+    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=99f56594';
     navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{
       // Sem internet a atualização falha: tenta de novo em silêncio quando a rede voltar.
       const atualizar=()=>{if(navigator.onLine===false)return;registration.update().catch(e=>console.info('SW: atualização fica para quando a internet voltar.',e?.message||e));};
@@ -5311,9 +5312,10 @@ window.importarContatosExpocose52=async function(){
 </script>
 <script src="js/pdf-guardado.js?v=d9253832" defer></script>
 <script src="js/pdf-viewer.js?v=a1c0bb69" defer></script>
-<script src="js/ajuda-robo.js?v=bd6e4059" defer></script>
-<script type="module" src="js/ajuda-relatorio.js?v=c90040ec"></script>
-<script type="module" src="js/pepe-bot.js?v=f8b4936f"></script>
+<script src="js/pepe-telas.js?v=19b125ea" defer></script>
+<script src="js/ajuda-robo.js?v=46ffd353" defer></script>
+<script type="module" src="js/ajuda-relatorio.js?v=e18a595f"></script>
+<script type="module" src="js/pepe-bot.js?v=17b8be0f"></script>
 <script src="js/offline-aviso.js?v=55cea2e1" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>
 <script src="js/site-facil.js?v=ae600d24"></script>

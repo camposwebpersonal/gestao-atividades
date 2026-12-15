@@ -60,6 +60,11 @@ async function noOverflow(page, where) {
   [['mu1', 'SNM6G64', 'SAÚDE', 'Em aberto', isoD(-3), ''], ['mu2', 'RZG6F82', 'SAÚDE', 'Em aberto', '', `Notificação de autuação · PRAZO DE DEFESA ${dBR(6)}`], ['mu3', 'PGT0063', 'AGRICULTURA', 'Em aberto', isoD(80), ''], ['mu4', 'PDR8887', 'GABINETE', 'Paga', isoD(-9), '']]
     .forEach(([id, placa, sec, sit, venc, obs], i) => seed.items.push({id, atividade_id: 'gmul', description: `${placa} · multa`, status: sit === 'Paga' ? 'concluido' : 'pendente', concluded: sit === 'Paga' ? 1 : 0, order_num: i,
       extra_fields: {Placa: placa, 'Veículo': 'CARRO ' + placa, Secretaria: sec, 'Situação': sit, Valor: '130,16', Vencimento: venc, 'Infração': 'Velocidade até 20% acima', 'Órgão autuador': 'DER-PE', 'Observações': obs}, created_at: agora, updated_at: agora}));
+  // Recebimento de leite (CEDOCA): o dia é um lançamento com os litros de cada produtor (15/12/2026).
+  seed.atividades.push({id: 'gpr', name: 'PRODUTORES DE LEITE', demanda_secretaria_id: 'sec2', order_num: 14, extra_fields: {}, created_at: agora, updated_at: agora},
+    {id: 'glt', name: 'RECEBIMENTO DE LEITE', demanda_secretaria_id: 'sec2', order_num: 15, extra_fields: {controle_leite: 1, produtores_grupo: 'gpr'}, created_at: agora, updated_at: agora});
+  [['pr1', 'MARIA DA CABRA'], ['pr2', 'JOÃO BODE'], ['pr3', 'ANA DO SÍTIO']].forEach(([id, d], i) => seed.items.push({id, atividade_id: 'gpr', description: d, status: 'pendente', concluded: 0, order_num: i, extra_fields: {'Nº': i + 1}, created_at: agora, updated_at: agora}));
+  seed.items.push({id: 'lt1', atividade_id: 'glt', description: 'Coleta', status: 'pendente', concluded: 0, order_num: 0, extra_fields: {Data: isoD(0), 'Preço por litro': '4,00', leite_entregas: {pr1: 10, pr2: 5}}, created_at: agora, updated_at: agora});
   const {page, errors} = await boot(browser, {width: W, seed});
   page.setDefaultTimeout(8000);
 
@@ -393,6 +398,19 @@ async function noOverflow(page, where) {
   assert.match(await seg('multas da agricultura no chat'), /1 multa em aberto em 1 secretaria/);
   assert.doesNotMatch(await seg('multas vencidas no chat'), /PDR8887/);
   assert.match(await seg('contratos a vencer no chat'), /1 contrato vence nos próximos 30 dias/);
+  // Leite recebido (o Pepe sabe tudo do site, 15/12/2026): quinzena, mês e o PDF da própria tela.
+  assert.match(await seg('leite desta quinzena'), /15 L recebidos em 1 dia .*R\$\s?60,00 a pagar, 2 de 3 produtores entregaram/);
+  assert.match(await seg('quanto leite recebemos este mês'), /15 L recebidos em 1 dia/);
+  assert.doesNotMatch(await seg('leite desta quinzena'), /Não achei/);
+  await perguntaNoBotao('PDF do leite desta quinzena', /Preparando o PDF|PDF PRONTO|RECEBIMENTO DE LEITE/);
+  await page.waitForFunction(() => /PDF PRONTO|Não consegui montar/.test(document.querySelector('.ajr-chat .ajr-msg:last-child')?.textContent || ''), null, {timeout: 20000});
+  assert.match(await page.locator('.ajr-chat .ajr-msg:last-child').innerText(), /PDF PRONTO/, 'leite: o PDF não saiu');
+  // Ajuda de todas as telas especiais (o mesmo mapa do Telegram, js/pepe-telas.js)
+  for (const [q, id] of [['onde fica a auditoria da defesa civil', 'auditoria'], ['controle de extintores validade', 'extintores'], ['recebimento de leite produtores', 'leite'],
+    ['locais de captação de água', 'agua'], ['multas e seguros dos veículos da frota', 'frota'], ['licitações e contratos', 'licitacoes']])
+    assert.ok((await page.evaluate(t => window.ajudaRobo.answer(t), q)).includes(id), `ajuda: "${q}" não trouxe a tela ${id}`);
+  assert.ok(await page.evaluate(() => window.pepeTelas.TELAS.length >= 17), 'mapa das telas do Pepe não carregou');
+
   assert.match(await seg('vigência dos contratos no chat'), /3 contratos em 1 secretaria: 1 vencido, 1 a vencer em 30 dias e 1 em dia/);
   assert.match(await seg('licitações vencidas no chat'), /1 contrato está vencido/);
   // Quando não acha: diz onde procurou e oferece o mais parecido (nunca só "não achei entre os grupos").
@@ -569,6 +587,7 @@ async function noOverflow(page, where) {
   assert.doesNotMatch(contasR, /USF HENRIQUE DIAS|R\$/, 'restrito recebe relatório de contas');
   const ids = await page.evaluate(() => window.ajudaRobo.answer('criar usuário e liberar acesso'));
   assert.ok(!ids.includes('usuarios'), 'restrito recebe resposta de administração');
+  assert.ok(!(await page.evaluate(() => window.ajudaRobo.answer('recebimento de leite produtores'))).includes('leite'), 'restrito recebe a ajuda do leite sem ter o grupo');
 
   await noOverflow(page, 'final');
   assert.deepEqual(errors.filter(e => !/favicon|net::/.test(e)), []);

@@ -3,7 +3,7 @@
 // O site manda a frase (ou o toque num botão) para a função telegram-bot com o login de quem está no site; a função roda
 // o mesmo código do Telegram e devolve as mensagens: texto, botões, PDFs (gráficos, relatórios, plano anual) e fotos.
 // As regras de "o que a pessoa quer" são as mesmas dos dois lados (js/bot-periodo.js, gerado do código do bot).
-import {ehPedidoGrafico, pedePlano, ehPedidoDeLancamento, ehPergunta, pedeUsuarios, pedeAnexo, pedeEspaco, norm} from './bot-periodo.js?v=ea34a1ae';
+import {ehPedidoGrafico, pedePlano, ehPedidoDeLancamento, ehPergunta, pedeUsuarios, pedeAnexo, pedeEspaco, norm} from './bot-periodo.js?v=da805a70';
 
 const W = window, D = document;
 const URL_BOT = 'https://xwlmpxypjheuhbxyfplo.supabase.co/functions/v1/telegram-bot';
@@ -23,12 +23,14 @@ export function intencao(q) {
   if (pedePlano(t)) return 'plano';
   if (ehPedidoGrafico(t) && !pedeAnexo(t)) return 'grafico';
   if (pedeAnexo(t) && !COMO.test(n)) return 'anexos';
+  // Relatório dos extintores (Ricardo, 15/12/2026: o Pepe sabe tudo): o Pepe do servidor monta o mesmo do Telegram.
+  if (/\bextintor(es)?\b/.test(n) && !COMO.test(n) && !/\b(caminho|onde|tela|menu|botao)\b/.test(n)) return 'extintores';
   if (ehPergunta(t) && !COMO.test(n) && !/^(o que|oque|qual|quais)\b/.test(n)) return 'pergunta';
   if (/^(o que|oque|qual|quais)\b/.test(n) && NUMEROS.test(n)) return 'pergunta';
   return null;
 }
 /** Os pedidos que vão para o Pepe do servidor antes dos relatórios do site (o site ainda não faz gráfico, plano, lançamento por texto…). */
-export const antes = q => espera || ['comando', 'espaco', 'usuarios', 'lancar', 'plano', 'grafico', 'anexos'].includes(intencao(q));
+export const antes = q => espera || ['comando', 'espaco', 'usuarios', 'lancar', 'plano', 'grafico', 'anexos', 'extintores'].includes(intencao(q));
 export const depois = q => intencao(q) === 'pergunta';
 export const aguardando = () => espera;
 
