@@ -37,6 +37,8 @@ const ESTOQUE = / (estoque|almoxarifado|requisicoes?) /;
 const SEGURO = / (seguros?|apolices?|vigencias? (dos?|das?) (seguros?|apolices?|veiculos?|carros?|frota)|segurad[oa]s?) /;
 // Contratos: vigência das licitações ("contratos vencidos", 15/12/2026).
 const CONTRATO = / (contratos?|licitac(ao|oes)|atas? de registro) /;
+// Multas: o prazo de cada multa em aberto no Controle de Multas ("multas vencidas", 15/12/2026).
+const MULTA = / (multas?|infrac(ao|oes)|autuac(ao|oes)|notificac(ao|oes) de transito) /;
 const SEG_CONTA = / (contas?|faturas?|boletos?|pag[oa]s?|a pagar|quitad[oa]s?|valor|valores|gastos?|custos?) /;
 
 /** Lê a frase. Devolve null quando não é pedido de relatório. */
@@ -61,6 +63,7 @@ export function entender(texto, now = Date.now()) {
   const estoque = !contas && ESTOQUE.test(n) && forte && gruposEstoque().length > 0;
   if (estoque) return {texto, per, f, fmt, alvo: null, contas: false, estoque: true, palavras: palavrasChave(texto)};
   if (!contas && ehPedidoSeguro(texto, n, forte, alvo)) return {texto, per, f, fmt, alvo: null, contas: false, seguros: true, palavras: palavrasChave(texto)};
+  if (ehPedidoMulta(texto, n, forte)) return {texto, per, f, fmt, alvo: null, contas: false, seguros: true, multas: true, palavras: palavrasChave(texto)};
   if (!contas && ehPedidoContrato(texto, n, forte)) return {texto, per, f, fmt, alvo: null, contas: false, seguros: true, contratos: true, palavras: palavrasChave(texto)};
   // "poços não pagos", "cemitérios com luz desligada": filtro do próprio grupo também é pedido de relatório.
   const temCond = !!(alvo && alvo.grupos?.length === 1 && condsDo(texto, alvo.grupos[0]).length);
@@ -223,7 +226,8 @@ function naoAchei(p) {
   }
   if (gruposSeguro().length) vig.push(`<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="PDF dos seguros vencidos">🛡️ Seguros vencidos</button>`);
   if (gruposContrato().length) vig.push(`<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="PDF dos contratos vencidos">📑 Contratos vencidos</button>`);
-  const onde = 'nos nomes dos grupos e das secretarias, nos lançamentos e cadastros, nas contas, nos seguros e nos contratos';
+  if (gruposMulta().length) vig.push(`<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="PDF das multas vencidas">🚦 Multas vencidas</button>`);
+  const onde = 'nos nomes dos grupos e das secretarias, nos lançamentos e cadastros, nas contas, nos seguros, nos contratos e nas multas';
   if (!out.length && !vig.some(v => v.includes('🧾'))) {
     return perguntarLugar(p, `Não achei <b>“${esc(pal)}”</b>. Procurei ${onde}.` + (vig.length ? `</p><div class="ajr-quick">${vig.join('')}</div><p class="ajr-small">` : ''));
   }
@@ -682,7 +686,22 @@ function ehPedidoContrato(texto, n, forte) {
   if (!SV || !(SV.lerSituacao(texto) || / vigencias? /.test(n) || (forte && / contratos? /.test(n)))) return false;
   return gruposContrato().length > 0;
 }
+/** Grupos do Controle de Multas que o login abre. */
+export function gruposMulta() {
+  if (!W.segurosVig) return [];
+  return (S().secs || []).filter(g => g?.id && pode(g) && (Number(extra(g).controle_multas) === 1 || extra(g).controle_multas === true));
+}
+/** "multas vencidas", "multas a vencer", "prazos das multas", "multas em aberto" (as pagas seguem pela tela do grupo). */
+function ehPedidoMulta(texto, n, forte) {
+  if (!MULTA.test(n) || / (pag[oa]s?|quitad[oa]s?|canceladas?) /.test(n)) return false;
+  const SV = W.segurosVig;
+  if (!SV || !(SV.lerSituacao(texto) || / (prazos?|vencimentos?|em aberto|abertas?|pendentes?|a pagar) /.test(n) || /^ *multas? /.test(n) || forte)) return false;
+  return gruposMulta().length > 0;
+}
 const VIG = {
+  multas: {ic: '🚦', cab: 'RELATÓRIO DE MULTAS', grupos: gruposMulta, abrir: gs => gs[0] ? `<button type="button" class="ajr-btn soft" data-rel="abrir" data-g="${esc(gs[0].id)}">🚦 Abrir ${esc(gs[0].name)}</button>` : '',
+    onde: 'na tela do Controle de Multas', semAchar: 'na placa, no veículo, na infração, no auto nem na secretaria das multas', porGrupo: 'Por secretaria',
+    dica: '“multas vencidas da saúde”', escolha: 'Ou escolha uma secretaria:'},
   seguros: {ic: '🛡️', cab: 'RELATÓRIO DE SEGUROS', grupos: gruposSeguro, abrir: () => `<button type="button" class="ajr-btn soft" data-rel="contas">🧾 Abrir Contas</button>`,
     onde: 'na tela de Contas, no painel 🛡️ Vigência das apólices', semAchar: 'no nome das apólices, nas placas, nos veículos nem nas seguradoras', porGrupo: 'Por apólice',
     dica: '“seguros vencidos da educação”', escolha: 'Ou escolha uma apólice:'},
@@ -690,7 +709,8 @@ const VIG = {
     onde: 'na tela da Licitação', semAchar: 'no objeto, no número, no fornecedor nem na secretaria dos contratos', porGrupo: 'Por secretaria',
     dica: '“contratos vencidos da saúde”', escolha: 'Ou escolha uma secretaria:'}
 };
-const nomeVig = (d, tipo) => { const t = tipo === 'contratos' ? 'contratos' : 'seguros'; return d.sit === 'venc' ? `${t} vencidos` : d.sit === 'avencer' ? `${t} a vencer` : d.sit === 'emdia' ? `${t} em dia` : `${t} (vigência)`; };
+const nomeVig = (d, tipo) => { if (tipo === 'multas') return d.sit === 'venc' ? 'multas vencidas' : d.sit === 'avencer' ? 'multas a vencer' : d.sit === 'emdia' ? 'multas no prazo' : 'multas em aberto';
+  const t = tipo === 'contratos' ? 'contratos' : 'seguros'; return d.sit === 'venc' ? `${t} vencidos` : d.sit === 'avencer' ? `${t} a vencer` : d.sit === 'emdia' ? `${t} em dia` : `${t} (vigência)`; };
 function pedidoVig(p, tipo) {
   const SV = W.segurosVig, V = VIG[tipo], gs = V.grupos();
   const o = {tipo, secs: gs, items: S().items || [], subitems: S().subitems || [], gids: gs.map(g => g.id), sit: SV.lerSituacao(p.texto), dias: SV.lerDias(p.texto), termos: SV.termos(p.texto)};
@@ -700,15 +720,16 @@ function pedidoVig(p, tipo) {
   return {o, d, aviso, gs};
 }
 function segurosRel(p) {
-  const tipo = p.contratos ? 'contratos' : 'seguros', V = VIG[tipo], T = W.segurosVig.TIPOS[tipo];
+  const tipo = p.multas ? 'multas' : p.contratos ? 'contratos' : 'seguros', V = VIG[tipo], T = W.segurosVig.TIPOS[tipo];
   const SV = W.segurosVig, {o, d, aviso, gs} = pedidoVig(p, tipo);
   const k = guardar({seguros: true, tipo, o});
-  const nome = nomeVig(d, tipo), base = tipo === 'contratos' ? 'contratos' : 'seguros';
-  const chipsAp = d.todasAp.slice(0, 6).map(a => `<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="${esc(`PDF dos ${base} ${d.sit === 'venc' ? 'vencidos ' : d.sit === 'avencer' ? 'a vencer ' : ''}${a.nome}`)}">${V.ic} ${esc(a.nome)}</button>`);
+  const nome = nomeVig(d, tipo), base = tipo === 'multas' ? 'multas' : tipo === 'contratos' ? 'contratos' : 'seguros', fem = !!T.fem, de = fem ? 'das' : 'dos';
+  const sitTxt = {venc: fem ? 'vencidas' : 'vencidos', avencer: 'a vencer', emdia: fem ? 'no prazo' : 'em dia'};
+  const chipsAp = d.todasAp.slice(0, 6).map(a => `<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="${esc(`PDF ${de} ${base} ${d.sit === 'venc' ? sitTxt.venc + ' ' : d.sit === 'avencer' ? 'a vencer ' : ''}${tipo === 'multas' ? 'da ' : ''}${a.nome}`)}">${V.ic} ${esc(a.nome)}</button>`);
   if (!d.lista.length) {
-    const outros = [d.sit !== 'avencer' && d.tot.avencer ? ['a vencer', d.tot.avencer] : null, d.sit !== 'venc' && d.tot.venc ? ['vencidos', d.tot.venc] : null, d.sit !== 'emdia' && d.tot.emdia ? ['em dia', d.tot.emdia] : null].filter(Boolean);
+    const outros = [d.sit !== 'avencer' && d.tot.avencer ? [sitTxt.avencer, d.tot.avencer] : null, d.sit !== 'venc' && d.tot.venc ? [sitTxt.venc, d.tot.venc] : null, d.sit !== 'emdia' && d.tot.emdia ? [sitTxt.emdia, d.tot.emdia] : null].filter(Boolean);
     return {html: `<div class="ajr-res ajr-res--warn"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">${V.ic}</span><div><small>${V.cab}</small><h4>${esc(SV.frase(d))}</h4><p>${esc(d.filtro)}</p></div></div>
-      ${aviso ? `<p>${esc(aviso)}</p>` : ''}${outros.length ? `<p>Quer ver outra situação?</p><div class="ajr-quick">${outros.map(([t, n]) => `<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="${esc(`PDF dos ${base} ${t}`)}">${V.ic} ${n} ${esc(t)}</button>`).join('')}</div>` : ''}
+      ${aviso ? `<p>${esc(aviso)}</p>` : ''}${outros.length ? `<p>Quer ver outra situação?</p><div class="ajr-quick">${outros.map(([t, n]) => `<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="${esc(`PDF ${de} ${base} ${t}`)}">${V.ic} ${n} ${esc(t)}</button>`).join('')}</div>` : ''}
       ${chipsAp.length > 1 ? `<p>${V.escolha}</p><div class="ajr-quick">${chipsAp.join('')}</div>` : ''}
       <div class="ajr-actions">${V.abrir(gs)}</div></div>`};
   }
@@ -716,10 +737,10 @@ function segurosRel(p) {
   if (p.fmt !== 't') return {html: avisoPdf(nome, info), after: (card, api0) => segurosPdf(k, reusa(card, api0, info))};
   const html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">${V.ic}</span><div><small>${V.cab}</small><h4>${esc(nome[0].toUpperCase() + nome.slice(1))}</h4><p>${esc(d.filtro)}</p></div></div>
     <p class="ajr-rel-frase">${esc(SV.frase(d))}</p>${aviso ? `<p class="ajr-small">${esc(aviso)}</p>` : ''}
-    <div class="ajr-kpis">${kpi(d.tot.venc, 'vencidos', d.tot.venc ? 'red' : 'green')}${kpi(d.tot.avencer, `a vencer (${d.dias} dias)`, d.tot.avencer ? 'amber' : 'green')}${kpi(d.tot.emdia, 'em dia', 'green')}</div>
-    <h5>${V.ic} ${V.porGrupo}</h5><ul class="ajr-rel-list">${d.apolices.slice(0, 8).map(a => `<li><span><b>${esc(a.nome)}</b><small>${a.veiculos.slice(0, 4).map(x => esc(tipo === 'contratos' ? (x.placa || x.nome.slice(0, 40)) : (x.placa || x.nome))).join(' · ')}${a.veiculos.length > 4 ? ` e mais ${a.veiculos.length - 4}` : ''} · ${esc(a.veiculos[0].situacao)}</small></span><span class="ajr-pill ${a.veiculos[0].sit === 'venc' ? 'late' : a.veiculos[0].sit === 'avencer' ? 'wait' : 'ok'}">${plural(a.veiculos.length, T.um, T.varios)}</span></li>`).join('')}</ul>
+    <div class="ajr-kpis">${kpi(d.tot.venc, sitTxt.venc, d.tot.venc ? 'red' : 'green')}${kpi(d.tot.avencer, `a vencer (${d.dias} dias)`, d.tot.avencer ? 'amber' : 'green')}${kpi(d.tot.emdia, sitTxt.emdia, 'green')}</div>
+    <h5>${V.ic} ${V.porGrupo}</h5><ul class="ajr-rel-list">${d.apolices.slice(0, 8).map(a => `<li><span><b>${esc(a.nome)}</b><small>${a.veiculos.slice(0, 4).map(x => esc(tipo === 'contratos' ? (x.placa || x.nome.slice(0, 40)) : tipo === 'multas' ? [x.placa, x.vig].filter(Boolean).join(' até ') : (x.placa || x.nome))).join(' · ')}${a.veiculos.length > 4 ? ` e mais ${a.veiculos.length - 4}` : ''} · ${esc(a.veiculos[0].situacao)}</small></span><span class="ajr-pill ${a.veiculos[0].sit === 'venc' ? 'late' : a.veiculos[0].sit === 'avencer' ? 'wait' : 'ok'}">${plural(a.veiculos.length, T.um, T.varios)}</span></li>`).join('')}</ul>
     <div class="ajr-actions"><button type="button" class="ajr-btn" data-rel="spdf" data-k="${k}">📄 PDF com o timbre</button>${V.abrir(gs)}</div>
-    ${gs.length && d.todasAp.length > 1 ? `<p class="ajr-small ajr-rel-dica">Dica: diga ${tipo === 'contratos' ? 'a secretaria' : 'a apólice ou a secretaria'}. Ex.: <b>${V.dica}</b>.</p>` : ''}</div>`;
+    ${gs.length && d.todasAp.length > 1 ? `<p class="ajr-small ajr-rel-dica">Dica: diga ${tipo === 'seguros' ? 'a apólice ou a secretaria' : 'a secretaria'}. Ex.: <b>${V.dica}</b>.</p>` : ''}</div>`;
   return {html, after: null};
 }
 function segurosPdf(k, api) {
@@ -730,4 +751,4 @@ function segurosPdf(k, api) {
   return entregar(api, nomeVig(d, tipo).replace(' (vigência)', ''), () => capturarCom(() => SV.pdf(d)), tentar, V.onde);
 }
 
-if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, gruposSeguro, gruposContrato, ondeTem, inicio, click, capturar, capturarCom, contar, camposDo, condsDo, filtrarCond, opcoes, pocosDoPedido, opcoesPocos};
+if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, gruposSeguro, gruposContrato, gruposMulta, ondeTem, inicio, click, capturar, capturarCom, contar, camposDo, condsDo, filtrarCond, opcoes, pocosDoPedido, opcoesPocos};
