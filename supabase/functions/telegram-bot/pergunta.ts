@@ -47,12 +47,15 @@ export function exemplos(grupos: Grupo[], admin: boolean) {
   if (grupos.some(g => g.tipo === 'contas')) ex.push('quanto deu a conta de luz este mês?');
   if (itens[1]) ex.push(`quantos lançamentos em ${itens[1].name.toLowerCase()} em novembro?`);
   if (grupos.some(g => g.secId === 'mod:frota')) ex.push('como está a frota?');
+  if (grupos.some(g => g.tipo === 'contas' && /seguro/i.test(g.name))) ex.push('PDF dos seguros vencidos');
+  if (grupos.some(g => /licita/i.test(g.name))) ex.push('contratos a vencer nos próximos 60 dias');
   return admin ? [...ex.slice(0, 4), 'quanto espaço o site está usando?', 'quantos usuários tem o site?'] : ex.slice(0, 6);
 }
 export function textoNaoEntendi(grupos: Grupo[], admin: boolean, semLogin: boolean) {
   const ex = exemplos(grupos, admin);
-  return ['🤔 <b>Não consegui entender essa pergunta</b>', '',
-    'Mas posso ajudar! Tente de um destes jeitos:',
+  return ['🤔 <b>Não achei isso no site</b>', '',
+    'Procurei nos nomes dos grupos e das secretarias, nos lançamentos e cadastros, nas contas, nos seguros e nos contratos.', '',
+    'Tente de um destes jeitos:',
     ...ex.map(e => `• <i>${esc(e)}</i>`), '',
     'Eu só respondo sobre o que o seu login pode ver no site. 🙂' + (semLogin ? '\nPara ver tudo o que você vê no site, envie /vincular.' : '')].join('\n');
 }
