@@ -1,5 +1,5 @@
 /* UNIVERSO SERTÂNIA — cada secretaria é um mundo (paleta em variáveis --uv-*, definidas por js/universo.js).
-   Mesma linguagem da Casa Lilás: aurora suave, ilustração viva, saudação, gestos grandes, pulso, mosaico de espaços.
+   Mesma linguagem da entrada da Secretaria da Mulher: aurora suave, ilustração viva, saudação, gestos grandes, pulso, mosaico de espaços.
    Texto sempre na cor profunda do mundo (--uv-a) sobre fundo claro: contraste AA. Movimento só se permitido. */
 .uv{--uv-a:#0f3b52;--uv-b:#0e7490;position:relative;display:flex;flex-direction:column;gap:16px;color:#1f2937;isolation:isolate}
 .uv::before{content:"";position:absolute;inset:-14px 0 auto;height:540px;z-index:-1;border-radius:0 0 48px 48px;

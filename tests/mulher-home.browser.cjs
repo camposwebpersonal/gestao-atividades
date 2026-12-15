@@ -1,4 +1,4 @@
-// CASA LILÁS — página de entrada própria da SECRETARIA DA MULHER (não é a grade genérica): saudação, gestos
+// Página de entrada própria da SECRETARIA DA MULHER (não é a grade genérica): saudação, gestos
 // (Acolher uma mulher, Registrar ocorrência, Todas as fichas), busca instantânea de fichas, pulso do cuidado,
 // agenda de retornos, últimas ocorrências, mosaico dos espaços (grupos), rede de apoio com telefones (180/190 +
 // levantamento) e modo clássico a um toque. Nada sai do card de 360 a 1920 px; contraste AA.
@@ -72,6 +72,6 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
   await page.click('.mh-voltar');
   await page.waitForSelector('.mh');
   assert.deepEqual(errors.filter(e => !/favicon|net::/.test(e)), []);
-  console.log(`ok - Casa Lilás da Secretaria da Mulher (${W}px)`);
+  console.log(`ok - entrada da Secretaria da Mulher (${W}px)`);
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });

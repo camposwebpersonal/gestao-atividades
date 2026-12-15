@@ -1,7 +1,7 @@
 /* ── BLOCOS: cada página de lançamento escolhe o que aparece (pedido do usuário, 24/11/2026) ──
  * "Quero editar a parte visual de cada local de lançamento: cada coisa é um módulo e eu desativo o que não quero
  *  naquele local." Por padrão, Saudação ("Bom dia"), "Precisa de atenção" e "Últimos lançamentos" ficam DESLIGADOS em
- *  todo o site (a Casa Lilás da Secretaria da Mulher fica como está).
+ *  todo o site (a entrada da Secretaria da Mulher fica como está).
  * Configuração compartilhada (vale para todos os usuários) em app_settings id='blocos':
  *   {paginas: {'sec:<id>': {off:[...], on:[...], ordem:[...]}, 'praca': {...}, 'grp:<id>': {...}}}
  * Só administradores gravam (RLS da tabela); os demais só veem o resultado. */
@@ -76,7 +76,7 @@
   window.uvBlocosFoco = async () => { const b = window.uvBlocos(atual.key); b.defs.forEach(d => { if (!d.fixo) b.on.delete(d.id); }); ['gestos', 'busca', 'campo'].forEach(id => b.defs.some(d => d.id === id) && b.on.add(id)); aplicar(b); };
   window.uvBlocosTodos = async () => { const b = window.uvBlocos(atual.key); b.defs.forEach(d => b.on.add(d.id)); aplicar(b); };
   window.uvBlocosEmTodas = async () => {
-    if (!confirm('Aplicar esta mesma escolha de blocos em TODAS as secretarias? (a Casa Lilás da Mulher não muda)')) return;
+    if (!confirm('Aplicar esta mesma escolha de blocos em TODAS as secretarias? (a Secretaria da Mulher não muda)')) return;
     const cfg = cfgDe(atual.key, window.uvBlocos(atual.key)), pg = paginas();
     (window.S.secretarias || []).forEach(s => { pg['sec:' + s.id] = {...cfg}; });
     const value = {...valor(), paginas: pg}; const row = reg(); if (row) row.value = value; else window.S.appSettings.push({id: 'blocos', value});
