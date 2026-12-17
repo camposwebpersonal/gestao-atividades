@@ -43,6 +43,11 @@ jobs:
         if: steps.origem.outputs.tipo == 'workflow'
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Fechar com senha os sites de treino (sys88, system, testsys...)
+        if: steps.origem.outputs.tipo == 'workflow'
+        env:
+          SENHA_SITES_TREINO: ${{ secrets.SENHA_SITES_TREINO }}
+        run: bash tools/fechar-sites-treino.sh
       - uses: actions/configure-pages@v5
         if: steps.origem.outputs.tipo == 'workflow'
       - uses: actions/upload-pages-artifact@v4
