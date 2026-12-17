@@ -19,13 +19,13 @@ const row = o => ({order_num: 0, created_at: now, updated_at: now, extra_fields:
   await page.click('.cs-porta[data-cs="fichas"]');
   await page.waitForSelector('.ccfi-card');
   assert.equal(await page.locator('.ccfi-card').count(), 2);
-  const mercado = await page.locator('.ccfi-card', {hasText: 'MERCADO PÚBLICO MUNICIPAL'}).innerText();
+  const mercado = await page.locator('.ccfi-card', {hasText: 'MERCADO PÚBLICO MUNICIPAL'}).textContent();
   assert.match(mercado, /3192184761[\s\S]*A24L685850[\s\S]*veio do cadastro/);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'nada passa da largura da tela');
   if (process.env.SHOT) await page.screenshot({path: process.env.SHOT, fullPage: true});
   await page.locator('.ccfi select').first().selectOption('sem-celpe');
   assert.equal(await page.locator('.ccfi-card').count(), 1);
-  assert.match(await page.locator('.ccfi-card').innerText(), /SAMU[\s\S]*não informado/);
+  assert.match(await page.locator('.ccfi-card').textContent(), /SAMU[\s\S]*não informado/);
   await page.locator('.ccfi select').first().selectOption('');
   const pdf = await page.evaluate(async () => { const c = await window.ajudaRelatorio.capturarCom(() => window.ccFichasPdf('ccx')); return c && {name: c.name, size: c.blob.size}; });
   assert.match(pdf.name, /^FICHAS-DOS-LOCAIS-\d\d-\d\d-\d{4}\.pdf$/); assert.ok(pdf.size > 4000);
