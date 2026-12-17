@@ -300,6 +300,11 @@
   "js/search-results.js": "ajuda:buscar",
   "js/search-reveal.js": "ajuda:buscar",
   "js/secretaria-mulher.js": "tela:mulher",
+  "js/fichas-locais.js": [
+   "tela:fichas",
+   "ajuda:fichas",
+   "relatorio"
+  ],
   "js/seguros-pdf.js": [
    "tela:frota",
    "tela:licitacoes"
@@ -322,6 +327,11 @@
   "seguros vencidos (site e Telegram)": [
    "js/ajuda-relatorio.js::ehPedidoContrato",
    "supabase/functions/telegram-bot/seguros.ts::__segurosVig"
+  ],
+  "fichas dos locais (site e Telegram)": [
+   "js/ajuda-relatorio.js::fichasRel",
+   "supabase/functions/telegram-bot/relatorio.ts::montarFichas",
+   "supabase/functions/telegram-bot/site.ts::pdfFichasDoSite"
   ],
   "multas (site e Telegram)": [
    "js/ajuda-relatorio.js::gruposMulta",

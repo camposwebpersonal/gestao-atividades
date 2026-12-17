@@ -125,6 +125,11 @@ export function pdfLeiteDoSite(mod: Rec, JsPDF: any, logo: Logo | null, r: Relat
   const L = r.leite as Rec;
   return gerarNoSite(mod, JsPDF, logo, L.S, '', async W => { await W.leiteVig.pdf(L.gid, L.kind, L.anchor); });
 }
+/** Fichas dos locais → o mesmo PDF da aba 🗃️ Fichas dos locais do site (js/fichas-locais.js). */
+export function pdfFichasDoSite(mod: Rec, JsPDF: any, logo: Logo | null, r: Relatorio) {
+  if (!r.fichas) return Promise.resolve(null);
+  return gerarNoSite(mod, JsPDF, logo, {secs: [], items: [], subitems: []}, '', async W => { await W.fichasLocais.pdf(r.fichas); });
+}
 export function pdfSegurosDoSite(mod: Rec, JsPDF: any, logo: Logo | null, r: Relatorio) {
   if (!r.seg) return Promise.resolve(null);
   return gerarNoSite(mod, JsPDF, logo, {secs: [], items: [], subitems: []}, '', async W => { await W.segurosVig.pdf(r.seg); });

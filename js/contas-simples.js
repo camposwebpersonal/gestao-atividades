@@ -305,6 +305,7 @@
           ${porta('vencimentos', '⏰', 'Vencimentos', 'o que vence nos próximos 30 dias')}
           ${porta('relatorio', '📑', 'Relatório por secretaria', 'totais de cada secretaria')}
           ${porta('cadastro', '🏢', 'Cadastro dos locais', 'dados de cada prédio')}
+          ${porta('fichas', '🗃️', 'Fichas dos locais', 'Celpe, Compesa e tudo de cada prédio, em tabelinhas')}
           ${porta('completa', '🗂️', 'Tela completa', 'a visão antiga, com tudo')}
           ${admin ? porta('ajustes', '⚙️', 'Ajustes', 'categorias, colunas e nome') : ''}
         </div>
@@ -527,7 +528,7 @@
     if (a === 'lancar-aqui') { manter(); return W.ccLancar ? W.ccLancar({secId, localId: st.local}) : W.ccOpenLancamentoModal?.(null, st.local); }
     if (a === 'editar-local') { const l = base(secId).locMap.get(st.local); return W.ccOpenLocalModal?.(st.local, l?.item_id); }
     if (a === 'pdf') return W.ccProcurarPdf?.(secId);
-    if (['vencimentos', 'relatorio', 'cadastro'].includes(a)) return W.ccSetModo?.(secId, a);
+    if (['vencimentos', 'relatorio', 'cadastro', 'fichas'].includes(a)) return W.ccSetModo?.(secId, a);
     if (a === 'completa') return W.ccSetModo?.(secId, 'resumo');
     if (a === 'ajustes') return W.openSecModal?.(secId);
     if (a === 'outro-controle') return W.abrirControleContas(v);

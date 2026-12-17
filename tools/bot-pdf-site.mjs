@@ -22,7 +22,7 @@ const HASH = join(ROOT, 'supabase/functions/telegram-bot/site-pdf-hash.ts');
 const sha = t => createHash('sha256').update(t).digest('hex');
 const HASH_TS = t => `// GERADO por tools/bot-pdf-site.mjs. Impressão digital do site-pdf.js que o bot aceita rodar.\nexport const SITE_PDF_SHA256 = '${sha(t)}';\n`;
 // Ordem importa: os scripts comuns do site (IIFE) entram na mesma ordem do index.html.
-export const SCRIPTS = ['js/pdf-rodape.js', 'js/contas-pdf-neuro.js', 'js/seguros-pdf.js', 'js/cadastro-links.js', 'js/contas-facil.js', 'js/leite-dados.js', 'js/controle-leite.js'];
+export const SCRIPTS = ['js/pdf-rodape.js', 'js/contas-pdf-neuro.js', 'js/seguros-pdf.js', 'js/fichas-locais.js', 'js/cadastro-links.js', 'js/contas-facil.js', 'js/leite-dados.js', 'js/controle-leite.js'];
 export const MODULES = ['js/pdf-records.js', 'js/demand-pdf.js', 'js/demand-report.js', 'js/pdf-tabela.js', 'js/record-fields.js', 'js/report-options.js', 'js/atendimento-meta.js', 'js/plano-anual-pdf.js', 'js/atividade-pdf.js', 'js/custom-fields.js', 'js/field-labels.js'];
 const FILES = [...SCRIPTS, ...MODULES].sort();
 

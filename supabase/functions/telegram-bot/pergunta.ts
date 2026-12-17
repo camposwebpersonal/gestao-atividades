@@ -22,6 +22,10 @@ const n = (v: number, um: string, varios: string) => `${v} ${v === 1 ? um : vari
 /** Resposta curta com os números do relatório (o detalhe fica nos botões Ver a lista e PDF). */
 export function respostaCurta(r: Relatorio, quando: string) {
   const L = [`💬 <b>${esc(r.titulo)}</b>`, `🗓️ ${esc(quando)}${r.filtros ? ` · 🔎 ${esc(r.filtros)}` : ''}`, '', esc(frase(r))];
+  if (r.fichas && r.linhas.length && r.linhas.length <= 4) { // poucos locais: a ficha já vai escrita na resposta
+    for (const l of r.linhas) L.push('', `📍 <b>${esc(l.nome)}</b>`, ...(l.detalhes || []).map(d => `• ${esc(d)}`));
+    return L.join('\n').slice(0, 3900);
+  }
   const gs = (r.grupos || []).filter(g => g.total).sort((a, b) => b.aguardando - a.aguardando || b.total - a.total);
   if (!r.umGrupo && gs.length > 1) {
     const rot = r.rot;
@@ -45,6 +49,7 @@ export function exemplos(grupos: Grupo[], admin: boolean) {
   if (itens[0]) ex.push(`quantos pendentes em ${itens[0].name.toLowerCase()}?`);
   if (itens.length) ex.push('o que está atrasado?');
   if (grupos.some(g => g.tipo === 'contas')) ex.push('quanto deu a conta de luz este mês?');
+  if (grupos.some(g => g.tipo === 'contas' && !/seguro/i.test(g.name))) ex.push('qual o relógio do mercado público?');
   if (itens[1]) ex.push(`quantos lançamentos em ${itens[1].name.toLowerCase()} em novembro?`);
   if (grupos.some(g => g.secId === 'mod:frota')) ex.push('como está a frota?');
   if (grupos.some(g => g.tipo === 'contas' && /seguro/i.test(g.name))) ex.push('PDF dos seguros vencidos');

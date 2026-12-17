@@ -909,3 +909,9 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 - Fotos são diminuídas no aparelho (1600 px, JPEG 0,72). Admin recebe aviso no site, 1 vez por dia, quando o armazenamento passa de 70% do plano grátis.
 - Novo tipo de lançamento: acrescente a entidade no CHECK de `anexo_links` e em `anexo_espaco_do_lancamento`, ponha `${window.anexoSlot?window.anexoSlot('<entidade>',id):''}` no cartão e embrulhe o salvar com o mesmo padrão de `embrulharSalvar`.
 - Testes: `tests/anexos.test.cjs` e `tests/anexos.browser.cjs`.
+
+## 🗃️ Fichas dos locais (pedido do Ricardo, 17/12/2026)
+- Controle de Contas › aba **🗃️ Fichas dos locais** (também em "Mais ferramentas"): cada prédio numa tabelinha, com o relógio da Celpe e o hidrômetro da Compesa no alto (sempre aparecem, mesmo "não informado") e, embaixo, TODAS as informações do cadastro dele. Campo novo no cadastro entra sozinho.
+- Tudo em `js/fichas-locais.js` (dados, leitura do pedido e PDF), sem nada de tela: o site (`ccFichasHtml` em `js/contas-relatorio.js`), o Pepe do site (`fichasRel`) e o do Telegram (`fichas.ts`, `pdfFichasDoSite`) usam o mesmo arquivo. Filtros: quais locais (todos, com Celpe, com Compesa, falta Celpe, falta Compesa), secretaria, busca e formato (uma tabelinha por local ou tabela corrida).
+- No Telegram, telefone, e-mail e documento pessoal não saem (`comoFicha`), como nos demais relatórios do bot; no site saem.
+- Testes: `tests/fichas-locais.test.mjs` e `tests/fichas-locais.browser.cjs` (390 e 1366).

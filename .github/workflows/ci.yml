@@ -78,6 +78,7 @@ jobs:
             run W=$w node tests/password-reset.browser.cjs
             run W=$w node tests/contas-facil.browser.cjs
             run W=$w node tests/contas-simples.browser.cjs
+            run W=$w node tests/fichas-locais.browser.cjs
             run W=$w node tests/anexos.browser.cjs
             run W=$w node tests/ajuda-robo.browser.cjs
             run W=$w node tests/mulher-atendimentos.browser.cjs

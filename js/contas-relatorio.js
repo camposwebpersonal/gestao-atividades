@@ -199,6 +199,30 @@
     P.footer(doc, {W, H, text: 'PREFEITURA MUNICIPAL DE SERTÂNIA - GESTÃO DE ATIVIDADES · CADASTRO DOS LOCAIS'});
     doc.save('CADASTRO-DOS-LOCAIS-CONTROLE-DE-CONTAS.pdf'); window.toast?.('PDF do cadastro gerado!', 'success');
   };
+  // ── 🗃️ Fichas dos locais: cada prédio numa tabelinha, com Celpe, Compesa e todo o cadastro (js/fichas-locais.js) ──
+  const fichaSt = new Map();
+  function fichasDados(secId) {
+    const st = fichaSt.get(secId) || {}, busca = String(document.getElementById('cc-busca')?.value || '').trim();
+    return window.fichasLocais.dados({secs: S().secs || [], items: S().items || [], subitems: (S().subitems || []), gids: [secId], sit: st.sit || '', sec: st.sec || '', modo: st.modo, termos: busca ? busca.split(/\s+/) : []});
+  }
+  window.ccFichasHtml = function (secId) {
+    const F = window.fichasLocais; if (!F) return '<div class="empty">Carregando as fichas…</div>';
+    const d = fichasDados(secId), opt = (v, t, sel) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`;
+    return `<div class="ccr ccfi"><section class="ccn-hero ccn-hero-sm is-calm"><div class="ccn-hero-txt"><span class="ccn-hello">🗃️ Fichas dos locais</span><h2>${esc(F.frase(d))}</h2><p>Cada local numa tabelinha: números da Celpe e da Compesa e todas as informações do cadastro.</p></div></section>
+      <div class="ccr-controls">
+        <label>Quais locais<select onchange="ccFichasSet('${secId}','sit',this.value)">${Object.entries(F.SIT).map(([v, t]) => opt(v, t, d.sit)).join('')}</select></label>
+        <label>Secretaria<select onchange="ccFichasSet('${secId}','sec',this.value)">${opt('', 'Todas', d.sec)}${[...new Set([...d.secNomes, d.sec].filter(Boolean))].map(n => opt(n, n, d.sec)).join('')}</select></label>
+        <label>Formato do PDF<select onchange="ccFichasSet('${secId}','modo',this.value)">${Object.entries(F.MODO).map(([v, t]) => opt(v, t, d.modo)).join('')}</select></label></div>
+      ${d.grupos.map(g => `<section class="ccr-sec"><header class="ccr-sec-head"><div><small>SECRETARIA</small><h3>🏛️ ${esc(g.nome)}</h3></div><div class="ccr-sec-tot"><b>${g.locais.length}</b><small>${g.locais.length === 1 ? 'local' : 'locais'}</small></div></header>
+        <div class="ccfi-grid">${g.locais.map(x => `<table class="ccfi-card"><caption>📍 ${esc(x.nome)}</caption><tbody>${F.linhas(x).map(f => `<tr class="${f.falta ? 'is-falta' : f.serv ? 'is-' + f.serv : ''}"><th scope="row">${esc(f.rot)}</th><td>${esc(f.valor)}</td></tr>`).join('')}</tbody></table>`).join('')}</div></section>`).join('') || '<div class="empty">Nenhum local com esses filtros.</div>'}</div>`;
+  };
+  window.ccFichasSet = function (secId, k, v) { fichaSt.set(secId, {...(fichaSt.get(secId) || {}), [k]: v}); window.renderControleContas(secId); };
+  window.ccFichasPdf = async function (secId) {
+    const d = window.fichasLocais && fichasDados(secId);
+    if (!d?.lista.length) { window.toast?.('Nenhum local com esses filtros.', 'error'); return; }
+    window.toast?.('Gerando o PDF das fichas…', 'info', 4000);
+    try { await window.fichasLocais.pdf(d); window.toast?.('PDF das fichas gerado!', 'success'); } catch (e) { console.error(e); window.toast?.('Não consegui gerar o PDF agora. Tente de novo.', 'error'); }
+  };
   window.ccRelatorioSet = function (secId, key, value) {
     state.set(secId, {...(state.get(secId) || {}), [key]: value});
     window.renderControleContas(secId);

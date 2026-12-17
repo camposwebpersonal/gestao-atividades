@@ -75,3 +75,13 @@
 .ccc-fields{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:12px;color:#23303f;line-height:1.45;margin-top:1px}
 .ccc-fields b{color:#0d4f78;font-weight:800}
 .ccc-fields .bad,.ccc-fields .bad b{color:#b03a16}
+
+/* 🗃️ Fichas dos locais: uma tabelinha por prédio */
+.ccfi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:12px;padding:12px;align-items:start}
+.ccfi-card{width:100%;border-collapse:collapse;table-layout:fixed;background:#fff;border:1px solid #b5cfc3;font-size:13.5px;color:#14273a}
+.ccfi-card caption{caption-side:top;text-align:left;padding:8px 10px;background:#105e4a;color:#fff;font-weight:800;font-size:14px;line-height:1.3}
+.ccfi-card th{width:40%;text-align:left;vertical-align:top;padding:6px 10px;font-size:12.5px;font-weight:700;color:#3f5566;border-bottom:1px solid #e1eae6}
+.ccfi-card td{vertical-align:top;padding:6px 10px;border-bottom:1px solid #e1eae6;overflow-wrap:anywhere}
+.ccfi-card .is-celpe th,.ccfi-card .is-celpe td{background:#fef9e7}.ccfi-card .is-agua th,.ccfi-card .is-agua td{background:#ecf6fe}
+.ccfi-card .is-celpe td,.ccfi-card .is-agua td{font-weight:800;color:#0f2638}
+.ccfi-card .is-falta th,.ccfi-card .is-falta td{background:#fffbeb}.ccfi-card .is-falta td{color:#8a4b00}

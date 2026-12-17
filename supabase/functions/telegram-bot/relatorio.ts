@@ -6,6 +6,7 @@
 import {isSystemKey, isBlankValue} from '../../../js/record-fields.js';
 import {montarSeguros, pedidoDeVigencia, pedidoDeContratos, pedidoDeMultas, ehMultas} from './seguros.ts';
 import {pedidoDeLeite, ehLeite, montarLeite} from './leite.ts';
+import {pedidoDeFichas, ehContasDePredios, montarFichas} from './fichas.ts';
 import {limitesUtc, norm, hojeRecife, br, noPeriodo, filtrosLabel, lerFiltros, lerPeriodo, lerFormato, acharAlvo, palavrasChave, lerCondicoes, CAMPOS_POCOS, valorPoco, type Periodo, type Filtro, type Situacao, type Formato, type CampoFiltro, type Condicao} from './periodo.ts';
 
 type Rec = Record<string, any>;
@@ -28,6 +29,8 @@ export type Relatorio = {
   seg?: Rec;
   /** Recebimento de Leite: o grupo, o período e os dados para o PDF da própria tela do leite (leite.ts). */
   leite?: Rec;
+  /** Fichas dos locais: os dados prontos para o PDF igual ao do site (js/fichas-locais.js, fichas.ts). */
+  fichas?: Rec;
 };
 
 export const ROT_ITENS: Rot = {itens: 'lançamentos', um: 'lançamento', done: 'concluídos', pend: 'aguardando', late: 'atrasados', secPend: 'Aguardando', secDone: 'Concluídos', grupo: 'Espaço', nome: 'Lançamento', criado: 'Aberto em', porGrupo: 'Por espaço'};
@@ -66,6 +69,8 @@ const vazioOuInterno = (v: unknown) => isBlankValue(v) || /^\s*(\[\s*\]|\{\s*\}|
 const SEMPRE_FORA = /senha|pix|conta bancaria|agencia/;
 const PESSOAL = /contato|telefone|fone|celular|whats|cpf|\brg\b|identidade|nis\b|cartao sus|cns\b|e ?mail|nascimento|renda|documentos? drive|endereco residencial/;
 export const isSensivel = (nome: string, liberado = false) => { const k = norm(nome); return SEMPRE_FORA.test(k) || (!liberado && PESSOAL.test(k)); };
+/** Registro do cadastro sem telefone, e-mail nem documento pessoal (fichas dos locais). */
+export const comoFicha = (r: Rec): Rec => ({...r, observacao: r.observacao ? semFone(r.observacao) : r.observacao, extra_fields: Object.fromEntries(Object.entries(extraOf(r)).filter(([k]) => !isSensivel(k)))});
 /** Espaço da Secretaria da Mulher (pelo nome da secretaria, do módulo, do espaço ou pela marca do formulário). */
 export function daMulher(g: Rec, secName: string, modulo: string) {
   const ef = extraOf(g);
@@ -187,6 +192,9 @@ export function entender(txt: string, grupos: Grupo[], temUltima = false, now = 
   const lte = pedidoDeLeite(txt, now), gLei = lte ? grupos.filter(ehLeite) : [];
   if (lte && gLei.length) { const nomeado = gLei.filter(g => norm(txt).includes(norm(g.name))); const g = (nomeado.length ? nomeado : gLei)[0];
     return {acao: 'pronto', sel: {sec: g.secId, grp: g.id, per: 'tudo', f: lte}, fmt: fmt0}; }
+  // "PDF das fichas dos locais", "relógios da Celpe", "qual o relógio do mercado público" (17/12/2026).
+  const fic = pedidoDeFichas(txt), gFic = fic ? grupos.filter(ehContasDePredios) : [];
+  if (fic && gFic.length) return {acao: 'pronto', sel: {sec: gFic[0].secId, grp: gFic.length === 1 ? gFic[0].id : '*', per: 'tudo', f: fic}, fmt: fmt0};
   const mlt = pedidoDeMultas(txt), gMul = mlt ? grupos.filter(ehMultas) : [];
   if (mlt && gMul.length) return {acao: 'pronto', sel: {sec: gMul[0].secId, grp: gMul[0].id, per: 'tudo', f: mlt}, fmt: fmt0};
   if (ctr && gLic.length) return {acao: 'pronto', sel: {sec: gLic[0].secId, grp: gLic[0].id, per: 'tudo', f: ctr}, fmt: fmt0};
@@ -309,6 +317,7 @@ export async function montar(db: any, grupos: Grupo[], p: Periodo, now = Date.no
   if (f.leite && gs.length === 1) { const r = await montarLeite(db, gs, p, f); if (r) return r; }
   const contas = gs.filter(g => g.tipo === 'contas');
   if (contas.length && contas.length === gs.length) {
+    if (f.fichas) return montarFichas(db, contas.filter(ehContasDePredios), p, f);
     if (f.vig) { const seg = contas.filter(g => norm(g.name).includes('seguro')); return montarSeguros(db, seg.length ? seg : contas, p, now, f); }
     return montarContas(db, contas, p, now, f);
   }
@@ -646,7 +655,7 @@ export const qtd = (n: number, txt: string) => `${n} ${n === 1 ? txt.replace('pr
 /** Frase humana com a situação (vai no topo do texto e do PDF). */
 export function frase(r: Relatorio) {
   const rot = r.rot || ROT_ITENS;
-  if (r.seg) return r.resumo;
+  if (r.seg || r.fichas) return r.resumo;
   if (r.tipo && r.tipo !== 'itens') {
     if (!r.total) return `Nenhum registro${r.semPeriodo ? '' : ' ' + noPeriodo(r.periodo)}${r.filtros ? ' com esses filtros' : ''}.`;
     const pend = r.aguardando - r.atrasados;

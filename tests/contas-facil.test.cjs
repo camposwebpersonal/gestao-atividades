@@ -99,5 +99,5 @@ test('visão geral oferece a porta Procurar e o topo tem ＋ Lançar conta', () 
   const a = app(); a.ctx.renderControleContas('s');
   assert.match(a.html(), /Procurar uma conta/);
   assert.match(a.html(), /＋ Lançar conta/);
-  assert.equal((a.html().match(/class="ccn-door /g) || []).length, 5);
+  assert.equal((a.html().match(/class="ccn-door /g) || []).length, 6);
 });

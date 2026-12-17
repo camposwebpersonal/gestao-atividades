@@ -24,17 +24,17 @@
 <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"></noscript>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="js/ordenacao-visual.js?v=92387ef1"></script>
-<script src="js/controle-contas.js?v=690d2966"></script>
+<script src="js/controle-contas.js?v=7c747803"></script>
 <script src="js/contas-facil.js?v=114f4afa"></script>
 <script src="js/regiao-local.js?v=8ea5d073"></script>
-<script src="js/contas-simples.js?v=5384e835"></script>
+<script src="js/contas-simples.js?v=b5941be0"></script>
 <script src="js/anexos.js?v=ea0eac64"></script>
 <script src="js/controle-multas.js?v=858ee253"></script>
 <script src="js/leite-dados.js?v=4f44dcc6"></script>
 <script src="js/controle-leite.js?v=9974a627"></script>
 <script src="js/pdf-layout.js?v=1bbcee81"></script>
 <script src="js/cadastro-links.js?v=d38efab6"></script>
-<script src="js/contas-relatorio.js?v=26e49090"></script>
+<script src="js/contas-relatorio.js?v=72ca2feb"></script>
 <script src="js/vendor/qrcode.js?v=2b135d3d"></script>
 <script src="js/blocos.js?v=201e8162"></script>
 <script src="js/universo.js?v=833b0d68"></script>
@@ -44,6 +44,7 @@
 <script src="js/link-conferencia.js?v=f5d8f1cf"></script>
 <script src="js/contas-pdf-neuro.js?v=2bbae695"></script>
 <script src="js/seguros-pdf.js"></script>
+<script src="js/fichas-locais.js"></script>
 <script src="js/controle-distribuicao.js?v=e42eda0c"></script>
 <script src="js/controle-estoque.js?v=1cce0a85"></script>
 <style>
@@ -458,7 +459,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/mass-select.css?v=8640b25d">
 <link rel="stylesheet" href="css/group-cmdbar.css?v=8dc5e479">
 <link rel="stylesheet" href="css/completed-compact.css?v=2a632db3">
-<link rel="stylesheet" href="css/contas-relatorio.css?v=74b0b3e7">
+<link rel="stylesheet" href="css/contas-relatorio.css?v=3f0a5200">
 <link rel="stylesheet" href="css/contas-neuro.css?v=59e44ef9">
 <link rel="stylesheet" href="css/contas-facil.css?v=f4530d52">
 <link rel="stylesheet" href="css/contas-simples.css?v=f3719ca9">
@@ -1008,7 +1009,7 @@ window.workspaceFromHash=workspaceFromHash;
 // ── PWA SERVICE WORKER ──
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=99f56594';
+    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=65b66485';
     navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{
       // Sem internet a atualização falha: tenta de novo em silêncio quando a rede voltar.
       const atualizar=()=>{if(navigator.onLine===false)return;registration.update().catch(e=>console.info('SW: atualização fica para quando a internet voltar.',e?.message||e));};
@@ -5315,10 +5316,10 @@ window.importarContatosExpocose52=async function(){
 </script>
 <script src="js/pdf-guardado.js?v=d9253832" defer></script>
 <script src="js/pdf-viewer.js?v=a1c0bb69" defer></script>
-<script src="js/pepe-telas.js?v=758b9b9d" defer></script>
-<script src="js/ajuda-robo.js?v=52f8d000" defer></script>
-<script type="module" src="js/ajuda-relatorio.js?v=e18a595f"></script>
-<script type="module" src="js/pepe-bot.js?v=17b8be0f"></script>
+<script src="js/pepe-telas.js?v=33ec0814" defer></script>
+<script src="js/ajuda-robo.js?v=6ca59a6d" defer></script>
+<script type="module" src="js/ajuda-relatorio.js?v=f7d6f1c8"></script>
+<script type="module" src="js/pepe-bot.js?v=dedce139"></script>
 <script src="js/offline-aviso.js?v=55cea2e1" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>
 <script src="js/site-facil.js?v=ae600d24"></script>

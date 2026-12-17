@@ -5,7 +5,7 @@
 // A leitura da frase é a mesma do bot do Telegram: js/bot-periodo.js é gerado de
 // supabase/functions/telegram-bot/periodo.ts por tools/robo-periodo.mjs.
 // Acesso: só os grupos que o login da pessoa abre (lista vem de ajudaRobo._acesso()).
-import {lerPeriodo, lerFiltros, lerFormato, acharAlvo, palavrasChave, norm, br, filtrosLabel, lerCondicoes, condicoesLabel} from './bot-periodo.js?v=da805a70';
+import {lerPeriodo, lerFiltros, lerFormato, acharAlvo, palavrasChave, norm, br, filtrosLabel, lerCondicoes, condicoesLabel} from './bot-periodo.js?v=f34e5ef9';
 
 const W = globalThis;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -60,6 +60,9 @@ export function entender(texto, now = Date.now()) {
   }
   // Contas: "relatório das contas pagas e a pagar de Henrique Dias" vira o relatório de contas com o PDF no chat.
   const contas = CONTAS.test(n) && !!ac.contas && (forte || CONTA_SIT.test(n)) && !(alvo && alvo.tipo !== 'geral' && !forte);
+  // Fichas dos locais: "PDF dos relógios dos prédios", "ficha dos locais da saúde", "qual o relógio do matadouro novo".
+  const fichas = W.fichasLocais && gruposFichas().length ? W.fichasLocais.lerPedido(texto) : null;
+  if (fichas) return {texto, per, f, fmt, alvo: null, contas: false, fichas, palavras: palavrasChave(texto)};
   // Recebimento de Leite (CEDOCA): "leite da quinzena", "quanto leite recebemos esta semana", "PDF do leite de novembro".
   const leite = !contas && gruposLeite().length ? W.leiteDados.lerPedido(texto, hoje()) : null;
   if (leite) return {texto, per, f, fmt, alvo: null, contas: false, leite, palavras: palavrasChave(texto)};
@@ -243,6 +246,7 @@ function naoAchei(p) {
 export function responder(texto) {
   const p = entender(texto);
   if (!p) return null;
+  if (p.fichas) return fichasRel(p);
   if (p.contas) return contasRel(p);
   if (p.estoque) return estoqueRel(p);
   if (p.leite) return leiteRel(p);
@@ -501,6 +505,7 @@ export function click(btn, api) {
   if (a === 'pdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return pdf(k, g, api); }
   if (a === 'spdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return segurosPdf(k, api); }
   if (a === 'cpdf' || a === 'epdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return a === 'cpdf' ? contasPdf(k, g, api) : estoquePdf(g, api); }
+  if (a === 'fipdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return fichasPdf(k, api); }
   if (a === 'ltpdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return leitePdf(g, btn.dataset.kind, btn.dataset.anchor, api); }
   if (a === 'pergunta') { const q = btn.dataset.q; if (q && api.ask) api.ask(q); return; }
   if (a === 'ver') {
@@ -719,6 +724,29 @@ function leitePdf(gid, kind, anchor, api) {
   const tentar = `<button type="button" class="ajr-btn" data-rel="ltpdf" data-g="${esc(gid)}" data-kind="${esc(kind)}" data-anchor="${esc(anchor)}">🔁 Tentar de novo</button>`;
   return entregar(api, `leite · ${r.p.short}`, () => capturarCom(() => W.leiteVig.pdf(gid, kind, anchor)), tentar, 'na tela do Recebimento de Leite');
 }
+/** Fichas dos locais (js/fichas-locais.js): os controles de contas de prédios que o login abre. */
+export function gruposFichas() { return W.fichasLocais ? gruposContas().filter(W.fichasLocais.ehControle) : []; }
+function fichasRel(p) {
+  const F = W.fichasLocais, gs = gruposFichas();
+  const o = {secs: gs, items: S().items || [], subitems: S().subitems || [], gids: gs.map(g => g.id), ...p.fichas};
+  let d = F.dados(o), aviso = '';
+  if (d.semBusca) { aviso = `Não achei “${o.termos.join(' ')}” no nome, na secretaria nem no cadastro dos locais. Mostrei todos.`; o.termos = []; d = F.dados(o); }
+  const k = guardar({fichas: true, o}), poucos = d.lista.length > 0 && d.lista.length <= 4;
+  const cartoes = poucos ? d.lista.map(x => `<h5>📍 ${esc(x.nome)}</h5><ul class="ajr-rel-list">${F.linhas(x).map(f => `<li><span><small>${esc(f.rot)}</small><b>${esc(f.valor)}</b></span></li>`).join('')}</ul>`).join('')
+    : `<h5>🏛️ Por secretaria</h5><ul class="ajr-rel-list">${d.grupos.slice(0, 10).map(g => `<li><span><b>${esc(g.nome)}</b><small>${g.locais.filter(x => x.celpe).length} com Celpe · ${g.locais.filter(x => x.agua).length} com água</small></span><span class="ajr-pill ok">${plural(g.locais.length, 'local', 'locais')}</span></li>`).join('')}</ul>`;
+  const html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">🗃️</span><div><small>FICHAS DOS LOCAIS</small><h4>${esc(F.frase(d))}</h4><p>${esc(d.filtro)}</p></div></div>
+    ${aviso ? `<p class="ajr-small">${esc(aviso)}</p>` : ''}${d.lista.length ? cartoes : ''}
+    <div class="ajr-actions">${d.lista.length ? `<button type="button" class="ajr-btn" data-rel="fipdf" data-k="${k}">📄 PDF com o timbre</button>` : ''}<button type="button" class="ajr-btn soft" data-rel="contas">🧾 Abrir Contas</button></div>
+    <p class="ajr-small ajr-rel-dica">Dica: <b>“fichas dos locais da saúde”</b>, <b>“relógios da Celpe”</b>, <b>“locais sem hidrômetro”</b>.</p></div>`;
+  // poucos locais ("qual o relógio do matadouro novo"): a resposta já vai escrita; o PDF vem junto quando foi pedido ou a lista é grande
+  if (!d.lista.length || p.fmt === 't' || (poucos && p.fmt !== 'p' && p.fmt !== 'a')) return {html, after: null};
+  return {html, after: (card, api) => fichasPdf(k, api)};
+}
+function fichasPdf(k, api) {
+  const p = pedidos.get(k);
+  if (!p || !p.fichas) return;
+  return entregar(api, 'fichas dos locais', () => capturarCom(() => W.fichasLocais.pdf(W.fichasLocais.dados(p.o))), `<button type="button" class="ajr-btn" data-rel="fipdf" data-k="${k}">🔁 Tentar de novo</button>`, 'no Controle de Contas, aba 🗃️ Fichas dos locais');
+}
 export function gruposMulta() {
   if (!W.segurosVig) return [];
   return (S().secs || []).filter(g => g?.id && pode(g) && (Number(extra(g).controle_multas) === 1 || extra(g).controle_multas === true));
@@ -783,4 +811,4 @@ function segurosPdf(k, api) {
   return entregar(api, nomeVig(d, tipo).replace(' (vigência)', ''), () => capturarCom(() => SV.pdf(d)), tentar, V.onde);
 }
 
-if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, gruposSeguro, gruposContrato, gruposMulta, gruposLeite, ondeTem, inicio, click, capturar, capturarCom, contar, camposDo, condsDo, filtrarCond, opcoes, pocosDoPedido, opcoesPocos};
+if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, gruposSeguro, gruposContrato, gruposMulta, gruposLeite, gruposFichas, ondeTem, inicio, click, capturar, capturarCom, contar, camposDo, condsDo, filtrarCond, opcoes, pocosDoPedido, opcoesPocos};

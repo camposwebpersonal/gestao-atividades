@@ -468,12 +468,14 @@ window.renderControleContas = function(secId,opcoes={}){
     <button class="cc-workspace-tab ${modo==='vencimentos'?'active':''}" onclick="ccSetModo('${secId}','vencimentos')">⏰ Vencimentos <span>${linhas.length+vigItens.length}</span></button>
     <button class="cc-workspace-tab ${modo==='relatorio'?'active':''}" onclick="ccSetModo('${secId}','relatorio')">📑 Relatório por secretaria</button>
     <button class="cc-workspace-tab ${modo==='cadastro'?'active':''}" onclick="ccSetModo('${secId}','cadastro')">🏢 Cadastro dos locais</button>
+    ${window.ccFichasHtml?`<button class="cc-workspace-tab ${modo==='fichas'?'active':''}" onclick="ccSetModo('${secId}','fichas')">🗃️ Fichas dos locais</button>`:''}
   </nav>
   <section class="cc-workspace-panel" ${modo==='resumo'?'':'hidden'}>
   ${_ccOverviewHtml(secId,{totalGeral,totalPago,totalPendente,qtdTotal,qtdPago,qtdPendente,resumoCats,tipoMap,locaisResumo,vencidas,proximas,totVencido,totProximo,vigItens,tipoFiltro,anoFiltro,pagoFiltro,buscaFiltro:String(buscaFiltro||'').trim()})}
   </section>
   ${window.ccProcurarHtml?`<section class="cc-workspace-panel cc-procurar-panel" ${modo==='procurar'?'':'hidden'}>${modo==='procurar'?window.ccProcurarHtml(secId):''}</section>`:''}
   <section class="cc-workspace-panel cc-cadastro-panel" ${modo==='cadastro'?'':'hidden'}>${modo==='cadastro'?(window.ccCadastroHtml?.(secId)||''):''}</section>
+  <section class="cc-workspace-panel cc-fichas-panel" ${modo==='fichas'?'':'hidden'}>${modo==='fichas'?(window.ccFichasHtml?.(secId)||''):''}</section>
   <section class="cc-workspace-panel cc-relatorio-panel" ${modo==='relatorio'?'':'hidden'}>${modo==='relatorio'?(window.ccRelatorioHtml?.(secId)||''):''}</section>
   <section class="cc-workspace-panel cc-venc-panel" ${modo==='vencimentos'?'':'hidden'}>${vencPanel}</section>
   <section class="cc-workspace-panel cc-month-workspace" ${modo==='lancamentos'?'':'hidden'}>
@@ -524,10 +526,11 @@ window.ccMaisLocais = function(btn){
   btn.textContent = open ? '− Mostrar menos' : `＋ ${box.querySelectorAll('.cc-lpill.is-extra').length} locais`;
 };
 // ── PDF do botão do topo: sempre o relatório da ABA que está aberta ──
-const CC_PDF_ABA = {resumo:'📄 PDF geral', procurar:'📄 PDF do que achei', lancamentos:'📄 PDF dos lançamentos', vencimentos:'📄 PDF dos vencimentos', relatorio:'📄 PDF do relatório', cadastro:'📄 PDF do cadastro'};
+const CC_PDF_ABA = {resumo:'📄 PDF geral', procurar:'📄 PDF do que achei', lancamentos:'📄 PDF dos lançamentos', vencimentos:'📄 PDF dos vencimentos', relatorio:'📄 PDF do relatório', cadastro:'📄 PDF do cadastro', fichas:'📄 PDF das fichas'};
 window.ccPdfDaAba = function(secId, modo){
   if (modo === 'relatorio') return window.ccRelatorioPdf?.(secId);
   if (modo === 'cadastro') return window.ccCadastroPdf?.(secId);
+  if (modo === 'fichas') return window.ccFichasPdf?.(secId);
   if (modo === 'vencimentos') return window.ccVencimentosPdf?.(secId);
   if (modo === 'procurar' && window.ccProcurarPdf) return window.ccProcurarPdf(secId);
   return ccOpenPdfOpts(secId);
@@ -667,6 +670,7 @@ function _ccOverviewHtml(secId, d){
     ${go('vencimentos','⏰','Vencimentos',nVenc||nProx||nVig?`${nVenc?nVenc+' vencida(s) · ':''}${nProx} nos próximos 30 dias${nVig?` · ${nVig} apólice(s)`:''}`:'Nada vencendo — tudo tranquilo',nVenc?'is-alert':nProx?'is-focus':'')}
     ${go('relatorio','📑','Relatório por secretaria','Mês a mês, com totais e PDF')}
     ${go('cadastro','🏢','Cadastro dos locais','Conta contrato, relógio, endereço')}
+    ${go('fichas','🗃️','Fichas dos locais','Uma tabelinha por prédio: Celpe, Compesa e todo o cadastro')}
   </div>`;
   const kpi=(cls,icon,label,full,short,sub)=>`<div class="ccn-kpi ${cls}" title="${esc(label)}: ${esc(full)}"><span class="ccn-kpi-ico" aria-hidden="true">${icon}</span><div class="ccn-kpi-body"><span class="ccn-kpi-lbl">${label}</span><b class="ccn-kpi-val" data-full="${esc(full)}">${esc(short)}</b>${sub?`<small>${sub}</small>`:''}</div></div>`;
   const kpis=`<div class="ccn-kpis">
