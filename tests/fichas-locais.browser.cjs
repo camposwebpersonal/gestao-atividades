@@ -30,6 +30,14 @@ const row = o => ({order_num: 0, created_at: now, updated_at: now, extra_fields:
   const pdf = await page.evaluate(async () => { const c = await window.ajudaRelatorio.capturarCom(() => window.ccFichasPdf('ccx')); return c && {name: c.name, size: c.blob.size}; });
   assert.match(pdf.name, /^FICHAS-DOS-LOCAIS-\d\d-\d\d-\d{4}\.pdf$/); assert.ok(pdf.size > 4000);
   const r = await page.evaluate(() => ({um: window.ajudaRelatorio.responder('qual o relógio do mercado público').html, pdf: !!window.ajudaRelatorio.responder('PDF das fichas dos locais').after, contas: window.ajudaRelatorio.entender('relatório das contas de luz').contas}));
+  const todas = await page.evaluate(() => window.ajudaRelatorio.responder('eu quero todas as informações cadastradas do mercado público')?.html || '');
+  assert.match(todas, /3192184761[\s\S]*A24L685850[\s\S]*veio do cadastro/);
+  // conversa de verdade com o Pepe, com saudação no começo e erro de digitação
+  const papo = await page.evaluate(() => window.ajudaRelatorio.responder('Bom dia Pepe me dê aí todas as informações do mercdo público')?.html || '');
+  assert.match(papo, /3192184761[\s\S]*Contas · 1 conta/);
+  // na conversa do robô, com saudação e rodeio: não responde só "bom dia"
+  const conversa = await page.evaluate(async () => { const a = window.ajudaRobo; a.abrir?.() ?? a.open?.(); await new Promise(r => setTimeout(r, 500)); const i = document.querySelector('.ajr-ask input, .ajr-ask textarea'); if (!i) return 'sem caixa'; i.value = 'Bom dia Pepe, tem como você me dar aí todas as informações do mercado público?'; i.dispatchEvent(new Event('input', {bubbles: true})); i.closest('form').requestSubmit(); await new Promise(r => setTimeout(r, 1500)); return document.querySelector('.ajr-chat')?.textContent || ''; });
+  assert.match(conversa, /3192184761/, conversa.slice(-400));
   assert.match(r.um, /3192184761/); assert.ok(r.pdf); assert.ok(r.contas, 'contas seguem como antes');
   assert.deepEqual(erros, []);
   await browser.close(); console.log('fichas-locais navegador ok', W);

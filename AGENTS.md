@@ -915,3 +915,10 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 - Tudo em `js/fichas-locais.js` (dados, leitura do pedido e PDF), sem nada de tela: o site (`ccFichasHtml` em `js/contas-relatorio.js`), o Pepe do site (`fichasRel`) e o do Telegram (`fichas.ts`, `pdfFichasDoSite`) usam o mesmo arquivo. Filtros: quais locais (todos, com Celpe, com Compesa, falta Celpe, falta Compesa), secretaria, busca e formato (uma tabelinha por local ou tabela corrida).
 - No Telegram, telefone, e-mail e documento pessoal não saem (`comoFicha`), como nos demais relatórios do bot; no site saem.
 - Testes: `tests/fichas-locais.test.mjs` e `tests/fichas-locais.browser.cjs` (390 e 1366).
+- **"Tudo sobre um lugar" (Ricardo, 17/12/2026):** "Bom dia Pepe, me dê aí todas as informações do cedoca" traz a ficha, o resumo das contas e as áreas da secretaria com esse nome (`tudoSobre` no bot; `fichasRel` no site). As palavras que ativam e os apelidos dos lugares (abatedouro → matadouro, postinho → USF) ficam em `js/pepe-palavras.js`: jeito novo de falar se acrescenta lá, e vale nos dois Pepes. Só ativa quando existe mesmo um local ou secretaria com o nome; senão o pedido segue o caminho normal.
+
+## Banco de palavras e intérprete do Pepe (Ricardo, 17/12/2026)
+> "Esse banco de dados de palavras não deve ativar somente a busca de um lugar, deve ativar qualquer comando … o Pepe vai interpretar o que a pessoa quer."
+- `js/pepe-palavras.js` › `interpretar(frase)` roda antes de qualquer regra, no site (`reply` em `js/ajuda-robo.js`) e no Telegram (`aoReceber`): tira saudação e rodeios, corrige erro de digitação das palavras de comando e troca o jeito de falar pelo comando que o Pepe já conhece ("o que falta pagar" → "a pagar", "pra imprimir" → "em pdf", "contas da Celpe" → "contas de luz").
+- Frase nova que o Pepe não entendeu: acrescente em `trocas`, `rodeios`, `comecos`, `verbos` ou `apelidos` e a frase em `tests/pepe-palavras.test.mjs`. Nada de regra espalhada.
+- Nunca mexe em lançamento em andamento, em resposta que o Pepe pediu, em comando com "/" nem em nome de grupo. Sem nada a traduzir, a frase fica idêntica.

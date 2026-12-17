@@ -22,9 +22,12 @@ const n = (v: number, um: string, varios: string) => `${v} ${v === 1 ? um : vari
 /** Resposta curta com os números do relatório (o detalhe fica nos botões Ver a lista e PDF). */
 export function respostaCurta(r: Relatorio, quando: string) {
   const L = [`💬 <b>${esc(r.titulo)}</b>`, `🗓️ ${esc(quando)}${r.filtros ? ` · 🔎 ${esc(r.filtros)}` : ''}`, '', esc(frase(r))];
-  if (r.fichas && r.linhas.length && r.linhas.length <= 4) { // poucos locais: a ficha já vai escrita na resposta
-    for (const l of r.linhas) L.push('', `📍 <b>${esc(l.nome)}</b>`, ...(l.detalhes || []).map(d => `• ${esc(d)}`));
-    return L.join('\n').slice(0, 3900);
+  if (r.fichas && r.linhas.length && r.linhas.length <= 6) { // poucos locais: vai direto ao prédio e às informações dele
+    const F: string[] = [];
+    for (const l of r.linhas) F.push(...(F.length ? [''] : []), `📍 <b>${esc(l.nome)}</b>`, `🏛️ ${esc(l.grupo)}`, ...(l.detalhes || []).map(d => `• ${esc(d)}`));
+    let cortou = false;
+    while (F.join('\n').length > 3800) { F.pop(); cortou = true; }
+    return F.join('\n') + (cortou ? '\n\n… o restante está no PDF. 👇' : '');
   }
   const gs = (r.grupos || []).filter(g => g.total).sort((a, b) => b.aguardando - a.aguardando || b.total - a.total);
   if (!r.umGrupo && gs.length > 1) {

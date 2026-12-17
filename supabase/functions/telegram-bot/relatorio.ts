@@ -70,7 +70,9 @@ const SEMPRE_FORA = /senha|pix|conta bancaria|agencia/;
 const PESSOAL = /contato|telefone|fone|celular|whats|cpf|\brg\b|identidade|nis\b|cartao sus|cns\b|e ?mail|nascimento|renda|documentos? drive|endereco residencial/;
 export const isSensivel = (nome: string, liberado = false) => { const k = norm(nome); return SEMPRE_FORA.test(k) || (!liberado && PESSOAL.test(k)); };
 /** Registro do cadastro sem telefone, e-mail nem documento pessoal (fichas dos locais). */
-export const comoFicha = (r: Rec): Rec => ({...r, observacao: r.observacao ? semFone(r.observacao) : r.observacao, extra_fields: Object.fromEntries(Object.entries(extraOf(r)).filter(([k]) => !isSensivel(k)))});
+// aqui os números de relógio e de conta (10 dígitos corridos) ficam; só sai o que tem cara de telefone
+const FONE = /\(\d{2}\)\s*9?[\s.]?\d{4}[-\s.]?\d{4}|\b\d{2}[\s.]?9[\s.]?\d{4}[-\s.]?\d{4}\b|\b9[\s.]?\d{4}[-.\s]\d{4}\b|\b\d{4}-\d{4}\b/g;
+export const comoFicha = (r: Rec): Rec => ({...r, observacao: r.observacao ? String(r.observacao).replace(FONE, '(telefone: veja no site)') : r.observacao, extra_fields: Object.fromEntries(Object.entries(extraOf(r)).filter(([k]) => !isSensivel(k)))});
 /** Espaço da Secretaria da Mulher (pelo nome da secretaria, do módulo, do espaço ou pela marca do formulário). */
 export function daMulher(g: Rec, secName: string, modulo: string) {
   const ef = extraOf(g);

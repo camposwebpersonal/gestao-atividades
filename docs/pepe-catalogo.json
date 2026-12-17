@@ -300,6 +300,10 @@
   "js/search-results.js": "ajuda:buscar",
   "js/search-reveal.js": "ajuda:buscar",
   "js/secretaria-mulher.js": "tela:mulher",
+  "js/pepe-palavras.js": [
+   "tela:fichas",
+   "relatorio"
+  ],
   "js/fichas-locais.js": [
    "tela:fichas",
    "ajuda:fichas",
@@ -330,6 +334,8 @@
   ],
   "fichas dos locais (site e Telegram)": [
    "js/ajuda-relatorio.js::fichasRel",
+   "js/pepe-palavras.js::apelidos",
+   "supabase/functions/telegram-bot/index.ts::tudoSobre",
    "supabase/functions/telegram-bot/relatorio.ts::montarFichas",
    "supabase/functions/telegram-bot/site.ts::pdfFichasDoSite"
   ],

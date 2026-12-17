@@ -93,7 +93,8 @@
       if ((e.agrupador === true || e.agrupador === 'true') && !x.celpe && !x.agua) continue; // "OUTROS", "ILUMINAÇÃO PÚBLICA": resumo, não é um lugar
       x.sec = String(Object.entries(e).find(([k, v]) => norm(k) === 'unidade vinculada' && String(v || '').trim())?.[1] || cat.description || 'Sem secretaria').trim().toUpperCase();
       const t = norm([x.nome, s.description, x.sec, cat.description, ...cs.map(f => f.valor)].join(' ')), tn = cs.map(f => num(f.valor)).join(' ');
-      if (ts.length && !ts.every(w => t.includes(w) || (/\d{4}/.test(w) && tn.includes(num(w))))) continue;
+      if (o.ids) { if (!o.ids.includes(s.id)) continue; }
+      else if (ts.length && !ts.every(w => t.includes(w) || (/\d{4}/.test(w) && tn.includes(num(w))))) continue;
       todos.push(x);
     }
     const secNomes = [...new Set(todos.map(x => x.sec))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -116,11 +117,11 @@
   const RE_NUM = / (relogios?|hidrometros?|medidor(es)?|contador(es)?|contas? contratos?|matriculas? (da |das )?compesa|numeros? (da|do|das|dos) (celpe|compesa|neoenergia)) /;
   const RE_FICHA = / (fichas?|cadastros?|informac(ao|oes)|dados|relatorio especial|relatorios especiais) (complet[oa]s? )?(d[eoa]s? )?(tod[oa]s )?([oa]s )?(locais|predios?|local|estabelecimentos?)( |$)/;
   const NAO = / (leituras?|pag[oa]s?|a pagar|vencid[oa]s?|faturas?|boletos?|trocar?|troca|instalar|ligacao|como|cadastrar|cadastre|lancar|lance|editar|atrasad[oa]s?|consumo) /;
-  const PEDE = / (pdf|relatorios?|lista|listagem|tabelas?|tabelinhas?|fichas?|numeros?|tod[oa]s|qual|quais|quero|me (manda|mande|passa|passe|envia|envie|diz|diga)|mostra|mostre|gera|gere|sem|falta|faltam|faltando) /;
+  const PEDE = / (pdf|relatorios?|lista|listagem|tabelas?|tabelinhas?|fichas?|numeros?|tod[oa]s|qual|quais|quero|me (manda|mande|passa|passe|de|da|envia|envie|diz|diga)|mostra|mostre|gera|gere|sem|falta|faltam|faltando) /;
   const FORA = new Set(('pdf pdfs relatorio relatorios especial especiais ficha fichas tabela tabelas tabelinha tabelinhas lista listagem corrida numero numeros relogio relogios hidrometro hidrometros medidor medidores contador contadores matricula matriculas conta contas contrato contratos ' +
     'celpe neoenergia compesa sisar luz energia agua cadastro cadastros informacao informacoes dados local locais predio predios lugar lugares estabelecimento estabelecimentos completo completa completos completas controle ' +
     'quero queria preciso me mande manda mandar gera gerar gere ver mostrar mostra mostre envia enviar envie passa passe diz diga qual quais quantos quantas que o a os as e de do da dos das em no na nos nas um uma com sem por para pra favor pf aqui chat texto pepe ' +
-    'todo todos toda todas tudo cada so somente apenas falta faltam faltando tem tenham nao esta estao sao eh secretaria secretarias prefeitura municipio oi ola bom boa dia tarde noite').split(' '));
+    'eu ai la ja ta vc voce gostaria pode poderia saber ter tiver favor todo todos toda todas tudo cada so somente apenas falta faltam faltando tem tenham nao esta estao sao eh secretaria secretarias prefeitura municipio oi ola bom boa dia tarde noite').split(' '));
   const termos = t => norm(t).split(' ').filter(w => w.length > 1 && !FORA.has(w));
   /** "PDF dos relógios dos prédios", "ficha dos locais da saúde", "qual o relógio do matadouro novo" → {sit, modo, termos}; null = não é isso. */
   function lerPedido(texto) {
@@ -133,6 +134,74 @@
     const ts = termos(texto);
     const sit = sem && agua && !luz ? 'sem-agua' : semQual || (sem && luz && !agua) ? 'sem-celpe' : sem || ts.length || ficha ? '' : agua && !luz && !/ relogios? .*hidrometros? /.test(n) ? 'agua' : luz && !agua ? 'celpe' : 'com';
     return {sit, modo: / (lista|listagem|tabela|corrida) /.test(n) ? 'lista' : 'fichas', termos: ts};
+  }
+
+  // "quero todas as informações cadastradas do mercado público", "me dê os dados da casa amarela", "ficha do canil":
+  // o lugar é dito pelo nome. Só vale quando existe mesmo um local com esse nome; senão o pedido segue o caminho normal.
+  const CHEIO = /^(publico|publica|municipal|unidade|centro)$/;
+  // as palavras que ativam moram em js/pepe-palavras.js
+  let reNome = null;
+  function ativa(n) {
+    const B = globalThis.__pepePalavras; if (!B) return null;
+    const ou = l => [...l].sort((a, b) => b.length - a.length).join('|');
+    reNome ||= [new RegExp(`.* (?:${ou(B.coisas)})(?: (?:${ou(B.meio)}))* (?:d[aeo]s?|sobre(?: [oa]s?)?|n[ao]s?|referentes? a[os]*) `), new RegExp(`.* (?:${ou(B.frases)}) (?:d[aeo]s?|sobre(?: [oa]s?)?|n[ao]s?) `)];
+    const m = reNome.map(re => n.match(re)?.[0].length || 0), k = Math.max(...m);
+    return k ? n.slice(k) : null; // o que vem depois é o lugar
+  }
+  function lerNome(texto) {
+    const n = ' ' + norm(texto) + ' ';
+    if (n.length > 200 || NAO.test(n)) return null;
+    const resto = ativa(n), ts = resto ? termos(resto).filter(w => !/^(sobre|existe|tiver|sistema|site|cadastrad[oa]s?|hoje|agora|urgente)$/.test(w)) : [];
+    // "os relógios do cedoca": só os números e a ficha; "tudo do cedoca": também as contas e as áreas
+    const soNumeros = RE_NUM.test(n) && !/ (tudo|informac(ao|oes)|dados|fichas?|cadastros?) /.test(n);
+    return ts.length && ts.length <= 8 ? {sit: '', modo: 'fichas', termos: ts, ...(soNumeros ? {soNumeros} : {})} : null;
+  }
+  // distância de edição curta (erro de digitação): "matadoro" → "matadouro", "cedocca" → "cedoca"
+  function perto(a, b) {
+    const max = Math.max(a.length, b.length) >= 8 ? 2 : 1;
+    if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > max) return false;
+    let p = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; }
+    return p[b.length] <= max;
+  }
+  const raiz = w => w.length > 4 ? w.replace(/(oes|ao)$/, 'a').replace(/s$/, '') : w;
+  /** O pedido com os locais achados pelo nome (ou outro nome), ou null. o = os mesmos dados de dados(). */
+  function acharPeloNome(texto, o) {
+    const p = lerNome(texto); if (!p) return null;
+    const d = dados({...o, sit: '', sec: '', termos: [], ids: null}), ap = globalThis.__pepePalavras?.apelidos || {};
+    const sec = d.secNomes.find(s => norm(s) === p.termos.join(' '));
+    if (sec && d.lista.filter(x => x.sec === sec).length > 3) return null; // "tudo da saúde" é a secretaria inteira, não um prédio
+    const procura = (ts, igual) => d.lista.filter(x => [x.nome, ...x.campos.filter(f => f.id === 'outro').flatMap(f => f.valores)].some(nome => {
+      const ws = norm(nome).split(' ').filter(w => (w.length > 2 || /\d/.test(w)) && !/^(dos|das|com|para)$/.test(w));
+      if (!ts.every(t => ws.some(w => igual(t, w)))) return false;
+      return igual(ts[0], ws[0]) || ts.length >= ws.filter(w => !CHEIO.test(w)).length / 2;
+    })).map(x => x.id);
+    const trocado = p.termos.map(t => ap[t] || t), igual = (a, b) => a === b || raiz(a) === raiz(b);
+    for (const [ts, eq] of [[p.termos, igual], [trocado, igual], [trocado, (a, b) => igual(a, b) || perto(a, b)]]) {
+      const ids = procura(ts, eq);
+      if (ids.length) return ids.length <= 6 ? {...p, termos: ts, ids} : null;
+    }
+    return null;
+  }
+
+  // ── "tudo" do lugar além da ficha: as contas dele ──
+  const reais = v => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  /** Resumo das contas lançadas nesses locais, uma linha por tipo. null quando não há conta. */
+  function resumoContas(contas, ids) {
+    const set = new Set(ids), tipos = new Map(), chave = m => { const a = String(m || '').split('/'); return a.length === 2 ? a[1] + a[0].padStart(2, '0') : ''; };
+    const tot = {qtd: 0, total: 0, aberto: 0};
+    for (const c of contas || []) {
+      const e = {...ef(c), ...Object.fromEntries(Object.entries(c).filter(([, v]) => v !== null && v !== undefined))};
+      if (!set.has(e.subitem_id)) continue;
+      const v = Number(e.valor) || 0, pago = e.pago === true || e.pago === 'true' || e.pago === 1, t = tipos.get(e.tipo || 'Outros') || {tipo: e.tipo || 'Outros', qtd: 0, total: 0, aberto: 0, ult: ''};
+      t.qtd++; t.total += v; tot.qtd++; tot.total += v;
+      if (!pago) { t.aberto += v; tot.aberto += v; }
+      if (chave(e.mes_ano) > chave(t.ult)) t.ult = e.mes_ano;
+      tipos.set(t.tipo, t);
+    }
+    if (!tot.qtd) return null;
+    return {...tot, linhas: [...tipos.values()].sort((a, b) => b.total - a.total).map(t => `${t.tipo}: ${plural(t.qtd, 'conta', 'contas')}, ${reais(t.total)}${t.aberto > 0.004 ? ` (${reais(t.aberto)} a pagar)` : ', tudo pago'}${t.ult ? ` · última ${t.ult}` : ''}`),
+      frase: `${plural(tot.qtd, 'conta lançada', 'contas lançadas')}, ${reais(tot.total)}${tot.aberto > 0.004 ? ` · ${reais(tot.aberto)} a pagar` : ' · tudo pago'}`};
   }
 
   const slug = s => norm(s).toUpperCase().replace(/ /g, '-');
@@ -224,7 +293,7 @@
     doc.save(nomeArquivo(d));
   }
 
-  const API = {norm, campos, linhas, dados, frase, lerPedido, termos, pdf, nomeArquivo, ehControle, SIT, MODO};
+  const API = {norm, campos, linhas, dados, frase, lerPedido, lerNome, acharPeloNome, resumoContas, termos, pdf, nomeArquivo, ehControle, SIT, MODO};
   if (typeof window !== 'undefined') window.fichasLocais = API;
   globalThis.__fichasLocais = API; // o Pepe do Telegram importa este arquivo direto (supabase/functions/telegram-bot/fichas.ts)
 })();

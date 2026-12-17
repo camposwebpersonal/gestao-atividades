@@ -13,7 +13,7 @@
       pedir: ['contas de luz vencidas', 'quanto deu a conta de água em novembro'], k: 'conta contas agua luz energia telefone internet aluguel fatura faturas compesa celpe'},
     {id: 'fichas', ic: '🗃️', nome: 'Fichas dos locais', onde: 'Menu › Controle de Contas › Mais ferramentas › 🗃️ Fichas dos locais',
       faz: 'Uma tabelinha por prédio, com o relógio da Celpe, o hidrômetro da Compesa e todas as informações do cadastro dele. Tem PDF e filtros.',
-      pedir: ['PDF das fichas dos locais', 'relógios da Celpe', 'qual o relógio do mercado público', 'locais sem hidrômetro'], k: 'ficha fichas local locais predio predios relogio relogios hidrometro hidrometros matricula contrato contador medidor tabelinha'},
+      pedir: ['todas as informações do mercado público', 'PDF das fichas dos locais', 'relógios da Celpe', 'qual o relógio do mercado público', 'locais sem hidrômetro'], k: 'ficha fichas local locais predio predios relogio relogios hidrometro hidrometros matricula contrato contador medidor tabelinha'},
     {id: 'frota', ic: '🚗', nome: 'Frota: seguros, multas e IPVA', onde: 'Seguros: Controle de Contas › grupo SEGUROS. Multas: grupo Controle de Multas (Frota e Veículos)',
       faz: 'A vigência do seguro de cada veículo e o vencimento e o prazo de defesa de cada multa.',
       pedir: ['PDF dos seguros vencidos', 'multas a vencer', 'multas em aberto'], k: 'frota veiculo veiculos carro placa seguro seguros multa multas ipva infracao defesa'},

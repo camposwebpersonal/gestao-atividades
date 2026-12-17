@@ -11,13 +11,14 @@ import {createClient} from 'npm:@supabase/supabase-js@2';
 import {saudacaoNatal} from './natal.ts';
 import {instalarSite, rodarNoSite} from './site-modo.ts';
 import {jsPDF} from 'npm:jspdf@2.5.2';
-import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
+import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, lerFormato, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
 import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite, pdfSegurosDoSite, pdfLeiteDoSite, pdfFichasDoSite} from './site.ts';
 import {pedePlano, lerPedidoPlano, acharPlano, filtrarPlano, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
+import {FL, interpretar, fichaPeloNome, ehContasDePredios, montarFichas, contasDosLocais} from './fichas.ts';
 import {perguntaDeTela, textoTela} from './telas.ts';
 import {buscar, textoBusca, textoNaoAchei} from './busca.ts';
 import {ehPedidoGrafico, montarGrafico, legendaGrafico, nomeArquivoGrafico, type Forma} from './grafico.ts';
@@ -67,7 +68,7 @@ const btn = (text: string, data: string) => ({text, callback_data: data});
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
 // Ícone de cada secretaria (mesma identidade do "Universo Sertânia" do site).
-const ICONES: [RegExp, string][] = [[/agricult/, '🌾'], [/saude/, '🩺'], [/educa/, '📚'], [/infra/, '🏗️'], [/servicos/, '💡'], [/defesa/, '🛡️'], [/social|assist/, '🤝'], [/cultura|turismo/, '🎭'], [/ambiente/, '🌳'], [/financ/, '💰'], [/desenvolv/, '📈'], [/administ/, '🏛️'], [/gabinete/, '⭐'], [/transport/, '🚌'], [/comunica/, '📣'], [/seguran/, '🚔'], [/cedoca/, '🎈'], [/esporte/, '⚽']];
+const ICONES: [RegExp, string][] = [[/agricult/, '🌾'], [/saude/, '🩺'], [/educa/, '📚'], [/infra/, '🏗️'], [/servicos/, '💡'], [/defesa/, '🛡️'], [/social|assist/, '🤝'], [/cultura|turismo/, '🎭'], [/ambiente/, '🌳'], [/financ/, '💰'], [/desenvolv/, '📈'], [/administ/, '🏛️'], [/gabinete/, '⭐'], [/transport/, '🚌'], [/comunica/, '📣'], [/seguran/, '🚔'], [/cedoca/, '🐐'], [/esporte/, '⚽']];
 const icone = (nome: string) => (ICONES.find(([re]) => re.test(norm(nome))) || [null, '🏙️'])[1];
 
 // ── estado da conversa ──
@@ -591,7 +592,7 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
   const chat = String(cb?.message?.chat?.id || msg?.chat?.id || '');
   if (!chat || (msg && msg.chat?.type !== 'private')) return;
   if (cb) tg('answerCallbackQuery', {callback_query_id: cb.id}).catch(() => {});
-  const txt = String(msg?.text || '').trim();
+  let txt = String(msg?.text || '').trim();
 
   // Ativação dos avisos pelo link t.me/<bot>?start=<código> (o código troca depois de usado).
   const start = txt.match(/^\/start(?:@\w+)?\s+([A-Za-z0-9_-]{8,64})$/);
@@ -604,6 +605,8 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
   if (!dest.ativo) return send(chat, '⏸️ Seus avisos estão pausados no sistema, por isso os relatórios também ficam pausados por enquanto.\nO administrador pode reativar quando precisar.');
   const st = await lerEstado(chat);
   const msgId: number | null = cb?.message?.message_id || null;
+  // o jeito de falar vira o comando que o Pepe conhece (banco de palavras: js/pepe-palavras.js). Nunca mexe no que está sendo lançado nem em resposta que ele pediu.
+  if (txt && !st.await && !st.lanc && !st.lote && !st.lancTxt?.espera && !ehPedidoDeLancamento(txt)) txt = interpretar(txt);
   if (st.vinc_ok) {
     delete st.vinc_ok; await gravarEstado(chat, dest, st);
     await send(chat, '✅ Telegram ligado ao seu login do site. Agora os relatórios mostram tudo o que você vê no site, e só isso.', MENU_KB);
@@ -730,6 +733,8 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
   // "onde fica a auditoria?", "como uso o controle de extintores?": o mapa das telas (o mesmo do Pepe do site).
   const tela = !st.await && !esperaLancar ? perguntaDeTela(txt) : null;
   if (tela) return send(chat, textoTela(tela), MENU_KB);
+  // "quero todas as informações cadastradas do mercado público": a ficha do local dito pelo nome (js/fichas-locais.js).
+  if (!st.await && !esperaLancar && txt && !txt.startsWith('/') && FL.lerNome(txt) && !pedeAnexo(txt) && await tudoSobre(chat, dest, st, txt)) return;
   if (!st.await && ehPergunta(txt) && !pedeAnexo(txt) && !ehPedidoDeLancamento(txt)) return responderPergunta(chat, dest, st, txt);
   if (!st.await && await textoRecebido(lanc, chat, dest, st, txt)) return;
   if (/^\/(relatorio|relatório)\b/i.test(txt) && txt.split(/\s+/).length > 1) return pedidoEscrito(chat, dest, st, txt.replace(/^\/\S+\s*/, ''));
@@ -800,6 +805,41 @@ async function testeAutorizado(req: Request) {
 const ehAdmin = async (dest: Rec) => !!dest.user_id && (await db.rpc('pms_bot_user_is_admin', {p_user: String(dest.user_id)})).data === true;
 
 /** Pergunta livre: responde com os números, dentro do que o login de quem pergunta pode ver no site. */
+/** "Bom dia Pepe, me dê aí todas as informações do cedoca": junta o que o site sabe do lugar — a ficha, as contas e as áreas da
+ *  secretaria com esse nome —, só do que o login de quem pergunta pode ver. false = não é um lugar; o pedido segue o caminho normal. */
+async function tudoSobre(chat: string, dest: Rec, st: Rec, txt: string): Promise<boolean> {
+  try {
+    const grupos = await meus(dest), lido = FL.lerNome(txt), nome = lido.termos.join(' ');
+    const f = await fichaPeloNome(db, grupos, txt);
+    const semSec = (s: string) => norm(s).replace(/^secretaria (municipal |especial )?(de |da |do )?/, '');
+    const areas = lido.soNumeros ? [] : grupos.filter(g => (!ehModulo(g.secId) && semSec(g.secName) === nome) || (nome.length > 4 && ` ${norm(g.name)} `.includes(` ${nome} `) && g.tipo !== 'contas'));
+    if (!f && !areas.length) return false;
+    const gC = grupos.filter(ehContasDePredios), p = periodo('tudo')!;
+    const ff: Filtro = f || {fichas: {sit: '', modo: 'fichas', termos: lido.termos}};
+    const r = gC.length ? await montarFichas(db, gC, p, ff) : null;
+    const L: string[] = [];
+    if (f && r) {
+      const c = lido.soNumeros ? null : await contasDosLocais(db, f.fichas!.ids || []);
+      if (c) L.push('🧾 <b>Contas</b> · ' + esc(c.frase), ...c.linhas.map((t: string) => '• ' + esc(t)));
+      st.sel = {sec: gC[0].secId, grp: gC.length === 1 ? gC[0].id : '*', per: 'tudo', f};
+      if (lerFormato(txt) === 'p') { st.pend = false; await gravarEstado(chat, dest, st); await gerar(chat, null, dest, st, 'p'); return true; }
+      st.last = {sel: {...st.sel}, label: r.titulo}; st.pend = false; await gravarEstado(chat, dest, st);
+    }
+    if (areas.length) {
+      const n = await contagens(db, areas), com = areas.map(g => ({g, n: n.get(g.id) || 0})).sort((a, b) => b.n - a.n);
+      L.push(...(L.length ? [''] : []), `🏛️ <b>${esc(nome.toUpperCase())} no site</b> · ${com.length} ${com.length === 1 ? 'área' : 'áreas'}`, ...com.slice(0, 12).map(x => `• ${esc(cut(x.g.name, 60))}: ${x.n} ${x.n === 1 ? 'registro' : 'registros'}`));
+      if (com.length > 12) L.push(`… e mais ${com.length - 12}.`);
+      if (!f && r && r.total && !/Não achei/.test(r.resumo)) L.push('', `🗃️ <b>Locais</b> · ${esc(r.resumo)}`);
+    }
+    const texto1 = f && r ? respostaCurta(r, '') : `📌 <b>Tudo sobre ${esc(nome.toUpperCase())}</b>`;
+    const rows = [...(f ? [[btn('📄 Ficha em PDF', 'x:p')]] : []), ...areas.slice(0, 3).map(g => [btn(`📊 ${cut(g.name, 36)}`, `g:${g.id}`)]), [btn('🔎 Onde mais aparece', `bq:${nome.slice(0, 55)}`)]];
+    const junto = [texto1, L.join('\n')].filter(Boolean).join('\n\n');
+    if (junto.length < 4000) await send(chat, junto, {inline_keyboard: rows});
+    else { await send(chat, texto1); await send(chat, L.join('\n'), {inline_keyboard: rows}); }
+    await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo: cut(`Tudo sobre · ${nome}`, 200), periodo: 'Situação atual', formato: 'q', linhas: r?.total || areas.length, status: 'enviado', detalhe: null});
+    return true;
+  } catch (e) { console.error('tudo sobre', e); return false; }
+}
 async function responderPergunta(chat: string, dest: Rec, st: Rec, txt: string) {
   const grupos = await meus(dest), admin = await ehAdmin(dest);
   if (pedeUsuarios(txt)) {
@@ -832,7 +872,7 @@ async function responderPergunta(chat: string, dest: Rec, st: Rec, txt: string) 
   const r = await montar(db, gs, p, Date.now(), sel.f || {});
   const label = `${r.umGrupo ? r.titulo : r.titulo.replace(/^Todos os espaços · /, '')} · ${r.semPeriodo ? 'agora' : p.curto}${r.filtros ? ' · ' + r.filtros : ''}`;
   st.sel = {...sel}; st.last = {sel: {...sel, fmt: undefined}, label}; st.pend = false; await gravarEstado(chat, dest, st);
-  const kb = {inline_keyboard: r.total ? [[btn('📝 Ver a lista', 'x:t'), btn('📄 Em PDF', 'x:p')], [btn('🔎 Filtrar', 'fl'), btn('🗓️ Outro período', 'bp')]] : [[btn('🗓️ Outro período', 'bp'), btn('📊 Novo relatório', 'm')]]};
+  const kb = r.fichas && r.total && r.total <= 6 ? {inline_keyboard: [[btn('📄 Em PDF', 'x:p'), btn('📊 Novo relatório', 'm')]]} : {inline_keyboard: r.total ? [[btn('📝 Ver a lista', 'x:t'), btn('📄 Em PDF', 'x:p')], [btn('🔎 Filtrar', 'fl'), btn('🗓️ Outro período', 'bp')]] : [[btn('🗓️ Outro período', 'bp'), btn('📊 Novo relatório', 'm')]]};
   await send(chat, respostaCurta(r, r.semPeriodo || sel.per === 'tudo' ? 'Situação de agora (todo o período)' : p.label), kb);
   await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo: cut(`Pergunta · ${r.titulo}`, 200), periodo: r.periodo.label, formato: 'q', linhas: r.total, status: 'enviado', detalhe: null});
 }

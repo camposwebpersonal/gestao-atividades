@@ -1143,6 +1143,8 @@
     return res('🎯', 'ENCONTREI', `Achei “${esc(q.slice(0, 50))}”`, body, 'found');
   }
   function reply(q) {
+    // o jeito de falar vira o comando certo (js/pepe-palavras.js); o que está sendo lançado ou respondido ao Pepe não muda
+    if (W.pepePalavras?.interpretar && !W.pepeBot?.aguardando?.() && W.pepeBot?.intencao?.(q) !== 'lancar') q = W.pepePalavras.interpretar(q);
     const n = norm(q);
     // Mesmo Pepe do Telegram (js/pepe-bot.js): gráficos, plano anual, lançamento por texto, fotos e faturas, perguntas com números
     // e qualquer conversa que o Pepe do servidor começou (ele está esperando uma resposta) vão para ele.

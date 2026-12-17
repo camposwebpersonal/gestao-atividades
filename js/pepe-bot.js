@@ -27,11 +27,13 @@ export function intencao(q) {
   if (/\bextintor(es)?\b/.test(n) && !COMO.test(n) && !/\b(caminho|onde|tela|menu|botao)\b/.test(n)) return 'extintores';
   if (ehPergunta(t) && !COMO.test(n) && !/^(o que|oque|qual|quais)\b/.test(n)) return 'pergunta';
   if (/^(o que|oque|qual|quais)\b/.test(n) && NUMEROS.test(n)) return 'pergunta';
+  // "tudo da saúde", "informações do cedoca": o que o site não achou nas fichas, o Pepe do servidor procura no resto.
+  if (W.fichasLocais?.lerNome?.(t)) return 'tudo';
   return null;
 }
 /** Os pedidos que vão para o Pepe do servidor antes dos relatórios do site (o site ainda não faz gráfico, plano, lançamento por texto…). */
 export const antes = q => espera || ['comando', 'espaco', 'usuarios', 'lancar', 'plano', 'grafico', 'anexos', 'extintores'].includes(intencao(q));
-export const depois = q => intencao(q) === 'pergunta';
+export const depois = q => ['pergunta', 'tudo'].includes(intencao(q));
 export const aguardando = () => espera;
 
 // ── texto do Telegram → HTML seguro do site ──

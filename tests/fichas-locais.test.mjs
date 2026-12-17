@@ -1,5 +1,6 @@
 // Fichas dos locais (js/fichas-locais.js): dados, leitura do pedido e o Pepe do Telegram.
 import assert from 'node:assert/strict';
+import '../js/pepe-palavras.js';
 import '../js/fichas-locais.js';
 import {entender, comoFicha} from '../supabase/functions/telegram-bot/relatorio.ts';
 import {respostaCurta} from '../supabase/functions/telegram-bot/pergunta.ts';
@@ -35,11 +36,25 @@ assert.equal(P('PDF das fichas dos locais').sit, ''); assert.equal(P('relógios 
 assert.equal(P('locais sem hidrômetro').sit, 'sem-agua'); assert.deepEqual(P('qual o relógio do matadouro novo?').termos, ['matadouro', 'novo']);
 for (const t of ['contas de luz vencidas', 'leitura do relógio', 'como cadastrar relógio', 'contratos vencidos', 'multas', 'fichas da mulher']) assert.equal(P(t), null, t);
 
+// o lugar dito pelo nome (Ricardo, 17/12/2026): "eu quero todas as informações cadastradas do mercado público"
+const N = t => F.acharPeloNome(t, base)?.ids;
+for (const t of ['eu quero todas as informações cadastradas do mercado público', 'me dê os dados do mercado público', 'ficha do mercado publico', 'tudo que tem cadastrado do mercado público', 'quais as informações do mercado público?']) assert.deepEqual(N(t), ['l2'], t);
+for (const t of ['Bom dia Pepe me dê aí todas as informações do mercado público', 'oi pepe, o que você sabe sobre o mercado publico?', 'me fala do mercado', 'detalhes do mercdo público', 'tudo que tem no site sobre a feira']) assert.deepEqual(N(t), ['l2'], t);
+// frase real do Ricardo no Telegram (17/12/2026), que trazia os lançamentos da secretaria
+for (const t of ['Me dê os relógios do mercado público', 'relógio da celpe do mercado público', 'qual o hidrômetro do mercado?', 'conta contrato do mercado público']) { assert.deepEqual(N(t), ['l2'], t); assert.ok(F.lerNome(t).soNumeros, t); }
+assert.equal(N('relógios da saúde'), undefined); assert.deepEqual(P('relógios da saúde').termos, ['saude']); assert.equal(N('relógios da Celpe'), undefined); assert.ok(P('me dê os relógios da celpe'));
+assert.deepEqual(N('informações cadastradas da farmácia'), ['l1']);
+const rc = F.resumoContas([{valor: 10, extra_fields: {subitem_id: 'l2', tipo: 'Luz', mes_ano: '09/2026', pago: true}}, {valor: 5.5, extra_fields: {subitem_id: 'l2', tipo: 'Água', mes_ano: '10/2026', pago: false}}, {valor: 9, extra_fields: {subitem_id: 'zz'}}], ['l2']);
+assert.deepEqual([rc.qtd, rc.total, rc.aberto], [2, 15.5, 5.5]); assert.match(rc.linhas.join(), /Luz: 1 conta, R\$ 10,00, tudo pago · última 09\/2026/);
+for (const t of ['dados da saúde', 'ficha da Maria', 'informações da mulher', 'contas do mercado público', 'tudo de novembro']) assert.equal(N(t), undefined, t);
+assert.equal(F.dados({...base, ids: ['l2'], termos: ['x']}).lista.length, 1);
+
 const G = [{id: 'gc', name: 'CONTROLE DE CONTAS', secId: 'mod:contas', secName: 'Contas', modulo: 'contas', tipo: 'contas'}, {id: 'gs', name: 'SEGUROS', secId: 'mod:contas', secName: 'Contas', modulo: 'contas', tipo: 'contas'}];
 const e = entender('PDF dos relógios da Celpe', G);
 assert.deepEqual([e.acao, e.sel.grp, e.sel.f.fichas.sit, e.fmt], ['pronto', 'gc', 'celpe', 'p']);
 assert.ok(!entender('contas de água a pagar', G).sel.f.fichas);
 assert.equal(entender('PDF das fichas dos locais', []).acao, 'nao_achei', 'sem acesso às contas, nada sai');
 assert.deepEqual(Object.keys(comoFicha(items[2]).extra_fields).includes('CONTATO'), false, 'telefone não sai no Telegram');
+assert.equal(comoFicha({observacao: 'relógio 3121452188, fone (87) 99999-1234 ou 87 98888-7777'}).observacao, 'relógio 3121452188, fone (telefone: veja no site) ou (telefone: veja no site)');
 assert.match(respostaCurta({fichas: {}, titulo: 'Fichas', filtros: '', resumo: '1 local', linhas: [{nome: 'MERCADO', detalhes: ['Relógio da Celpe: 3192184761']}], grupos: []}, 'agora'), /MERCADO[\s\S]*3192184761/);
 console.log('fichas-locais: ok');

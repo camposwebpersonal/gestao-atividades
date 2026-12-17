@@ -61,7 +61,8 @@ export function entender(texto, now = Date.now()) {
   // Contas: "relatório das contas pagas e a pagar de Henrique Dias" vira o relatório de contas com o PDF no chat.
   const contas = CONTAS.test(n) && !!ac.contas && (forte || CONTA_SIT.test(n)) && !(alvo && alvo.tipo !== 'geral' && !forte);
   // Fichas dos locais: "PDF dos relógios dos prédios", "ficha dos locais da saúde", "qual o relógio do matadouro novo".
-  const fichas = W.fichasLocais && gruposFichas().length ? W.fichasLocais.lerPedido(texto) : null;
+  const gFichas = gruposFichas();
+  const fichas = gFichas.length ? W.fichasLocais.acharPeloNome(texto, {secs: gFichas, gids: gFichas.map(g => g.id), items: S().items || [], subitems: S().subitems || []}) || W.fichasLocais.lerPedido(texto) : null;
   if (fichas) return {texto, per, f, fmt, alvo: null, contas: false, fichas, palavras: palavrasChave(texto)};
   // Recebimento de Leite (CEDOCA): "leite da quinzena", "quanto leite recebemos esta semana", "PDF do leite de novembro".
   const leite = !contas && gruposLeite().length ? W.leiteDados.lerPedido(texto, hoje()) : null;
@@ -731,12 +732,19 @@ function fichasRel(p) {
   const o = {secs: gs, items: S().items || [], subitems: S().subitems || [], gids: gs.map(g => g.id), ...p.fichas};
   let d = F.dados(o), aviso = '';
   if (d.semBusca) { aviso = `Não achei “${o.termos.join(' ')}” no nome, na secretaria nem no cadastro dos locais. Mostrei todos.`; o.termos = []; d = F.dados(o); }
-  const k = guardar({fichas: true, o}), poucos = d.lista.length > 0 && d.lista.length <= 4;
-  const cartoes = poucos ? d.lista.map(x => `<h5>📍 ${esc(x.nome)}</h5><ul class="ajr-rel-list">${F.linhas(x).map(f => `<li><span><small>${esc(f.rot)}</small><b>${esc(f.valor)}</b></span></li>`).join('')}</ul>`).join('')
+  const k = guardar({fichas: true, o}), poucos = d.lista.length > 0 && d.lista.length <= 6;
+  const contasDele = poucos && !o.soNumeros ? F.resumoContas(S().contas, d.lista.map(x => x.id)) : null;
+  // as áreas da secretaria (ou grupos) com o mesmo nome do lugar: "tudo do cedoca" = o prédio e o que a secretaria tem no site
+  const lugar = o.ids && !o.soNumeros ? norm(o.termos.join(' ')) : '', semSec = s => norm(s).replace(/^secretaria (municipal |especial )?(de |da |do )?/, '');
+  const areas = lugar ? acesso().grupos.filter(g => !gs.some(x => x.id === g.id) && (semSec(g.secName) === lugar || (lugar.length > 4 && ` ${norm(g.name)} `.includes(` ${lugar} `)))).slice(0, 12) : [];
+  const nItens = id => (S().items || []).filter(i => i.atividade_id === id).length;
+  const cartoes = poucos ? d.lista.map(x => `${d.lista.length > 1 ? `<h5>📍 ${esc(x.nome)}</h5>` : ''}<ul class="ajr-rel-list">${F.linhas(x).map(f => `<li><span><small>${esc(f.rot)}</small><b>${esc(f.valor)}</b></span></li>`).join('')}</ul>`).join('')
     : `<h5>🏛️ Por secretaria</h5><ul class="ajr-rel-list">${d.grupos.slice(0, 10).map(g => `<li><span><b>${esc(g.nome)}</b><small>${g.locais.filter(x => x.celpe).length} com Celpe · ${g.locais.filter(x => x.agua).length} com água</small></span><span class="ajr-pill ok">${plural(g.locais.length, 'local', 'locais')}</span></li>`).join('')}</ul>`;
-  const html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">🗃️</span><div><small>FICHAS DOS LOCAIS</small><h4>${esc(F.frase(d))}</h4><p>${esc(d.filtro)}</p></div></div>
+  const html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">🗃️</span><div><small>FICHAS DOS LOCAIS</small><h4>${esc(d.lista.length === 1 ? d.lista[0].nome : F.frase(d))}</h4>${poucos ? '' : `<p>${esc(d.filtro)}</p>`}</div></div>
     ${aviso ? `<p class="ajr-small">${esc(aviso)}</p>` : ''}${d.lista.length ? cartoes : ''}
-    <div class="ajr-actions">${d.lista.length ? `<button type="button" class="ajr-btn" data-rel="fipdf" data-k="${k}">📄 PDF com o timbre</button>` : ''}<button type="button" class="ajr-btn soft" data-rel="contas">🧾 Abrir Contas</button></div>
+    ${contasDele ? `<h5>🧾 Contas · ${esc(contasDele.frase)}</h5><ul class="ajr-rel-list">${contasDele.linhas.map(t => `<li><span><b>${esc(t)}</b></span></li>`).join('')}</ul>` : ''}
+    ${areas.length ? `<h5>🏛️ ${esc(lugar.toUpperCase())} no site</h5><div class="ajr-quick">${areas.map(g => `<button type="button" class="ajr-chip ajr-chip--big" data-rel="grupo" data-g="${esc(g.id)}">📁 ${esc(g.name)} <small>${plural(nItens(g.id), 'registro', 'registros')}</small></button>`).join('')}</div>` : ''}
+    <div class="ajr-actions">${d.lista.length ? `<button type="button" class="ajr-btn" data-rel="fipdf" data-k="${k}">📄 PDF com o timbre</button>` : ''}${o.ids ? `<button type="button" class="ajr-btn soft" data-rel="pergunta" data-q="${esc(o.termos.join(' '))}">🔎 Onde mais aparece</button>` : ''}<button type="button" class="ajr-btn soft" data-rel="contas">🧾 Abrir Contas</button></div>
     <p class="ajr-small ajr-rel-dica">Dica: <b>“fichas dos locais da saúde”</b>, <b>“relógios da Celpe”</b>, <b>“locais sem hidrômetro”</b>.</p></div>`;
   // poucos locais ("qual o relógio do matadouro novo"): a resposta já vai escrita; o PDF vem junto quando foi pedido ou a lista é grande
   if (!d.lista.length || p.fmt === 't' || (poucos && p.fmt !== 'p' && p.fmt !== 'a')) return {html, after: null};
