@@ -116,3 +116,12 @@ a.mh-contato:hover{background:#f5f0ff}
 .mh-prazo-lista .nv-vermelho button{border-left-color:#dc2626;background:#fef2f2}.mh-prazo-lista .nv-vermelho span{color:#991b1b}
 .mh-prazo-lista .nv-vencida button{border-left-color:#7f1d1d;background:#991b1b;color:#ffffff}.mh-prazo-lista .nv-vencida span{color:#ffffff}
 .mh-mais{display:block;margin-top:6px;color:#475569}
+
+/* 🚨 e-mail urgente a conferir (19/12/2026) */
+.mh-urgentes{margin-bottom:14px;border:2px solid #b91c1c;background:#fef2f2}
+.mh-urgentes h2{color:#7f1d1d}
+.mh-urgentes header small{color:#7f1d1d}
+.mh-urg-lista{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.mh-urg-lista button{width:100%;display:flex;flex-direction:column;gap:2px;text-align:left;padding:10px 12px;border-radius:12px;border:0;background:#b91c1c;color:#ffffff;font:inherit;cursor:pointer}
+.mh-urg-lista b{font-size:14px;color:#ffffff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mh-urg-lista span{font-size:12.5px;color:#fee2e2;font-weight:700}

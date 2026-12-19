@@ -76,6 +76,11 @@
    "relatorio"
   ],
   "mail_settings": "interno: e-mail do 'Esqueci minha senha'",
+  "mulher_email_config": "interno: chave da automação do e-mail da Secretaria da Mulher (só a função usa)",
+  "mulher_email_entrada": [
+   "tela:mulherEmail",
+   "ajuda:mulherEmail"
+  ],
   "password_reset_tokens": "interno: links de troca de senha",
   "plano_documentos": "tela:plano",
   "plano_historico": "tela:plano",

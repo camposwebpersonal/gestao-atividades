@@ -811,6 +811,28 @@ O pessoal lança em campo, muitas vezes sem rede. Não quebrar isto:
 - Não cadastrados: casos de criança/homem (Maysa — Conselho Tutelar; José Levi), NF MPPE 02276.000.168/2025 (vítima não nomeada no e-mail), denúncia 229.7.2026 (Caruaru, sem vítima), e-mails administrativos. E-mail 19d1f8dd "Justiça Federal" de is-an-engineer.com é PHISHING.
 - Reimportar sem duplicar: inserts com `not exists` por nome (fichas) e por item+descrição (ocorrências).
 
+## 🚨 E-mail urgente da mulher@ entra sozinho no site (Ricardo, 19/12/2026)
+- Pedido dele: "se chegou um e-mail novo que é pra lançar, tem que lançar imediatamente sem autorização"; e "desde que não
+  atrapalhe a forma de visualizar cada lançamento". Nada de aprovação por e-mail nem passagem pelo Claude.
+- Fluxo: Google Apps Script na própria conta mulher@ (`tools/mulher-email-entrada.gs`, gatilho a cada 1 min, busca
+  `in:inbox newer_than:3d -from:me`, SÓ LÊ) → função `mulher-email-entrada` (verify_jwt false, auth própria) → RPC
+  `pms_mulher_email_gravar` (service_role, uma transação) → anexos PDF/JPG/PNG/WEBP no cofre `anexos` ligados à ocorrência.
+- Segurança sem chave colada: `instalar()` gera um segredo no script e registra com o token Google da conta (a função confere
+  no `oauth2.googleapis.com/tokeninfo` que é mulher@sertania.pe.gov.br) e guarda só o sha256 em `mulher_email_config`.
+  Rodar `instalar` de novo troca o segredo; `desligar` tira o gatilho; `mulher_email_config.ligado=false` pausa pelo banco.
+- Regras (`supabase/functions/mulher-email-entrada/regras.ts`, teste `tests/mulher-email-entrada.test.mjs`): relevante =
+  remetente oficial (tjpe/mppe/pc.pe/sds/defensoria) OU órgão da rede + assunto de violência; fora: cursos, convites,
+  "acuso recebimento", a própria caixa. Ficha certa só por CPF válido igual ou nome completo (3+ palavras) igual, e só se
+  der UMA; caso de criança/adolescente nunca junta sozinho. Senão: ficha nova "A CONFERIR · <ORIGEM> · dd/mm hh:mm"
+  (sem nome no título) no topo (order_num mínimo − 1), ícone 🚨.
+- Marcas: `extra_fields._urgente_conferir` (ficha e ocorrência), `_email_auto` (ficha provisória), `_email_msg_id` e
+  `_email_origem` (ocorrência). Nunca duplica: `mulher_email_entrada.msg_id` + link `#all/<id>` da rotina antiga.
+- Tela (`js/secretaria-mulher.js`, `js/mulher-home.js`): faixa vermelha "🚨 N e-mails urgentes para conferir" (filtro),
+  fichas urgentes primeiro com selo, caixa 🚨 no topo da ficha com ✔ Conferido e 🔗 Juntar à ficha dela (move as
+  ocorrências e manda a provisória para a lixeira), selo e botão 📎 do anexo na ocorrência, aviso vermelho na Casa Lilás.
+  Ficha sem e-mail urgente fica exatamente como era. Pepe: tela `mulherEmail` (site e Telegram).
+- Logs da função: só situação, origem e nº de anexos. Nunca conteúdo do e-mail.
+
 ## FRASES das secretarias (25/11/2026)
 - "Abraço Social", "Roça Viva", "Coração da Gestão"… (nome do mundo em `js/universo.js`) são editáveis ou removíveis por secretaria: Personalizar → "✏️ Frases das secretarias" (`uvFrases` em `js/blocos.js`, só admin).
 - Gravado em app_settings 'blocos'.value.frases[NOME NORMALIZADO] = {nome, lema}; nome '' = sem frase. `mundoDe()` aplica e expõe `m.rotulo` (frase ou nome da secretaria) para frases como "Espaços de …". Escritas de blocos preservam `frases` e vice-versa.

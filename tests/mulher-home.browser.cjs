@@ -28,7 +28,7 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
       row({id: 'hcur', atividade_id: 'mh-cur', description: 'Curso de costura'})],
     subitems: [
       row({id: 'ho1', atividade_id: 'mh-cad', item_id: 'hw1', parent_type: 'item', description: 'Atendimento psicossocial', extra_fields: {Data: day(-2), Tipo: 'Atendimento', 'Próximo retorno': day(3)}}),
-      row({id: 'ho2', atividade_id: 'mh-cad', item_id: 'hw2', parent_type: 'item', description: 'Acolhimento inicial', extra_fields: {Data: day(-10), Tipo: 'Acolhimento', 'Próximo retorno': day(-1)}})],
+      row({id: 'ho2', atividade_id: 'mh-cad', item_id: 'hw2', parent_type: 'item', description: 'Acolhimento inicial', extra_fields: {Data: day(-10), Tipo: 'Acolhimento', 'Próximo retorno': day(-1), _urgente_conferir: true}})],
   };
   const {page, errors} = await boot(browser, {width: W, seed});
   page.setDefaultTimeout(9000);
@@ -42,6 +42,13 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
   assert.equal(await page.locator('.mh-espaco').count(), 4);
   assert.equal(await page.locator('.mh-espaco.is-big').count(), 2);
   assert.deepEqual(await page.$$eval('.mh-contato[href]', a => a.map(x => x.getAttribute('href'))), ['tel:180', 'tel:190', 'tel:197', 'tel:08002818187', 'tel:8738411111']);
+  // 🚨 e-mail urgente a conferir: aviso vermelho na Casa Lilás e caixa no topo da ficha
+  assert.match(await txt(page, '.mh-urgentes'), /E-mail urgente para conferir.*JOANA PEREIRA LIMA/);
+  await page.click('.mh-urg-lista button');
+  await page.waitForSelector('.mu-urg-box');
+  assert.match(await txt(page, '.mu-urg-box'), /Urgente, a conferir.*Conferido/);
+  assert.match(await txt(page, '.mu-tl'), /a conferir/);
+  await page.evaluate(() => window.closeModal());
   // busca instantânea de fichas
   await page.fill('#mh-busca', '111.222');
   await page.waitForSelector('#mh-find-res button');

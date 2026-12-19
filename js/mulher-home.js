@@ -100,6 +100,13 @@
         <div class="mh-hero-art">${flor}</div>
       </section>
       ${cad ? `<section class="mh-find" role="search"><span aria-hidden="true">🔎</span><input type="search" id="mh-busca" value="${esc(busca)}" placeholder="Encontrar uma ficha: nome, CPF, NIS, telefone ou bairro" aria-label="Encontrar ficha" oninput="mulherHomeBusca(this.value)" autocomplete="off"><div class="mh-find-res" id="mh-find-res"></div></section>` : ''}
+      ${(() => { // 🚨 e-mails urgentes que entraram sozinhos pela caixa mulher@ (19/12/2026)
+        const u = cad && window.mulherUrgente ? mulheres.filter(m => window.mulherUrgente(m)) : [];
+        if (!u.length) return '';
+        return `<section class="mh-painel mh-urgentes" role="status"><header><h2>🚨 E-mail urgente para conferir</h2><small>chegou em mulher@ e já entrou no site</small></header>
+          <ol class="mh-urg-lista">${u.slice(0, 6).map(m => `<li><button type="button" onclick="mulherVer(${arg(cad.id)},${arg(m.id)})"><b>${esc(m.description || '')}</b><span>toque para conferir</span></button></li>`).join('')}</ol>
+          ${u.length > 6 ? `<small class="mh-mais">e mais ${u.length - 6}…</small>` : ''}</section>`;
+      })()}
       <section class="mh-pulso" aria-label="Pulso do cuidado">
         ${[['🤝', em, 'em acompanhamento', 'lilac'], ['🛡️', mp, 'com medida protetiva', 'rose'], ['🕊️', oc30, 'ocorrências em 30 dias', 'sky'], ['📅', semana, 'retornos nesta semana', 'mint']].map(([i, n, l, t]) => `<div class="mh-bolha is-${t}"><span aria-hidden="true">${i}</span><b>${n}</b><small>${l}</small></div>`).join('')}
       </section>

@@ -99,6 +99,11 @@
   const mulheres = gid => (S().items || []).filter(i => i.atividade_id === gid).sort((a, b) => String(a.description || '').localeCompare(String(b.description || ''), 'pt-BR'));
   const ocorrencias = item => (S().subitems || []).filter(s => s.item_id === item.id).sort((a, b) => String(val(b, 'Data') || b.created_at || '').localeCompare(String(val(a, 'Data') || a.created_at || '')));
   const ultima = item => ocorrencias(item)[0];
+  // 🚨 e-mail urgente que entrou sozinho pela caixa mulher@ (19/12/2026): selo até a equipe tocar em ✔ Conferido
+  const urgOc = o => ef(o)._urgente_conferir === true;
+  const urgente = m => ef(m)._urgente_conferir === true || ocorrencias(m).some(urgOc);
+  const fichaAuto = m => ef(m)._email_auto === true && ef(m)._urgente_conferir === true;   // ainda não se sabe quem é
+  window.mulherUrgente = urgente;
 
   // ── prazo da medida protetiva: alerta 45 (verde) · 30 (amarelo) · 15 (vermelho) dias; vencida = vermelho forte ──
   // "Prazo da medida" em texto ("90 dias", "6 meses", "1 ano") + data da concessão calculam a validade quando ela não foi digitada.
@@ -132,9 +137,10 @@
     const lim = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
     const oc30 = list.flatMap(ocorrencias).filter(o => String(val(o, 'Data') || o.created_at || '').slice(0, 10) >= lim);
     const vencendo = list.filter(m => medidaAlerta(m)?.alerta);
-    const filtro = m => (s.f === 'todas' || s.f === 'vence' && medidaAlerta(m)?.alerta || s.f === 'acomp' && val(m, 'Situação do acompanhamento') !== 'Encerrado' || s.f === 'medida' && ['Concedida', 'Solicitada'].includes(val(m, 'Medida protetiva')) || s.f === 'encerradas' && val(m, 'Situação do acompanhamento') === 'Encerrado')
+    const urg = list.filter(urgente);
+    const filtro = m => (s.f === 'todas' || s.f === 'urgente' && urgente(m) || s.f === 'vence' && medidaAlerta(m)?.alerta || s.f === 'acomp' && val(m, 'Situação do acompanhamento') !== 'Encerrado' || s.f === 'medida' && ['Concedida', 'Solicitada'].includes(val(m, 'Medida protetiva')) || s.f === 'encerradas' && val(m, 'Situação do acompanhamento') === 'Encerrado')
       && (!s.q || norm([m.description, val(m, 'Nome social'), val(m, 'CPF'), val(m, 'Telefone'), val(m, 'Bairro / localidade'), val(m, 'NIS')].join(' ')).includes(norm(s.q)));
-    const vis = list.filter(filtro), sib = siblings(), nome = String(S().me?.display_name || '').split(/\s+/)[0];
+    const vis = list.filter(filtro).sort((a, b) => urgente(b) - urgente(a)), sib = siblings(), nome = String(S().me?.display_name || '').split(/\s+/)[0];
     const h = new Date().getHours(), saud = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
     const kpi = (cls, ico, l, v, sub, f) => `<button type="button" class="mu-kpi ${cls} ${s.f === f ? 'on' : ''}" onclick="mulherFiltro('${gid}','${f}')"><span aria-hidden="true">${ico}</span><b>${v}</b><small>${l}${sub ? ' · ' + sub : ''}</small></button>`;
     window.setC(`<div class="mu">
@@ -143,6 +149,7 @@
         <h2>${list.length ? `${em.length} mulher${em.length === 1 ? '' : 'es'} em acompanhamento` : 'Vamos cadastrar a primeira mulher?'}</h2>
         <p>${list.length ? `${oc30.length ? `${oc30.length} ocorrência(s) registradas nos últimos 30 dias` : 'Nenhuma ocorrência nos últimos 30 dias'}${mp.length ? ` · ${mp.length} com medida protetiva` : ''}${vencendo.length ? ` · <b class="mu-vence-frase">⏰ ${vencendo.length} medida${vencendo.length > 1 ? 's' : ''} vencendo ou vencida${vencendo.length > 1 ? 's' : ''}</b>` : ''}. Cada ficha tem o histórico completo e um PDF com QR.` : 'Toque em “＋ Cadastrar mulher”: o formulário é dividido em 4 passos curtos.'}</p></div>
         ${can(g) ? `<button type="button" class="mu-cta" onclick="mulherFicha('${gid}')">＋ Cadastrar mulher</button>` : ''}</section>
+      ${urg.length ? `<button type="button" class="mu-urg-faixa ${s.f === 'urgente' ? 'on' : ''}" onclick="mulherFiltro('${gid}','urgente')"><span aria-hidden="true">🚨</span><span><b>${urg.length} e-mail${urg.length > 1 ? 's' : ''} urgente${urg.length > 1 ? 's' : ''} para conferir</b><small>chegou pela caixa mulher@ e já entrou no site · toque para ver</small></span></button>` : ''}
       <div class="mu-kpis">${kpi('', '👩', 'cadastradas', list.length, '', 'todas')}${kpi('is-teal', '🤝', 'em acompanhamento', em.length, '', 'acomp')}${kpi('is-amber', '🛡️', 'com medida protetiva', mp.length, '', 'medida')}${kpi('is-calm', '✔️', 'encerrados', list.length - em.length, '', 'encerradas')}${kpi(vencendo.some(m => ['vermelho', 'vencida'].includes(medidaAlerta(m).nivel)) ? 'is-red' : vencendo.some(m => medidaAlerta(m).nivel === 'amarelo') ? 'is-yellow' : 'is-green', '⏰', 'medidas vencendo (45 dias)', vencendo.length, '', 'vence')}</div>
       <div class="mu-tools"><input type="search" id="mu-busca" value="${esc(s.q)}" placeholder="🔍 Buscar por nome, CPF, NIS, telefone ou bairro…" aria-label="Buscar mulher" oninput="mulherBusca('${gid}',this.value)"><span class="mu-count">${vis.length} de ${list.length}</span></div>
       <section class="mu-list">${vis.map(m => linha(gid, m)).join('') || `<p class="mu-empty">${list.length ? 'Nenhuma ficha com esse filtro.' : '💜 Ainda não há mulheres cadastradas.'}</p>`}</section>
@@ -156,12 +163,13 @@
   function linha(gid, m) {
     const ini = String(m.description || '?').trim().split(/\s+/).map(p => p[0]).slice(0, 2).join('').toUpperCase(), a = idade(val(m, 'Data de nascimento')), u = ultima(m), n = ocorrencias(m).length;
     const sit = val(m, 'Situação do acompanhamento'), med = val(m, 'Medida protetiva');
-    return `<article class="mu-row ${sit === 'Encerrado' ? 'is-closed' : ''}" data-id="${esc(m.id)}">
+    const urg = urgente(m);
+    return `<article class="mu-row ${sit === 'Encerrado' ? 'is-closed' : ''} ${urg ? 'is-urgente' : ''}" data-id="${esc(m.id)}">
       <button type="button" class="mu-row-main" onclick="mulherVer('${gid}','${esc(m.id)}')">
         <span class="mu-av" aria-hidden="true">${esc(ini)}</span>
         <span class="mu-row-txt"><b>${esc(m.description || 'Sem nome')}${val(m, 'Nome social') ? ` <i>(${esc(val(m, 'Nome social'))})</i>` : ''}</b>
           <small>${[a != null ? a + ' anos' : '', val(m, 'Bairro / localidade'), val(m, 'Telefone')].filter(Boolean).map(esc).join(' · ') || 'Ficha sem detalhes ainda'}</small></span>
-        <span class="mu-chips">${sit ? `<em class="c-${norm(sit).split(' ')[0]}">${esc(sit)}</em>` : ''}${['Concedida', 'Solicitada'].includes(med) ? `<em class="c-medida">🛡️ ${esc(med)}</em>` : ''}${(al => al ? `<em class="c-prazo c-prazo-${al.nivel}" title="Medida protetiva válida até ${dBR(al.ate)}">⏰ ${al.alerta ? esc(al.texto) : 'até ' + dBR(al.ate)}</em>` : '')(medidaAlerta(m))}${val(m, 'Distância mínima do agressor (metros)') ? `<em class="c-dist">↔ ${esc(val(m, 'Distância mínima do agressor (metros)'))} m</em>` : ''}${arr(val(m, 'Tornozeleira eletrônica (agressor)')).length || arr(val(m, 'PR / UPR (dispositivo da vítima)')).length ? `<em class="c-disp" title="${esc(dispositivos(m).join(' · '))}">📡 monitoramento</em>` : ''}<em class="c-oc">${n ? `${n} ocorrência${n > 1 ? 's' : ''}${u ? ' · última ' + dBR(val(u, 'Data') || u.created_at) : ''}` : 'sem ocorrências'}</em></span>
+        <span class="mu-chips">${urg ? '<em class="c-urgente">🚨 Urgente · a conferir</em>' : ''}${sit ? `<em class="c-${norm(sit).split(' ')[0]}">${esc(sit)}</em>` : ''}${['Concedida', 'Solicitada'].includes(med) ? `<em class="c-medida">🛡️ ${esc(med)}</em>` : ''}${(al => al ? `<em class="c-prazo c-prazo-${al.nivel}" title="Medida protetiva válida até ${dBR(al.ate)}">⏰ ${al.alerta ? esc(al.texto) : 'até ' + dBR(al.ate)}</em>` : '')(medidaAlerta(m))}${val(m, 'Distância mínima do agressor (metros)') ? `<em class="c-dist">↔ ${esc(val(m, 'Distância mínima do agressor (metros)'))} m</em>` : ''}${arr(val(m, 'Tornozeleira eletrônica (agressor)')).length || arr(val(m, 'PR / UPR (dispositivo da vítima)')).length ? `<em class="c-disp" title="${esc(dispositivos(m).join(' · '))}">📡 monitoramento</em>` : ''}<em class="c-oc">${n ? `${n} ocorrência${n > 1 ? 's' : ''}${u ? ' · última ' + dBR(val(u, 'Data') || u.created_at) : ''}` : 'sem ocorrências'}</em></span>
       </button>
       ${can(groupOf(gid)) ? `<button type="button" class="mu-row-add" onclick="mulherOcorrencia('${gid}','${esc(m.id)}')" title="Registrar ocorrência">＋ Ocorrência</button>` : ''}
     </article>`;
@@ -213,6 +221,7 @@
         <button type="button" class="btn-action" onclick="mulherCompartilhar('${gid}','${esc(id)}','pdf')">📄 PDF com QR</button>
         <button type="button" class="btn-action" onclick="mulherCompartilhar('${gid}','${esc(id)}','link')">🔗 Criar link</button>
         ${pode && window.userCanDeleteItems?.() ? `<button type="button" class="btn-action mu-del" onclick="deleteItem('${esc(id)}',false)">🗑️</button>` : ''}</div>
+      ${urgenteBloco(gid, m, pode)}
       ${medidaBloco(m)}
       ${blocos || '<p class="mu-empty">Ficha sem detalhes — toque em ✏️ Editar ficha para completar.</p>'}
       ${m.observacao ? `<section class="mu-sec"><h4>📝 Observações</h4><p>${esc(m.observacao)}</p></section>` : ''}
@@ -220,6 +229,54 @@
       ${window.mulherAtendDaFicha?.(m) || ''}
     </div>`;
     window.openModal('💜 Ficha', 'Secretaria da Mulher · Mulheres cadastradas', html);
+  };
+  // aviso 🚨 no topo da ficha (só quando há e-mail urgente a conferir; o resto da ficha fica igual)
+  function urgenteBloco(gid, m, pode) {
+    if (!urgente(m)) return '';
+    const auto = fichaAuto(m);
+    return `<section class="mu-urg-box" role="status"><b>🚨 Urgente, a conferir</b>
+      <p>${auto ? 'Este e-mail chegou em mulher@ e entrou sozinho no site, mas ainda não se sabe quem é a mulher. Se ela já tem ficha, junte; se não, complete esta ficha.' : 'Chegou e-mail novo sobre ela em mulher@ e ele entrou sozinho no site (veja a ocorrência marcada abaixo, com os anexos).'}</p>
+      ${pode ? `<div class="mu-urg-act">${auto ? `<button type="button" class="btn-action primary" onclick="mulherJuntar('${gid}','${esc(m.id)}')">🔗 Juntar à ficha dela</button>` : ''}<button type="button" class="btn-action ${auto ? '' : 'primary'}" onclick="mulherConferido('${gid}','${esc(m.id)}')">✔ Conferido</button></div>` : ''}
+    </section>`;
+  }
+  window.mulherConferido = async function (gid, id) {
+    const m = (S().items || []).find(i => i.id === id); if (!m) return;
+    const auto = fichaAuto(m);
+    try {
+      for (const o of ocorrencias(m).filter(urgOc)) { const e = {...ef(o)}; delete e._urgente_conferir; await window.updateDoc(window.doc(window.db, 'subitems', o.id), {extra_fields: e}); }
+      const e = {...ef(m)}; delete e._urgente_conferir; delete e._email_auto;
+      await window.updateDoc(window.doc(window.db, 'items', id), {extra_fields: e});
+      await window.loadData(); window.toast('✔ Conferido. O selo de urgente saiu.', 'success');
+      if (auto && /^A CONFERIR/i.test(String(m.description || ''))) { window.toast('Agora coloque o nome e os dados dela.', 'info'); window.mulherFicha(gid, id); }
+      else window.mulherVer(gid, id);
+    } catch (err) { window.toast('Não foi possível marcar: ' + (window.friendlyDbError?.(err) || err.message || err), 'error'); }
+  };
+  // juntar a ficha "A CONFERIR" à ficha que a mulher já tem: as ocorrências (com os anexos) mudam de ficha e a provisória vai para a lixeira
+  window.mulherJuntar = function (gid, id) {
+    const m = (S().items || []).find(i => i.id === id); if (!m) return;
+    window.openModal('🔗 Juntar à ficha dela', 'Secretaria da Mulher', `<div class="mu-form mu-juntar">
+      <p class="mu-for">As ocorrências e os anexos de <b>${esc(m.description)}</b> vão para a ficha que você escolher. Esta ficha provisória vai para a lixeira.</p>
+      <label class="mu-f is-full"><span>Quem é a mulher?</span><input type="search" id="mu-jt-busca" placeholder="🔍 Nome, CPF ou telefone" autocomplete="off" oninput="mulherJuntarBusca('${gid}','${esc(id)}',this.value)"></label>
+      <div class="mu-jt-res" id="mu-jt-res"><p class="mu-empty">Digite para procurar.</p></div>
+      <div class="mu-foot"><button type="button" class="btn-action" onclick="mulherVer('${gid}','${esc(id)}')">← Voltar à ficha</button></div></div>`);
+    document.getElementById('mu-jt-busca')?.focus();
+  };
+  window.mulherJuntarBusca = function (gid, id, q) {
+    const box = document.getElementById('mu-jt-res'); if (!box) return;
+    const nq = norm(q), dq = String(q || '').replace(/\D/g, '');
+    const lista = nq.length < 2 ? [] : mulheres(gid).filter(f => f.id !== id && !fichaAuto(f) && (norm(f.description).includes(nq) || (dq.length >= 3 && (String(val(f, 'CPF')).replace(/\D/g, '').includes(dq) || String(val(f, 'Telefone')).replace(/\D/g, '').includes(dq))))).slice(0, 8);
+    box.innerHTML = nq.length < 2 ? '<p class="mu-empty">Digite para procurar.</p>' : lista.length ? lista.map(f => `<button type="button" class="mu-jt-opt" onclick="mulherJuntarEm('${gid}','${esc(id)}','${esc(f.id)}')"><b>${esc(f.description)}</b><small>${[val(f, 'CPF'), val(f, 'Bairro / localidade')].filter(Boolean).map(esc).join(' · ') || 'ficha sem detalhes'}</small></button>`).join('') : '<p class="mu-empty">Nenhuma ficha com esse nome. Se ela é nova, volte e complete esta ficha.</p>';
+  };
+  window.mulherJuntarEm = async function (gid, id, alvo) {
+    const m = (S().items || []).find(i => i.id === id), f = (S().items || []).find(i => i.id === alvo); if (!m || !f) return;
+    if (!confirm(`Juntar à ficha de ${f.description}? As ocorrências e os anexos passam para ela.`)) return;
+    try {
+      let ord = ocorrencias(f).length;
+      for (const o of ocorrencias(m)) await window.updateDoc(window.doc(window.db, 'subitems', o.id), {item_id: alvo, parent_id: alvo, order_num: ord++});
+      await window.updateDoc(window.doc(window.db, 'items', alvo), {extra_fields: {...ef(f), _urgente_conferir: true}});
+      try { await window.deleteDoc(window.doc(window.db, 'items', id)); } catch { /* sem permissão de excluir: a provisória fica, já vazia */ }
+      await window.loadData(); window.toast('🔗 Juntado. Confira a ocorrência e toque em ✔ Conferido.', 'success'); window.mulherVer(gid, alvo);
+    } catch (err) { window.toast('Não foi possível juntar: ' + (window.friendlyDbError?.(err) || err.message || err), 'error'); }
   };
   // destaque da medida protetiva no topo da ficha: prazo com a cor do alerta, distância e dispositivos
   function medidaBloco(m) {
@@ -240,7 +297,7 @@
   function ocItem(gid, m, o, pode) {
     const tipo = val(o, 'Tipo') || 'Registro';
     return `<li class="mu-tl-i"><span class="mu-tl-ico" aria-hidden="true">${TIPO_ICO[tipo] || '📝'}</span><div>
-      <header><b>${esc(o.description || tipo)}</b><small>${dBR(val(o, 'Data') || String(o.created_at || '').slice(0, 10))}${val(o, 'Profissional') ? ' · ' + esc(val(o, 'Profissional')) : ''}</small></header>
+      <header><b>${esc(o.description || tipo)}</b>${urgOc(o) ? '<em class="mu-tl-urg">🚨 a conferir</em>' : ''}${window.anexoSlot ? window.anexoSlot('subitem', o.id) : ''}<small>${dBR(val(o, 'Data') || String(o.created_at || '').slice(0, 10))}${val(o, 'Profissional') ? ' · ' + esc(val(o, 'Profissional')) : ''}</small></header>
       ${o.observacao ? `<p>${esc(o.observacao)}</p>` : ''}
       <small class="mu-tl-meta">${[val(o, 'Tipo') ? '🏷️ ' + esc(val(o, 'Tipo')) : '', val(o, 'Encaminhado para') ? '➡️ ' + esc(val(o, 'Encaminhado para')) : '', val(o, 'Próximo retorno') ? '🔁 retorno ' + dBR(val(o, 'Próximo retorno')) : ''].filter(Boolean).join(' · ')}</small>
       ${pode ? `<div class="mu-tl-act"><button type="button" onclick="mulherOcorrencia('${gid}','${esc(m.id)}','${esc(o.id)}')">✏️ Editar</button>${window.userCanDeleteItems?.() ? `<button type="button" onclick="deleteItem('${esc(o.id)}',true)">🗑️</button>` : ''}</div>` : ''}</div></li>`;
