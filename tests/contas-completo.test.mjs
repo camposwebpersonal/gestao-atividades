@@ -111,4 +111,32 @@ assert.ok(dm.filtros.some(f => f.rot === 'Local' && f.val === 'USF (todas as 2 u
 assert.deepEqual(CC.dados(base).porTipo.map(x => [x.tipo, x.nPredios]), [['Luz', 2], ['Água', 2], ['Internet', 1]], 'resumo por tipo com o nº de prédios');
 assert.deepEqual(CC.lerPedido('relatório completo das contas de março de 2026', '2026-12-23').mes, 3);
 assert.equal(CC.lerPedido('relatório completo das contas da usf 13 de maio', '2026-12-23').mes, undefined, '"13 de maio" é nome de lugar');
+// 💬 perguntas livres de valor (Ricardo, 23/12/2026) e relatório de qualquer período
+{ const H = '2026-12-23';
+  assert.deepEqual(CC.lerPergunta('Pepe me diga qual o valor do aluguel da casa da juventude?', H), {tipo: 'Aluguel', termos: ['casa', 'juventude']});
+  assert.deepEqual(CC.lerPergunta('Pepe, qual o valor da luz do mês de agosto de 2026 do conselho tutelar de Sertânia?', H), {tipo: 'Luz', mes: 8, ano: '2026', termos: ['conselho', 'tutelar', 'sertania']});
+  assert.equal(CC.lerPergunta('qual o relógio do mercado público', H), null, 'pergunta de ficha não é de valor');
+  assert.equal(CC.lerPergunta('relatório completo das contas de luz', H), null, 'pedido de relatório não é pergunta de valor');
+  const o = {secs, items, subitems, contas, hoje: H};
+  let r = CC.responder(o, CC.lerPergunta('qual o valor da luz da escola presidente vargas?', H));
+  assert.match(r.texto, /Luz de ESCOLA MUNICIPAL PRESIDENTE VARGAS \(EDUCAÇÃO\): a última lançada é de janeiro\/2026: R\$ 150,50 em 2 contas/, r.texto);
+  r = CC.responder(o, CC.lerPergunta('quanto foi a água da usf henrique dias em novembro de 2026', H));
+  assert.match(r.texto, /Água de USF HENRIQUE DIAS \(SAÚDE\) em novembro\/2026: R\$ 20,00, a pagar, vence em 28\/12\/2026/);
+  r = CC.responder(o, CC.lerPergunta('qual o valor da luz da presidente vargas em maio de 2026', H));
+  assert.match(r.texto, /não achei a de maio\/2026; a mais recente antes disso é de janeiro\/2026/);
+  r = CC.responder(o, CC.lerPergunta('qual o valor do seguro do ônibus', H));
+  assert.match(r.texto, /Seguro de ÔNIBUS \(EDUCAÇÃO\).*R\$ 5\.000,00, vencida em 01\/01\/2026, ainda não paga/, 'seguros entram nas perguntas');
+  r = CC.responder(o, CC.lerPergunta('qual o valor da luz da educação em janeiro de 2026', H));
+  assert.match(r.texto, /Luz da EDUCAÇÃO em janeiro\/2026: R\$ 150,50 em 2 contas de 1 local/, 'secretaria dita sozinha = total da secretaria');
+  assert.equal(CC.responder(o, CC.lerPergunta('qual o valor da luz do castelo encantado', H)), null, 'lugar que não existe: segue para os outros caminhos');
+  const pp = CC.lerPedido('pepe me dê o relatório dos dias 22 de Agosto a 14 de outubro de 2026 dos gastos de luz dá secretaria municipal de Saúde', H);
+  assert.deepEqual([pp.de, pp.ate, pp.tipo, pp.ano], ['2026-08-22', '2026-10-14', 'Luz', '2026']);
+  assert.deepEqual(CC.lerIntervalo(' contas de 01 09 2026 a 30 09 2026 ', H), {de: '2026-09-01', ate: '2026-09-30'});
+  assert.deepEqual(CC.lerIntervalo(' de agosto a outubro de 2026 ', H), {de: '2026-08-01', ate: '2026-10-31'});
+  const dp = CC.dados({...o, ...pp});
+  assert.equal(dp.sec, 'SAÚDE'); assert.ok(dp.filtros.some(f => f.rot === 'Período' && f.val === '22/08/2026 a 14/10/2026'));
+  assert.match(CC.situacao(dp).titulo, /de 22\/08\/2026 a 14\/10\/2026/);
+  assert.match(CC.nomeArquivo(dp), /^RELATORIO-COMPLETO-DE-CONTAS-22-08-2026-A-14-10-2026-SAUDE-LUZ\.pdf$/);
+  let e2 = entender('relatório de 22 de agosto a 14 de outubro de 2026 dos gastos de luz da secretaria de saúde em pdf', G, false, NOW);
+  assert.deepEqual([e2.acao, e2.fmt, e2.sel.f.completo.de, e2.sel.f.completo.ate], ['pronto', 'p', '2026-08-22', '2026-10-14'], 'Telegram: período vai para o relatório completo'); }
 console.log('contas-completo: ok');

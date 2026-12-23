@@ -63,6 +63,10 @@ export function entender(texto, now = Date.now()) {
   // 📍 Cuidado por bairro da Secretaria da Mulher (23/12/2026): "atendimentos da mulher por bairro", "mapa do cuidado em pdf".
   const mulherBairro = W.mbPepeLer?.(texto);
   if (mulherBairro) return {texto, per, f, fmt: mulherBairro.pdf ? 'p' : fmt, alvo: null, contas: false, mulherBairro, palavras: palavrasChave(texto)};
+  // 💬 Pergunta de valor (23/12/2026): "qual o valor do aluguel da casa da juventude?", "luz de agosto de 2026 do conselho tutelar".
+  const pq = gruposCompleto().length && W.contasCompleto.lerPergunta ? W.contasCompleto.lerPergunta(texto, hoje()) : null;
+  if (pq) { const gs = gruposCompleto(), r = W.contasCompleto.responder({secs: gs, gids: gs.map(g => g.id), items: S().items || [], subitems: S().subitems || [], contas: S().contas || [], hoje: hoje()}, pq);
+    if (r) return {texto, per, f, fmt, alvo: null, contas: false, valorConta: {q: pq, r}, palavras: palavrasChave(texto)}; }
   // 📊 Relatório completo (23/12/2026): "relatório completo das contas", "relatório geral das contas pagas e a pagar de 2025 da saúde".
   const completo = gruposCompleto().length ? W.contasCompleto.lerPedido(texto, hoje()) : null;
   if (completo) return {texto, per, f, fmt, alvo: null, contas: false, completo, palavras: palavrasChave(texto)};
@@ -254,6 +258,7 @@ export function responder(texto) {
   const p = entender(texto);
   if (!p) return null;
   if (p.mulherBairro) return mulherBairroRel(p);
+  if (p.valorConta) return valorContaRel(p);
   if (p.completo) return completoRel(p);
   if (p.fichas) return fichasRel(p);
   if (p.contas) return contasRel(p);
@@ -759,13 +764,25 @@ function mulherBairroPdf(k, api) {
   const nome = p.q.bairro ? 'MULHER-BAIRRO-' + p.q.bairro : 'MULHER-CUIDADO-POR-BAIRRO';
   return entregar(api, 'cuidado por bairro', () => capturarCom(() => W.mbPdfLista(p.d.lista, {filtros: p.d.filtros, detalhe: !!p.q.bairro || p.d.lista.length <= 80, nome})), `<button type="button" class="ajr-btn" data-rel="mbpdf" data-k="${k}">🔁 Tentar de novo</button>`, 'na Secretaria da Mulher › 📍 Cuidado por bairro');
 }
+/** 💬 "qual o valor do aluguel da casa da juventude?": o valor lançado (último ou do mês pedido), com a situação, e o atalho do relatório. */
+function valorContaRel(p) {
+  const {q, r} = p.valorConta;
+  const linhas = String(r.texto || '').split('\n').filter(Boolean);
+  const pedRel = q.tipo || q.termos.length ? `relatório completo das contas${q.tipo ? ' de ' + q.tipo.toLowerCase() : ''}${r.sec ? ' da ' + r.sec.toLowerCase() : ' de ' + q.termos.join(' ')}${q.mes ? ' de ' + W.contasCompleto.MESES[q.mes - 1].toLowerCase() : ''}${q.ano ? ' de ' + q.ano : ''}` : '';
+  const html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">💬</span><div><small>CONTROLE DE CONTAS</small><h4>${esc(r.ok === false ? 'Achei mais de um lugar' : 'O valor lançado')}</h4></div></div>
+    <ul class="ajr-rel-list">${linhas.map(l => `<li><span>${esc(l)}</span></li>`).join('')}</ul>
+    ${r.muitos ? `<div class="ajr-quick">${r.muitos.slice(0, 6).map(n => `<button type="button" class="ajr-chip" data-rel="pergunta" data-q="${esc(`${p.texto} ${n}`.slice(0, 200))}">📍 ${esc(n)}</button>`).join('')}</div>` : ''}
+    ${pedRel ? `<div class="ajr-actions"><button type="button" class="ajr-btn soft" data-rel="pergunta" data-q="${esc(pedRel)}">📊 Relatório completo disso</button></div>` : ''}
+    <p class="ajr-small ajr-rel-dica">Pergunte assim: <b>“qual o valor da luz de agosto de 2026 do conselho tutelar?”</b> ou <b>“relatório de 22 de agosto a 14 de outubro de 2026 da luz da saúde”</b>.</p></div>`;
+  return {html, after: null};
+}
 function completoRel(p) {
   const CC = W.contasCompleto, gs = gruposCompleto(), q = p.completo;
-  const o = {secs: gs, gids: gs.map(g => g.id), items: S().items || [], subitems: S().subitems || [], contas: S().contas || [], hoje: hoje(), ano: q.ano, mes: q.mes, tipo: q.tipo, sit: q.sit, secBusca: q.secBusca};
+  const o = {secs: gs, gids: gs.map(g => g.id), items: S().items || [], subitems: S().subitems || [], contas: S().contas || [], hoje: hoje(), ano: q.ano, mes: q.mes, de: q.de, ate: q.ate, tipo: q.tipo, sit: q.sit, secBusca: q.secBusca};
   const d = CC.dados(o), s = CC.situacao(d), t = d.tot, falta = t.apagar + t.vencido, pct = t.total ? Math.round(t.pago / t.total * 100) : 0;
   const k = guardar({completo: true, o: {...o, sec: d.sec, secBusca: ''}, gid: gs[0]?.id});
   const outros = d.anos.filter(a => a !== d.ano).slice(0, 3).map(a => `<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="${esc(`relatório completo das contas de ${a}`)}">📅 ${esc(a)}</button>`).join('');
-  const html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">📊</span><div><small>RELATÓRIO COMPLETO DE CONTAS · ${esc(d.ano)}</small><h4>${esc(s.titulo)}</h4><p>${esc(CC.filtrosTxt(d))}</p></div></div>
+  const html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">📊</span><div><small>RELATÓRIO COMPLETO DE CONTAS · ${esc(d.de || d.ate ? `${CC.br(d.de) || 'início'} a ${CC.br(d.ate) || CC.br(d.hoje)}` : d.ano)}</small><h4>${esc(s.titulo)}</h4><p>${esc(CC.filtrosTxt(d))}</p></div></div>
     ${d.secNaoAchada ? `<p class="ajr-small">Não achei a secretaria “${esc(d.secNaoAchada)}”; mostrei todas.</p>` : ''}
     <p class="ajr-rel-frase">${esc(s.frase)}</p>
     ${t.qtd ? `<div class="ajr-kpis">${kpiR(real(t.total), 'no ano', 'blue')}${kpiR(real(t.pago), 'pago', 'green')}${kpiR(real(falta), 'a pagar', falta > 0.004 ? 'amber' : 'green')}${kpiR(String(d.nPredios), 'prédios', 'blue')}</div>

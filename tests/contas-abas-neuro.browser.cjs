@@ -83,7 +83,7 @@ const conta = (id, local, mes, valor, pago, venc) => row({id, atividade_id: 'ccx
     for (const piece of ['VENCIMENTOS', 'conta(s) vencida(s)', 'Vencidas · 2 conta(s)', 'HOSPITAL MARIA ALICE', 'Vencem esta semana', 'Página 1 de']) assert.ok(vt.includes(piece), 'faltou no PDF de vencimentos: ' + piece);
     assert.match(v.name, /^VENCIMENTOS-/);
   }
-  await page.click('.ccv-group.is-late .ccv-row:first-child .ccv-pay');
+  await page.locator('.ccv-group.is-late .ccv-row', {hasText: 'HOSPITAL'}).first().locator('.ccv-pay').click();
   await page.waitForFunction(() => window.S.contas.find(c => c.id === 'k4')?.pago === true);
   const k4 = await page.evaluate(() => window.S.contas.find(c => c.id === 'k4'));
   assert.ok(k4.data_pagamento, 'data de pagamento preenchida ao marcar como paga');

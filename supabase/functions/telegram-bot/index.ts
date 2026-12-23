@@ -19,6 +19,7 @@ import {pedePlano, lerPedidoPlano, acharPlano, textoAnoSemPlano, filtrarPlano, r
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
 import {FL, interpretar, fichaPeloNome, ehContasDePredios, montarFichas, contasDosLocais} from './fichas.ts';
+import {ehPerguntaDeValor, respostaDeValor} from './completo.ts';
 import {perguntaDeTela, textoTela} from './telas.ts';
 import {pedeVeiculo, lerPedidoVeiculo, ehGrupoVeiculo, saidasVeiculo, filtrosVeiculo, textoVeiculo, cbVeiculo, cbAgendaVeiculo, cbRoteiroVeiculo, lerCbVeiculo, textoAgendaVisitas, roteiroVeiculo, filtrosRoteiro, textoRoteiro, type PedidoVeiculo} from './veiculo.ts';
 import {pedeAcoes, lerPedidoAcoes, ehGrupoAcoes, eventosAcoes, filtrosAcoes, textoAcoes, cbAcoes, lerCbAcoes, type PedidoAcoes} from './acoes.ts';
@@ -933,6 +934,8 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
   if (!st.await && !esperaLancar && txt && !txt.startsWith('/') && pedeVeiculo(txt) && !ehPedidoDeLancamento(txt)) return veiculoMulher(chat, null, dest, lerPedidoVeiculo(txt));
   // "atendimentos da mulher por bairro", "mulheres do bairro Centro", "mapa do cuidado em pdf": o cuidado por bairro (o mesmo do site).
   if (!st.await && !esperaLancar && txt && !txt.startsWith('/') && pedeBairrosMulher(txt) && !ehPedidoDeLancamento(txt)) return bairrosMulher(chat, null, dest, lerPedidoBairrosTg(txt));
+  // 💬 "qual o valor do aluguel da casa da juventude?", "luz de agosto de 2026 do conselho tutelar": o valor lançado (js/contas-completo.js).
+  if (!st.await && !esperaLancar && txt && !txt.startsWith('/') && ehPerguntaDeValor(txt) && !pedeAnexo(txt) && !ehPedidoDeLancamento(txt) && await valorDaConta(chat, dest, txt)) return;
   // "quero todas as informações cadastradas do mercado público": a ficha do local dito pelo nome (js/fichas-locais.js).
   if (!st.await && !esperaLancar && txt && !txt.startsWith('/') && FL.lerNome(txt) && !pedeAnexo(txt) && await tudoSobre(chat, dest, st, txt)) return;
   if (!st.await && ehPergunta(txt) && !pedeAnexo(txt) && !ehPedidoDeLancamento(txt)) return responderPergunta(chat, dest, st, txt);
@@ -1002,6 +1005,16 @@ async function testeAutorizado(req: Request) {
 
 /** Chamado uma vez por dia pelo agendador do banco: avisa o Ricardo quando o espaço do plano grátis passa de 70%.
  *  Pode ser chamado por qualquer um sem risco: só manda mensagem quando o nível sobe ou uma vez por semana, e não devolve dados. */
+/** Responde a pergunta de valor das contas. false = não achei o lugar; a mensagem segue o caminho normal. */
+async function valorDaConta(chat: string, dest: Rec, txt: string): Promise<boolean> {
+  try {
+    const r = await respostaDeValor(db, await meus(dest), txt);
+    if (!r) return false;
+    await send(chat, `💬 <b>Controle de contas</b>\n${esc(r.texto)}\n\n<i>Para o relatório com PDF, peça por exemplo: “relatório de 22 de agosto a 14 de outubro de 2026 da luz da saúde”.</i>`, MENU_KB);
+    await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo: cut(`Valor das contas · ${txt}`, 200), periodo: 'Situação atual', formato: 'q', linhas: r.itens?.length || 0, status: 'enviado', detalhe: null});
+    return true;
+  } catch (e) { console.error('valorDaConta', e); return false; }
+}
 const ehAdmin = async (dest: Rec) => !!dest.user_id && (await db.rpc('pms_bot_user_is_admin', {p_user: String(dest.user_id)})).data === true;
 
 /** Pergunta livre: responde com os números, dentro do que o login de quem pergunta pode ver no site. */

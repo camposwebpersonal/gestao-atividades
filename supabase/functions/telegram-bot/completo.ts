@@ -18,6 +18,14 @@ export function pedidoDeCompleto(txt: string, now = Date.now()): Filtro | null {
 export const ehContasDoCompleto = (g: Grupo) => g.tipo === 'contas' && (CC.ehControle(g) || CC.ehSeguros(g));
 
 const doSite = (r: Rec): Rec => { const e = extraOf(r), out: Rec = {...r, extra_fields: e}; for (const [k, v] of Object.entries(e)) if (out[k] === undefined || out[k] === null) out[k] = v; return out; };
+/** 💬 "qual o valor do aluguel da casa da juventude?": a resposta em texto (a mesma conta do Pepe do site), ou null quando não é pergunta
+ *  de valor ou o lugar não existe entre os que o login vê. */
+export const ehPerguntaDeValor = (txt: string, now = Date.now()) => !!CC.lerPergunta(txt, hojeRecife(now));
+export async function respostaDeValor(db: any, grupos: Grupo[], txt: string, now = Date.now()): Promise<Rec | null> {
+  const q = CC.lerPergunta(txt, hojeRecife(now)), gs = grupos.filter(ehContasDoCompleto);
+  if (!q || !gs.length) return null;
+  return CC.responder({...await lerBase(db, gs), hoje: hojeRecife(now)}, q);
+}
 async function lerBase(db: any, grupos: Grupo[]): Promise<Rec> {
   const gids = grupos.map(g => g.id);
   const cats = await porLotes(gids, l => todas(() => db.from('items').select('id,atividade_id,description,extra_fields').in('atividade_id', l).order('id'), 5000));
@@ -34,7 +42,7 @@ async function lerBase(db: any, grupos: Grupo[]): Promise<Rec> {
 
 export async function montarCompleto(db: any, grupos: Grupo[], p: Periodo, f: Filtro, now = Date.now()): Promise<Relatorio> {
   const q = f.completo || {};
-  const d = CC.dados({...await lerBase(db, grupos), hoje: hojeRecife(now), ano: q.ano, mes: q.mes, tipo: q.tipo, sit: q.sit, sec: q.sec, secBusca: q.secBusca});
+  const d = CC.dados({...await lerBase(db, grupos), hoje: hojeRecife(now), ano: q.ano, mes: q.mes, de: q.de, ate: q.ate, tipo: q.tipo, sit: q.sit, sec: q.sec, secBusca: q.secBusca});
   const s = CC.situacao(d), t = d.tot;
   // uma linha por conta em aberto (vencidas primeiro) e um resumo por secretaria: o texto do bot mostra os dois
   const linhas: Linha[] = d.pendentes.map((x: Rec, i: number) => ({id: 'p' + i, grupo: x.sec, nome: x.predio, criado: x.mes, situacao: x.sit === 'vencida' ? `Vencida há ${x.dias} dia(s)` : 'A pagar',
@@ -42,8 +50,9 @@ export async function montarCompleto(db: any, grupos: Grupo[], p: Periodo, f: Fi
   const grp = d.secs.filter((g: Rec) => g.qtd).sort((a: Rec, b: Rec) => b.total - a.total)
     .map((g: Rec) => ({id: g.nome, name: `${g.nome} · ${reais(g.total)}`, total: g.qtd, concluidos: g.qPago, aguardando: g.qApagar + g.qVenc, atrasados: g.qVenc}));
   const extras = t.qtd ? [`${reais(t.total)} no total`, `${reais(t.pago)} pagos`, ...(t.apagar ? [`${reais(t.apagar)} a pagar`] : []), ...(t.vencido ? [`${reais(t.vencido)} vencidos`] : [])] : [];
-  return {tipo: 'contas', rot: ROT, titulo: `Completo de contas · ${d.ano}${d.sec ? ' · ' + d.sec : ''}`, secretaria: 'Controle de Contas',
-    periodo: {...p, label: `Ano ${d.ano}`, curto: d.ano}, grupos: grp, linhas, colunas: ['Tipo', '', 'Valor', ''], total: t.qtd, concluidos: t.qPago, aguardando: t.qApagar + t.qVenc, atrasados: t.qVenc, andamento: 0,
+  const perRot = d.de || d.ate ? `${CC.br(d.de) || 'início'} a ${CC.br(d.ate) || CC.br(d.hoje)}` : '';
+  return {tipo: 'contas', rot: ROT, titulo: `Completo de contas · ${perRot || d.ano}${d.sec ? ' · ' + d.sec : ''}`, secretaria: 'Controle de Contas',
+    periodo: {...p, label: perRot ? `De ${perRot}` : `Ano ${d.ano}`, curto: perRot || d.ano}, grupos: grp, linhas, colunas: ['Tipo', '', 'Valor', ''], total: t.qtd, concluidos: t.qPago, aguardando: t.qApagar + t.qVenc, atrasados: t.qVenc, andamento: 0,
     antigosConcluidos: 0, cortados: 0, link: SITE, umGrupo: false, extras, semResponsavel: true, semPeriodo: true,
     resumo: `${s.titulo.replace(' ✨', '')}. ${s.frase}${d.secNaoAchada ? ` Não achei a secretaria “${d.secNaoAchada}”; mostrei todas.` : ''}`,
     filtros: d.filtros.filter((x: Rec) => x.rot !== 'Ano').map((x: Rec) => `${x.rot}: ${x.val}`).join(' · '), completo: d};

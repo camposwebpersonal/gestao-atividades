@@ -210,15 +210,17 @@
     return {ano, anos, anoAtual, hoje, mes, de, ate, sec, busca, local, localRot, grupo: grupo ? {key: grupo.key, rot: grupo.rot, n: grupo.ids.length} : null, grupos,
       unidades, secNomes, secNaoAchada, tipo, tipos, sit, filtrado, filtros, tot, porTipo, porMes, secs: secList, pendentes, top, nPredios, nSem, mesMaior, vazio: !tot.qtd};
   }
+  const quandoD = d => d.de || d.ate ? `de ${br(d.de) || 'início'} a ${br(d.ate) || br(d.hoje)}` : `em ${d.ano}`;
   const filtrosTxt = d => d.filtros.map(f => `${f.rot}: ${f.val}`).join(' · ') + ` · Posição em ${br(d.hoje)}`;
   /** Situação em uma frase (tela, PDF e Pepe falam igual). */
   function situacao(d) {
     const t = d.tot, onde = d.sec ? ` da ${d.sec}` : '', tp = d.tipo ? ` de ${d.tipo.toLowerCase()}` : '';
-    if (!t.qtd) return {mood: 'calm', titulo: `Nenhuma conta${tp}${onde} em ${d.ano}`, frase: d.anos.length > 1 ? `Escolha outro ano (${d.anos.filter(a => a !== d.ano).slice(0, 3).join(', ')}) ou tire os filtros.` : 'Assim que as contas forem lançadas, elas aparecem aqui.'};
-    const base = `${plural(t.qtd, 'conta', 'contas')}${tp}${onde} em ${d.ano}, em ${plural(d.nPredios, 'prédio ou lugar', 'prédios e lugares')} de ${plural(d.secs.filter(g => g.qtd).length, 'secretaria', 'secretarias')}: ${money(t.total)}.`;
+    const quando = d.de || d.ate ? `de ${br(d.de) || 'início'} a ${br(d.ate) || br(d.hoje)}` : `em ${d.ano}`;
+    if (!t.qtd) return {mood: 'calm', titulo: `Nenhuma conta${tp}${onde} ${quando}`, frase: d.anos.length > 1 ? `Escolha outro ano (${d.anos.filter(a => a !== d.ano).slice(0, 3).join(', ')}) ou tire os filtros.` : 'Assim que as contas forem lançadas, elas aparecem aqui.'};
+    const base = `${plural(t.qtd, 'conta', 'contas')}${tp}${onde} ${quando}, em ${plural(d.nPredios, 'prédio ou lugar', 'prédios e lugares')} de ${plural(d.secs.filter(g => g.qtd).length, 'secretaria', 'secretarias')}: ${money(t.total)}.`;
     if (t.qVenc) return {mood: 'alert', titulo: `${plural(t.qVenc, 'conta vencida', 'contas vencidas')} · ${money(t.vencido)} em atraso`, frase: `${base} Pagos ${money(t.pago)} (${pctTxt(t.total ? t.pago / t.total * 100 : 0)}); falta pagar ${money(r2(t.apagar + t.vencido))}.`};
     if (t.qApagar) return {mood: 'focus', titulo: `Faltam ${plural(t.qApagar, 'conta', 'contas')} para fechar 100% · ${money(t.apagar)}`, frase: `${base} Pagos ${money(t.pago)} (${pctTxt(t.total ? t.pago / t.total * 100 : 0)}). Nenhuma conta em atraso.`};
-    return {mood: 'done', titulo: `Tudo pago em ${d.ano} ✨`.replace(' ✨', d.sit === 'pago' ? '' : ' ✨'), frase: base};
+    return {mood: 'done', titulo: `Tudo pago ${quando} ✨`.replace(' ✨', d.sit === 'pago' ? '' : ' ✨'), frase: base};
   }
   /** Resumo curto (Pepe). */
   function frase(d) { const s = situacao(d); return `${s.titulo.replace(' ✨', '')}. ${s.frase}`; }
@@ -232,14 +234,41 @@
   const FORA = new Set(('relatorio relatorios completo completos geral gerais anual total totais consolidado detalhado organizado resumo balanco panorama visao levantamento pdf pdfs contas conta faturas fatura gastos gasto despesas ' +
     'todas todos tudo pagas paga pagos a pagar nao pendentes vencidas vencida em aberto por secretaria secretarias predio predios lugar lugares local locais ano anos do da de das dos e o os as no na nos nas com em para pra me manda mande ' +
     'passa passe gera gere quero queria preciso envia envie mostra mostre faz faca ver favor pepe luz agua energia aluguel alugueis internet telefone celpe compesa neoenergia sisar deste desse este esse passado inteiro todo ' +
-    'separado separados organizada organizadas cada mes meses janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro').split(' '));
+    'separado separados organizada organizadas cada mes meses janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro ' +
+    'dia dias ate entre desde partir periodo intervalo diga dize fala informe municipal').split(' '));
   const MES_NOMES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   // "contas de março", "do mês de maio" (mas não "USF 13 de maio": número antes é nome do lugar)
   const RE_MES = new RegExp(`(?<!\\d )(?:do mes de |no mes de |mes de |em |de |do |no )(${MES_NOMES.join('|')})( |$)`);
+  // ── período dito por extenso (Ricardo, 23/12/2026: "relatório dos dias 22 de agosto a 14 de outubro de 2026 dos gastos de luz") ──
+  const ultimoDia = (a, m) => new Date(Date.UTC(+a, m, 0)).getUTCDate();
+  const iso = (a, m, d) => `${a}-${pad(m)}-${pad(Math.min(d, ultimoDia(a, m)))}`;
+  const M_ = `(${MES_NOMES.join('|')})`, A_ = '(?: (?:de )?(20\\d\\d))?';
+  const RE_INTERVALO = [
+    // "22 de agosto a 14 de outubro de 2026", "de 22 de agosto de 2026 até 14 de outubro"
+    [new RegExp(` (\\d{1,2}) (?:de )?${M_}${A_} (?:a|ate|e|ao) (?:o )?(?:dia )?(\\d{1,2}) (?:de )?${M_}${A_} `), x => ({d1: +x[1], m1: MES_NOMES.indexOf(x[2]) + 1, a1: x[3], d2: +x[4], m2: MES_NOMES.indexOf(x[5]) + 1, a2: x[6]})],
+    // "22/08/2026 a 14/10/2026", "22/08 até 14/10"
+    [/ (\d{1,2}) (\d{1,2})(?: (20\d\d))? (?:a|ate|e|ao) (?:o )?(?:dia )?(\d{1,2}) (\d{1,2})(?: (20\d\d))? /, x => ({d1: +x[1], m1: +x[2], a1: x[3], d2: +x[4], m2: +x[5], a2: x[6]})],
+    // "1 a 15 de agosto"
+    [new RegExp(` (\\d{1,2}) (?:a|ate|e|ao) (\\d{1,2}) (?:de )?${M_}${A_} `), x => ({d1: +x[1], m1: MES_NOMES.indexOf(x[3]) + 1, a1: x[4], d2: +x[2], m2: MES_NOMES.indexOf(x[3]) + 1, a2: x[4]})],
+    // "de agosto a outubro de 2026" (meses inteiros)
+    [new RegExp(` (?:de |entre )?${M_}${A_} (?:a|ate|e|ao) ${M_}${A_} `), x => ({d1: 1, m1: MES_NOMES.indexOf(x[1]) + 1, a1: x[2], d2: 31, m2: MES_NOMES.indexOf(x[3]) + 1, a2: x[4]})],
+  ];
+  function lerIntervalo(n, agora) {
+    const ano0 = String(agora).slice(0, 4);
+    for (const [re, f] of RE_INTERVALO) {
+      const x = n.match(re); if (!x) continue;
+      const r = f(x); if (!(r.m1 >= 1 && r.m1 <= 12 && r.m2 >= 1 && r.m2 <= 12 && r.d1 >= 1 && r.d1 <= 31 && r.d2 >= 1 && r.d2 <= 31)) continue;
+      const a2 = r.a2 || r.a1 || (n.match(/ (20\d\d) /) || [])[1] || ano0, a1 = r.a1 || (r.m1 > r.m2 ? String(+a2 - 1) : a2);
+      const de = iso(a1, r.m1, r.d1), ate = iso(a2, r.m2, r.d2);
+      return de <= ate ? {de, ate} : {de: ate, ate: de};
+    }
+    return null;
+  }
   function lerPedido(texto, agora = isoHoje()) {
     const n = ' ' + nl(texto) + ' ';
     if (NAO.test(n) || !RE_CONTA.test(n)) return null;
-    const forte = RE_REL.test(n) || / (por|de cada) (secretarias?|predios?|lugar(es)?) /.test(n);
+    const per = lerIntervalo(n, agora);
+    const forte = RE_REL.test(n) || / (por|de cada) (secretarias?|predios?|lugar(es)?) /.test(n) || (!!per && / (relatorios?|pdfs?|resumos?|levantamentos?|gastos?|contas|despesas?) /.test(n));
     if (!forte && !RE_TUDO.test(n)) return null;
     const ano0 = Number(String(agora).slice(0, 4));
     const m = n.match(/ (20\d\d) /), ano = m ? m[1] : / ano passado /.test(n) ? String(ano0 - 1) : '';
@@ -251,9 +280,112 @@
     const resto = nl(texto).split(' ').filter(w => w.length > 2 && !FORA.has(w) && !/^20\d\d$/.test(w));
     // "contas pagas e a pagar de Henrique Dias" (sem "completo/geral") é o relatório de contas daquele lugar, não o completo
     if (!forte && resto.length) return null;
-    const mm = n.match(RE_MES), mes = mm ? MES_NOMES.indexOf(mm[1]) + 1 : 0;
-    const resto2 = mm ? resto : resto.filter(w => !MES_NOMES.includes(w)).concat(nl(texto).split(' ').filter(w => MES_NOMES.includes(w) && !resto.includes(w)));
-    return {ano, tipo, sit, pdf, ...(mes ? {mes} : {}), secBusca: (mm ? resto : resto2).join(' ').trim()};
+    const mm = per ? null : n.match(RE_MES), mes = mm ? MES_NOMES.indexOf(mm[1]) + 1 : 0;
+    const resto2 = mm || per ? resto : resto.filter(w => !MES_NOMES.includes(w)).concat(nl(texto).split(' ').filter(w => MES_NOMES.includes(w) && !resto.includes(w)));
+    return {ano: per ? per.ate.slice(0, 4) : ano, tipo, sit, pdf, ...(mes ? {mes} : {}), ...(per || {}), secBusca: (mm || per ? resto : resto2).join(' ').trim()};
+  }
+
+
+  // ── pergunta livre de valor (Ricardo, 23/12/2026): "qual o valor do aluguel da casa da juventude?" → o último lançado, com o mês;
+  //    "qual o valor da luz do mês de agosto de 2026 do conselho tutelar de sertânia?" → o daquele mês. Site e Telegram usam o mesmo.
+  const TIPO_Q = [...TIPO_RE, ['Seguro', / (seguros?|apolices?) /], ['Multa', / multas? /]];
+  const RE_PERG = / (qual|quais|quanto|quanta|quantos|valor|valores|custou|custa|ficou|pagamos|paguei|pagou) /;
+  const FORA_Q = new Set([...FORA, ...('qual quais quanto quanta quantos valor valores foi deu custou custa ficou pagamos paguei pagou ultimo ultima ultimos ultimas ' +
+    'lancado lancada lancados lancadas referente sabe saber dizer seria esta estao era tem teve veio mais recente atual conta contas fatura faturas seguro seguros ' +
+    'apolice apolices multa multas me nos voce agora hoje').split(' ')].filter(w => w !== 'dia' && w !== 'dias'));
+  const ICO_T = {Luz: '💡', 'Água': '💧', Aluguel: '🏠', Internet: '🌐', Telefone: '📞', 'Apólice': '📜', Seguro: '🛡️', Multa: '🚨', Outros: '🧾'};
+  const mesRot = am => `${MESES[am.mes].toLowerCase()}/${am.ano}`;
+  function lerPergunta(texto, agora = isoHoje()) {
+    const n = ' ' + nl(texto) + ' ';
+    if (n.length > 240 || !RE_PERG.test(n) || / (relatorios?|pdfs?|planilhas?|imprimir|como|onde|quantas contas) /.test(n)) return null;
+    const tipo = (TIPO_Q.find(([, re]) => re.test(n)) || [''])[0];
+    if (!tipo && !/ (contas?|faturas?) /.test(n)) return null;
+    const mm = n.match(RE_MES), anoM = n.match(/ (20\d\d) /);
+    let mes = mm ? MES_NOMES.indexOf(mm[1]) + 1 : 0, numMes = '';
+    if (!mes) { const x = n.match(/ (\d{1,2}) (20\d\d) /); if (x && +x[1] >= 1 && +x[1] <= 12) { mes = +x[1]; numMes = x[1]; } }
+    const termos = nl(texto).split(' ').filter((w, i, a) => w && !FORA_Q.has(w) && !/^20\d\d$/.test(w) && w !== numMes && (w.length > 2 || /^\d+$/.test(w))
+      && !(mm && w === mm[1]) && !TIPO_Q.some(([, re]) => re.test(` ${w} `)));
+    if (!termos.length || termos.length > 8) return null;
+    return {tipo, ...(mes ? {mes} : {}), ...(anoM ? {ano: anoM[1]} : {}), termos};
+  }
+  const raizQ = w => w.length > 4 ? w.replace(/(oes|ao)$/, 'a').replace(/s$/, '') : w;
+  const pertoQ = (a, b) => { if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
+    let p = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; }
+    return p[b.length] <= 1; };
+  const casaPalavra = (t, ws) => ws.some(w => w === t || raizQ(w) === raizQ(t) || (t.length >= 4 && w.startsWith(t)) || pertoQ(t, w));
+  /** Responde a pergunta com os dados (o = os mesmos de dados()). null = não achei o lugar: o pedido segue para os outros caminhos. */
+  function responder(o, q) {
+    if (!q) return null;
+    const hoje = String(o.hoje || isoHoje()).slice(0, 10);
+    for (const g of [...(o.secs || []), ...(o.gruposCad || [])]) if (g?.id) NOMES_GRUPO.set(g.id, g.name || '');
+    const gids = new Set(o.gids || (o.secs || []).filter(g => ehControle(g) || ehSeguros(g)).map(g => g.id));
+    const items = new Map((o.items || []).map(i => [i.id, i])), cats = new Map((o.items || []).filter(i => gids.has(i.atividade_id)).map(i => [i.id, i]));
+    const predios = [];
+    for (const l of (o.subitems || [])) { const cat = cats.get(l.item_id); if (cat && l.parent_type !== 'subitem') predios.push(predioDe(l, cat, items)); }
+    const ws = p => nl([p.nome, p.lugar].join(' ')).split(' ').filter(w => w.length > 1 && !LIGA.has(w.toUpperCase()));
+    const pontos = p => { const w = ws(p); return q.termos.filter(t => casaPalavra(t, w)).length; };
+    // o nome da secretaria dito sozinho ("da saúde", "da secretaria de educação") é a secretaria inteira, não um prédio com esse nome
+    const secIgual = [...new Set(predios.map(p => p.sec))].find(s => { const sw = nl(s).split(' ').filter(w => !LIGA.has(w.toUpperCase())); return sw.length === q.termos.length && q.termos.every(t => casaPalavra(t, sw)); });
+    let achados = secIgual ? [] : predios.map(p => ({p, n: pontos(p)})).filter(x => x.n === q.termos.length).map(x => x.p);
+    if (!achados.length && q.termos.length >= 3) { const max = Math.max(0, ...predios.map(pontos)); if (max >= q.termos.length - 1) achados = predios.filter(p => pontos(p) === max); }
+    // nenhum prédio: pode ser a secretaria inteira ("qual o valor da luz da saúde em agosto?")
+    let secSo = '';
+    if (!achados.length) {
+      const secs = [...new Set(predios.map(p => p.sec))];
+      secSo = secIgual || secs.find(s => q.termos.every(t => casaPalavra(t, nl(s).split(' ')))) || '';
+      if (!secSo) return null;
+      achados = predios.filter(p => p.sec === secSo);
+    }
+    const ids = new Set(achados.map(p => p.id));
+    const contas = (o.contas || []).filter(c => gids.has(c.atividade_id) && ids.has(String(cv(c, 'subitem_id'))))
+      .map(c => ({c, am: anoMes(c), tipo: String(cv(c, 'tipo') || 'Outros'), valor: r2(cv(c, 'valor') ?? c.valor), id: String(cv(c, 'subitem_id'))})).filter(x => x.am);
+    const k = am => am.ano * 100 + am.mes;
+    const sitTxt = x => { if (isPago(x.c)) { const pg = String(cv(x.c, 'data_pagamento') || '').slice(0, 10); return pg ? `paga em ${br(pg)}` : 'paga'; }
+      const v = String(cv(x.c, 'data_vencimento') || '').slice(0, 10); return v ? (v < hoje ? `vencida em ${br(v)}, ainda não paga` : `a pagar, vence em ${br(v)}`) : 'a pagar'; };
+    const doTipo = q.tipo ? contas.filter(x => norm(x.tipo) === norm(q.tipo)) : contas;
+    const pedidoAm = q.mes ? (() => { const anos = [...new Set(doTipo.filter(x => x.am.mes === q.mes - 1).map(x => +x.am.ano))].sort((a, b) => b - a);
+      return {ano: q.ano || String(anos.find(a => a <= +hoje.slice(0, 4)) || anos[0] || hoje.slice(0, 4)), mes: q.mes - 1}; })() : null;
+    const bloco = (lista, rot) => { // uma resposta por prédio e tipo
+      const out = [];
+      const porPT = new Map(); for (const x of lista) { const kk = x.id + '|' + x.tipo; (porPT.get(kk) || porPT.set(kk, []).get(kk)).push(x); }
+      for (const [kk, xs] of porPT) {
+        const p = achados.find(a => a.id === kk.split('|')[0]), tipo = xs[0].tipo;
+        let alvo = pedidoAm ? xs.filter(x => x.am.ano === String(pedidoAm.ano) && x.am.mes === pedidoAm.mes) : [];
+        let am = pedidoAm, semMes = false;
+        if (!pedidoAm) { const cand = q.ano ? xs.filter(x => x.am.ano === String(q.ano)) : xs; const top = Math.max(...cand.map(x => k(x.am))); alvo = cand.filter(x => k(x.am) === top); am = alvo[0]?.am; }
+        else if (!alvo.length) { semMes = true; const ant = xs.filter(x => k(x.am) <= +pedidoAm.ano * 100 + pedidoAm.mes); const top = Math.max(...(ant.length ? ant : xs).map(x => k(x.am))); alvo = xs.filter(x => k(x.am) === top); am = alvo[0]?.am; }
+        if (!alvo.length) continue;
+        out.push({predio: p.nome, sec: p.sec, tipo, mes: mesRot(am), pedido: pedidoAm ? mesRot({ano: String(pedidoAm.ano), mes: pedidoAm.mes}) : '', semMes, ultimo: !pedidoAm,
+          valor: r2(alvo.reduce((s, x) => s + x.valor, 0)), contas: alvo.map(x => ({valor: x.valor, sit: sitTxt(x), pago: isPago(x.c)}))});
+      }
+      return out.sort((a, b) => a.sec.localeCompare(b.sec, 'pt-BR') || a.predio.localeCompare(b.predio, 'pt-BR') || ordTipo(a.tipo, b.tipo));
+    };
+    const tiposLanc = [...new Set(contas.map(x => x.tipo))].sort(ordTipo);
+    if (secSo) { // total da secretaria no mês pedido (ou no último mês com conta)
+      if (!doTipo.length) return {ok: true, sec: secSo, itens: [], texto: `Não achei conta${q.tipo ? ' de ' + q.tipo.toLowerCase() : ''} lançada na ${secSo}.`};
+      const top = pedidoAm ? +pedidoAm.ano * 100 + pedidoAm.mes : Math.max(...doTipo.map(x => k(x.am)));
+      const xs = doTipo.filter(x => k(x.am) === top), am = {ano: String(Math.floor(top / 100)), mes: top % 100};
+      const tot = r2(xs.reduce((s, x) => s + x.valor, 0)), pagas = xs.filter(x => isPago(x.c)).length, nL = new Set(xs.map(x => x.id)).size;
+      const ic = q.tipo ? ICO_T[q.tipo] || '🧾' : '🧾';
+      const texto = xs.length ? `${ic} ${q.tipo || 'Contas'} da ${secSo} em ${mesRot(am)}: ${money(tot)} em ${plural(xs.length, 'conta', 'contas')} de ${plural(nL, 'local', 'locais')} (${plural(pagas, 'paga', 'pagas')}${xs.length - pagas ? `, ${xs.length - pagas} a pagar` : ''}).`
+        : `Não achei conta${q.tipo ? ' de ' + q.tipo.toLowerCase() : ''} da ${secSo} em ${mesRot(am)}.`;
+      return {ok: true, sec: secSo, itens: [], total: tot, texto};
+    }
+    if (achados.length > 6) return {ok: false, muitos: achados.slice(0, 8).map(p => p.nome), texto: `Achei ${achados.length} lugares com “${q.termos.join(' ')}”. Diga o nome mais completo, por exemplo: ${achados.slice(0, 3).map(p => p.nome).join(', ')}.`};
+    const itens = bloco(doTipo);
+    if (!itens.length) {
+      const nome = achados.map(p => p.nome).join(', ');
+      return {ok: true, itens: [], texto: q.tipo ? `${nome}: não achei conta de ${q.tipo.toLowerCase()} lançada.${tiposLanc.length ? ` Tem lançadas: ${tiposLanc.join(', ')}.` : ''}` : `${nome}: nenhuma conta lançada ainda.`};
+    }
+    const linha = it => {
+      const ic = ICO_T[it.tipo] || '🧾', quem = `${it.predio} (${it.sec})`;
+      const val = it.contas.length > 1 ? `${money(it.valor)} em ${it.contas.length} contas (${it.contas.map(c => `${money(c.valor)}, ${c.sit}`).join('; ')})` : `${money(it.valor)}, ${it.contas[0].sit}`;
+      if (it.semMes) return `${ic} ${it.tipo} de ${quem}: não achei a de ${it.pedido}; a mais recente antes disso é de ${it.mes}: ${val}.`;
+      if (it.ultimo) return `${ic} ${it.tipo} de ${quem}: a última lançada é de ${it.mes}: ${val}.`;
+      return `${ic} ${it.tipo} de ${quem} em ${it.mes}: ${val}.`;
+    };
+    return {ok: true, itens, texto: itens.map(linha).join('\n')};
   }
 
   // ════════════════════════════════════════════ PDF ════════════════════════════════════════════
@@ -263,7 +395,7 @@
   const COR_TIPO = {Luz: [234, 179, 8], 'Água': [14, 165, 233], Aluguel: [139, 92, 246], Internet: [16, 185, 129], Telefone: [20, 184, 166], 'Apólice': [100, 116, 139], Seguro: [100, 116, 139], Multa: [185, 28, 28], Outros: [148, 163, 184]};
   const corTipo = t => COR_TIPO[t] || [100, 116, 139];
   const slug = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const nomeArquivo = d => `RELATORIO-COMPLETO-DE-CONTAS-${d.ano}${d.mes ? '-' + pad(d.mes) : ''}${d.sec ? '-' + slug(d.sec) : ''}${d.local ? '-' + slug(d.grupo ? d.grupo.rot : d.localRot) : ''}${d.tipo ? '-' + slug(d.tipo) : ''}${d.sit ? '-' + slug({pago: 'pagas', apagar: 'a pagar', vencida: 'vencidas'}[d.sit]) : ''}.pdf`;
+  const nomeArquivo = d => `RELATORIO-COMPLETO-DE-CONTAS-${d.de || d.ate ? `${(d.de || d.ano + '-01-01').split('-').reverse().join('-')}-A-${(d.ate || d.hoje).split('-').reverse().join('-')}` : d.ano}${d.mes ? '-' + pad(d.mes) : ''}${d.sec ? '-' + slug(d.sec) : ''}${d.local ? '-' + slug(d.grupo ? d.grupo.rot : d.localRot) : ''}${d.tipo ? '-' + slug(d.tipo) : ''}${d.sit ? '-' + slug({pago: 'pagas', apagar: 'a pagar', vencida: 'vencidas'}[d.sit]) : ''}.pdf`;
 
   async function pdf(d, opts = {}) {
     const JS = W.jspdf?.jsPDF, P = W.ccnPdf;
@@ -271,7 +403,7 @@
     const doc = new JS({orientation: 'landscape', unit: 'mm', format: 'a4'}); (W.safePdf || (x => x))(doc);
     const Wd = 297, H = 210, mx = 10, w = Wd - mx * 2, fim = H - 13;
     let logo = opts.logo || null; if (!logo) { try { logo = await W.loadB64?.('img/logo_sertania.png', 'png', 120); } catch (_) { /* sem logo */ } }
-    const titulo = `RELATÓRIO COMPLETO DE CONTAS · ANO ${d.ano}${d.mes ? ' · ' + MESES[d.mes - 1].toUpperCase() : ''}${d.sec ? ' · ' + d.sec : ''}${d.localRot ? ' · ' + d.localRot.toUpperCase() : ''}`;
+    const titulo = `RELATÓRIO COMPLETO DE CONTAS · ${d.de || d.ate ? `DE ${br(d.de) || 'INÍCIO'} A ${br(d.ate) || br(d.hoje)}` : 'ANO ' + d.ano}${d.mes ? ' · ' + MESES[d.mes - 1].toUpperCase() : ''}${d.sec ? ' · ' + d.sec : ''}${d.localRot ? ' · ' + d.localRot.toUpperCase() : ''}`;
     const comCab = new Set(), pagina = () => doc.internal.getCurrentPageInfo().pageNumber;
     const header = () => { comCab.add(pagina()); return P.header(doc, {W: Wd, title: titulo, sub: 'Filtros aplicados: ' + filtrosTxt(d), logo, tipo: 'RELATÓRIO DE CONTAS'}); };
     const cabSeFaltar = () => { if (!comCab.has(pagina())) header(); };
@@ -309,7 +441,7 @@
     y = P.progress(doc, {x: mx, y, w, pct: pctPago}) + 1;
     if (d.vazio) {
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...C.muted);
-      doc.text(`Nenhuma conta encontrada em ${d.ano} com esses filtros.`, mx, y + 6);
+      doc.text(`Nenhuma conta encontrada ${quandoD(d)} com esses filtros.`, mx, y + 6);
       P.footer(doc, {W: Wd, H}); doc.save(nomeArquivo(d)); return;
     }
 
@@ -374,7 +506,7 @@
     secao(3, 'A pagar e vencidas', pend.length ? `${plural(pend.length, 'conta', 'contas')} · ${money(pend.reduce((a, x) => a + x.valor, 0))} · por secretaria › prédio › tipo de conta › mês` : 'nenhuma conta em aberto');
     if (!pend.length) {
       doc.setFillColor(236, 253, 245); doc.roundedRect(mx, y - 1, w, 8, 1.5, 1.5, 'F');
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(8.6); doc.setTextColor(...C.green); doc.text(d.sit === 'pago' ? 'Este relatório mostra só as contas pagas.' : `Tudo pago: nenhuma conta a pagar em ${d.ano}.`, mx + 3, y + 4);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8.6); doc.setTextColor(...C.green); doc.text(d.sit === 'pago' ? 'Este relatório mostra só as contas pagas.' : `Tudo pago: nenhuma conta a pagar ${quandoD(d)}.`, mx + 3, y + 4);
       y += 11;
     } else {
       // SECRETARIA (faixa escura com o total) › LOCAL (faixa clara com o total) › contas por tipo e mês
@@ -409,7 +541,7 @@
     } else if (d.top.length > 1) {
       const maxTop = Math.max(...d.top.map(p => p.total), 1);
       garante(22 + d.top.length * 6.4);
-      secao(4, `Os ${d.top.length} prédios e lugares que mais gastaram em ${d.ano}, por secretaria`, `juntos: ${money(d.top.reduce((a, p) => a + p.total, 0))} (${pctTxt(t.total ? d.top.reduce((a, p) => a + p.total, 0) / t.total * 100 : 0)} do total)`);
+      secao(4, `Os ${d.top.length} prédios e lugares que mais gastaram ${quandoD(d)}, por secretaria`, `juntos: ${money(d.top.reduce((a, p) => a + p.total, 0))} (${pctTxt(t.total ? d.top.reduce((a, p) => a + p.total, 0) / t.total * 100 : 0)} do total)`);
       const body = [], meta = [];
       for (const gs of agrupaSL(d.top, p => p.sec, p => p.id)) {
         body.push([{content: `SECRETARIA: ${gs.k}`, colSpan: 4}, {content: `${plural(gs.itens.length, 'prédio', 'prédios')} na lista  ·  ${money(gs.total)}`, colSpan: 3}]); meta.push({t: 'sec'});
@@ -567,7 +699,7 @@
     }
     return doc.autoTable(monta(body, mapa, null));
   }
-  const API = {autoTableSemOrfao, escopo, ehSeguros, dados, situacao, frase, filtrosTxt, lerPedido, pdf, nomeArquivo, ehControle, money, pctTxt, br, MES3, MESES, SIT, corTipo, plural, predioDe, familias, familiaDe, dataRef, anoMes, isPago, ordTipo};
+  const API = {autoTableSemOrfao, escopo, ehSeguros, lerPergunta, responder, lerIntervalo, dados, situacao, frase, filtrosTxt, lerPedido, pdf, nomeArquivo, ehControle, money, pctTxt, br, MES3, MESES, SIT, corTipo, plural, predioDe, familias, familiaDe, dataRef, anoMes, isPago, ordTipo};
   if (typeof window !== 'undefined') window.contasCompleto = API;
   globalThis.__contasCompleto = API; // o Pepe do Telegram importa este arquivo direto (supabase/functions/telegram-bot/completo.ts)
 })();
