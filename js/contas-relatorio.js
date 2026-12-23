@@ -331,7 +331,9 @@
     let y = header();
     const pend = d.tot.total - d.tot.pago, pct = d.tot.total ? d.tot.pago / d.tot.total * 100 : 0;
     const qPago = d.list.reduce((s, g) => s + g.com.reduce((a, l) => a + l.rows.filter(isPago).length, 0), 0);
-    y = P.situation(doc, {x: mx, y, w: W - mx * 2, ...P.mood({total: d.tot.total, pago: d.tot.pago, qtd: d.tot.qtd, qtdPago: qPago}, money)});
+    const hojeIso = new Date().toLocaleDateString('en-CA', {timeZone: 'America/Recife'});
+    const venc = d.list.flatMap(g => g.com.flatMap(l => l.rows)).filter(r => !isPago(r) && r.data_vencimento && String(r.data_vencimento).slice(0, 10) < hojeIso);
+    y = P.situation(doc, {x: mx, y, w: W - mx * 2, ...P.mood({total: d.tot.total, pago: d.tot.pago, qtd: d.tot.qtd, qtdPago: qPago, vencidas: venc.length, totVencido: venc.reduce((s2, r) => s2 + (Number(r.valor) || 0), 0)}, money)});
     y = P.progress(doc, {x: mx, y, w: W - mx * 2, pct}) + 1;
     // resumo por TIPO DE CONTA e por SECRETARIA (lado a lado), no lugar das fichas soltas
     {
