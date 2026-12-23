@@ -1,0 +1,88 @@
+// 📊 Relatório completo de contas (js/contas-completo.js): dados, leitura do pedido e o Pepe do Telegram.
+import assert from 'node:assert/strict';
+import '../js/contas-completo.js';
+import {entender, frase} from '../supabase/functions/telegram-bot/relatorio.ts';
+const CC = globalThis.__contasCompleto;
+
+const secs = [{id: 'gc', name: 'CONTROLE DE CONTAS'}, {id: 'gs', name: 'SEGUROS'}];
+const items = [{id: 'cE', atividade_id: 'gc', description: 'ESCOLAS'}, {id: 'cS', atividade_id: 'gc', description: 'SECRETARIAS'}, {id: 'cF', atividade_id: 'gs', description: 'FROTA'},
+  {id: 'k1', atividade_id: 'cad', description: 'ESCOLA MUNICIPAL PRESIDENTE VARGAS', extra_fields: {'Unidade Vinculada': 'EDUCAÇÃO', 'Conta Contrato': '22143'}},
+  {id: 'k2', atividade_id: 'cad', description: 'USF HENRIQUE DIAS', extra_fields: {'Unidade Vinculada': 'SAÚDE', 'Distrito / Povoado / Sitio / Vila': 'HENRIQUE DIAS'}}];
+const subitems = [
+  {id: 'l1', item_id: 'cE', parent_type: 'item', description: 'antigo', extra_fields: {cadastro_id: 'k1', 'Número Do Relógio Da Neoenergia': 'A20N1'}},
+  {id: 'l2', item_id: 'cS', parent_type: 'item', description: 'USF H DIAS', extra_fields: {cadastro_id: 'k2'}},
+  {id: 'l3', item_id: 'cS', parent_type: 'item', description: 'ILUMINAÇÃO PÚBLICA', extra_fields: {agrupador: true, 'Unidade Vinculada': 'INFRAESTRUTURA'}},
+  {id: 'l4', item_id: 'cS', parent_type: 'item', description: 'PRAÇA SEM CONTA', extra_fields: {'Unidade Vinculada': 'INFRAESTRUTURA'}},
+  {id: 'l5', item_id: 'cE', parent_type: 'item', description: 'CRECHE SEM SECRETARIA', extra_fields: {}},
+  {id: 'v1', item_id: 'cF', parent_type: 'item', description: 'ÔNIBUS', extra_fields: {}}];
+const c = (id, sub, mes, tipo, valor, pago, venc, extra = {}) => ({id, atividade_id: sub === 'v1' ? 'gs' : 'gc', valor, extra_fields: {subitem_id: sub, mes_ano: mes, tipo, pago, data_vencimento: venc, ...extra}});
+const contas = [
+  c('a', 'l1', '01/2026', 'Luz', 100, true, '2026-01-20'), c('b', 'l1', '01/2026', 'Luz', 50.5, false, '2026-02-10'), c('b2', 'l1', '02/2026', 'Água', 30, true, '2026-02-20'),
+  c('d', 'l2', '11/2026', 'Água', 20, false, '2026-12-28'), c('e', 'l3', '03/2026', 'Luz', 1000, true, '2026-03-30'), c('f', 'l1', '05/2025', 'Luz', 999, true, '2025-05-20'),
+  c('g', 'v1', '01/2026', 'Seguro', 5000, false, '2026-01-01'),
+  // registro gravado como texto (como no banco antigo): também conta
+  {id: 'h', atividade_id: 'gc', valor: 12, extra_fields: JSON.stringify({subitem_id: 'l5', mes_ano: '12/2026', tipo: 'Internet', pago: true})},
+];
+const base = {secs, items, subitems, contas, hoje: '2026-12-23'};
+let d = CC.dados(base);
+assert.equal(d.ano, '2026', 'abre no ano de hoje');
+assert.deepEqual(d.anos, ['2026', '2025']);
+assert.equal(d.tot.qtd, 6, 'só o ano escolhido e só os controles de prédios (seguros ficam de fora)');
+assert.equal(d.tot.total, 1212.5);
+assert.deepEqual([d.tot.pago, d.tot.apagar, d.tot.vencido, d.tot.qVenc], [1142, 20, 50.5, 1]);
+// secretaria = "Unidade Vinculada" do cadastro (ou do registro); sem ela, a categoria; nome do cadastro vale
+assert.deepEqual(d.secs.map(g => [g.n, g.nome, g.qtd]), [[1, 'EDUCAÇÃO', 3], [2, 'ESCOLAS', 1], [3, 'INFRAESTRUTURA', 1], [4, 'SAÚDE', 1]]);
+const edu = d.secs[0], vargas = edu.predios[0];
+assert.equal(vargas.nome, 'ESCOLA MUNICIPAL PRESIDENTE VARGAS');
+assert.deepEqual([vargas.contrato, vargas.relogio], ['22143', 'A20N1']);
+assert.deepEqual(vargas.tipos.map(t => t.tipo), ['Luz', 'Água'], 'tipos na ordem de sempre');
+const luzJan = vargas.tipos[0].meses[0];
+assert.deepEqual([luzJan.v, luzJan.sit, luzJan.qtd], [150.5, 'vencida', 2], 'duas contas no mês: soma e a pior situação');
+assert.equal(vargas.tipos[0].meses[1], null);
+assert.equal(d.secs.find(g => g.nome === 'INFRAESTRUTURA').semConta.join(), 'PRAÇA SEM CONTA');
+assert.ok(d.secs.find(g => g.nome === 'INFRAESTRUTURA').predios[0].resumo, 'registro-resumo (sem cadastro) marcado');
+assert.equal(d.porMes[0].total, 150.5); assert.equal(d.porMes[2].total, 1000);
+assert.equal(d.mesMaior.mes, 2);
+assert.deepEqual(d.pendentes.map(x => [x.predio, x.sit]), [['ESCOLA MUNICIPAL PRESIDENTE VARGAS', 'vencida'], ['USF HENRIQUE DIAS', 'apagar']], 'vencidas primeiro');
+assert.equal(d.pendentes[0].dias, 316);
+assert.equal(d.top[0].nome, 'ILUMINAÇÃO PÚBLICA');
+assert.match(CC.filtrosTxt(d), /^Ano: 2026 · Secretaria: Todas · Tipo de conta: Todos · Situação: Pagas e a pagar · Posição em 23\/12\/2026$/);
+assert.equal(CC.situacao(d).mood, 'alert');
+// filtros
+d = CC.dados({...base, ano: '2025'}); assert.equal(d.tot.total, 999);
+d = CC.dados({...base, sit: 'pago'}); assert.equal(d.tot.qtd, 4); assert.ok(!d.pendentes.length);
+d = CC.dados({...base, sit: 'apagar'}); assert.equal(d.tot.qtd, 2);
+d = CC.dados({...base, sit: 'vencida'}); assert.equal(d.tot.qtd, 1);
+d = CC.dados({...base, tipo: 'agua'}); assert.deepEqual([d.tipo, d.tot.qtd], ['Água', 2]);
+d = CC.dados({...base, secBusca: 'saude'}); assert.deepEqual([d.sec, d.tot.qtd, d.secs.length], ['SAÚDE', 1, 1]);
+d = CC.dados({...base, secBusca: 'henrique dias'}); assert.deepEqual([d.sec, d.busca, d.tot.qtd], ['', 'henrique dias', 1], 'não é secretaria: vira o prédio/lugar');
+d = CC.dados({...base, secBusca: 'xyzzy'}); assert.equal(d.secNaoAchada, 'xyzzy'); assert.equal(d.tot.qtd, 6);
+d = CC.dados({...base, ano: '2024'}); assert.ok(d.vazio); assert.equal(CC.situacao(d).mood, 'calm');
+assert.equal(CC.nomeArquivo(CC.dados({...base, secBusca: 'saude', sit: 'apagar'})), 'RELATORIO-COMPLETO-DE-CONTAS-2026-SAUDE-A-PAGAR.pdf');
+
+// leitura do pedido
+const L = t => CC.lerPedido(t, '2026-12-23');
+assert.deepEqual(L('relatório completo das contas'), {ano: '', tipo: '', sit: '', pdf: false, secBusca: ''});
+assert.deepEqual(L('Pepe me manda o relatório completo das contas pagas e a pagar de 2025 em PDF'), {ano: '2025', tipo: '', sit: '', pdf: true, secBusca: ''});
+assert.equal(L('relatório geral das contas de luz da saúde').tipo, 'Luz');
+assert.equal(L('relatório geral das contas de luz da saúde').secBusca, 'saude');
+assert.equal(L('relatório completo das contas a pagar').sit, 'apagar');
+assert.equal(L('relatório completo das contas vencidas').sit, 'vencida');
+assert.equal(L('relatório anual das contas do ano passado').ano, '2025');
+assert.equal(L('contas por secretaria').ano, '');
+assert.ok(L('todas as contas pagas e a pagar'), 'sem lugar: o completo');
+for (const t of ['relatório das contas pagas e a pagar de Henrique Dias', 'contas de luz vencidas', 'relógios da Celpe', 'fichas dos locais', 'relatório completo de saneamento',
+  'como faço o relatório completo das contas', 'seguros vencidos', 'relatório completo das multas']) assert.equal(L(t), null, t);
+
+// Pepe do Telegram: vai direto para o relatório completo, com texto e PDF
+const G = [{id: 'gc', name: 'CONTROLE DE CONTAS', secId: 'mod:contas', secName: 'Controle de Contas', modulo: 'contas', tipo: 'contas'},
+  {id: 'gs', name: 'SEGUROS', secId: 'mod:contas', secName: 'Controle de Contas', modulo: 'contas', tipo: 'contas'}];
+const NOW = Date.parse('2026-12-23T12:00:00Z');
+let e = entender('relatório completo das contas', G, false, NOW);
+assert.deepEqual([e.acao, e.sel.grp, e.sel.per, e.fmt, !!e.sel.f.completo], ['pronto', 'gc', 'tudo', 'a', true]);
+e = entender('relatório completo das contas de 2025 só em pdf', G, false, NOW);
+assert.deepEqual([e.fmt, e.sel.f.completo.ano], ['p', '2025']);
+e = entender('relatório das contas pagas e a pagar de Henrique Dias', G, false, NOW);
+assert.equal(e.sel.f?.completo, undefined, 'lugar dito sem "completo": relatório de contas de sempre');
+assert.equal(frase({completo: {}, resumo: 'X'}), 'X');
+console.log('contas-completo: ok');

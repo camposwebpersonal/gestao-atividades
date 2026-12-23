@@ -11,7 +11,7 @@
    6. Ver por 🏢 Local (agrupado por setor) ou 📋 Lista. Toque no local → página do local com a
       "linha do ano" (12 bolinhas por tipo: verde paga, âmbar a pagar, vermelha vencida). Toque na conta →
       ficha embaixo só com o que está preenchido, comprovante e as ações (Pagar, Editar, Excluir).
-   7. "Mais ferramentas": Vencimentos, Relatório por secretaria, Cadastro dos locais, PDF e a tela completa antiga.
+   7. "Mais ferramentas": 📊 Relatório completo (também no topo), Vencimentos, Relatório por secretaria, Cadastro dos locais, PDF e a tela completa antiga.
    Nada aqui grava dados: as ações usam as mesmas funções da tela antiga (ccPagarRapido, ccLancar,
    ccOpenLancamentoModal, ccDeleteLancamento, ccOpenLocalModal) e o PDF usa W.ccProcurarPdf. */
 (function(){
@@ -282,6 +282,7 @@
           <p class="cs-frase">${e(frase)}</p>
           <div class="cs-hero-acts">
             <button type="button" class="cs-lancar" data-cs="lancar">＋ Lançar conta</button>
+            ${W.ccCompletoHtml ? '<button type="button" class="cs-ver-venc cs-rel-completo" data-cs="rel-completo">📊 Relatório completo</button>' : ''}
             ${vencidas.length && st.sit !== 'vencida' ? '<button type="button" class="cs-ver-venc" data-cs="sit" data-v="vencida">Ver as vencidas</button>' : ''}
           </div>
           ${outros.length ? `<span class="cs-outros">Também: ${outros.map(g => `<button type="button" data-cs="outro-controle" data-v="${e(g.id)}">${setorIco(g.name)} ${e(g.name)}</button>`).join('')}</span>` : ''}
@@ -301,6 +302,7 @@
       <section class="cs-mais" aria-label="Mais ferramentas">
         <h3>🧰 Mais ferramentas</h3>
         <div class="cs-portas">
+          ${W.ccCompletoHtml ? porta('rel-completo', '📊', 'Relatório completo', 'todas as contas do ano por secretaria e prédio, com PDF') : ''}
           ${porta('pdf', '📄', 'PDF desta tela', 'as contas que você está vendo')}
           ${porta('vencimentos', '⏰', 'Vencimentos', 'o que vence nos próximos 30 dias')}
           ${porta('relatorio', '📑', 'Relatório por secretaria', 'totais de cada secretaria')}
@@ -529,6 +531,7 @@
     if (a === 'editar-local') { const l = base(secId).locMap.get(st.local); return W.ccOpenLocalModal?.(st.local, l?.item_id); }
     if (a === 'pdf') return W.ccProcurarPdf?.(secId);
     if (['vencimentos', 'relatorio', 'cadastro', 'fichas'].includes(a)) return W.ccSetModo?.(secId, a);
+    if (a === 'rel-completo') return W.ccSetModo?.(secId, 'completo');
     if (a === 'completa') return W.ccSetModo?.(secId, 'resumo');
     if (a === 'ajustes') return W.openSecModal?.(secId);
     if (a === 'outro-controle') return W.abrirControleContas(v);

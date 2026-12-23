@@ -5,7 +5,7 @@
 // A leitura da frase é a mesma do bot do Telegram: js/bot-periodo.js é gerado de
 // supabase/functions/telegram-bot/periodo.ts por tools/robo-periodo.mjs.
 // Acesso: só os grupos que o login da pessoa abre (lista vem de ajudaRobo._acesso()).
-import {lerPeriodo, lerFiltros, lerFormato, acharAlvo, palavrasChave, norm, br, filtrosLabel, lerCondicoes, condicoesLabel} from './bot-periodo.js?v=f34e5ef9';
+import {lerPeriodo, lerFiltros, lerFormato, acharAlvo, palavrasChave, norm, br, filtrosLabel, lerCondicoes, condicoesLabel} from './bot-periodo.js?v=21815f7b';
 
 const W = globalThis;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -60,6 +60,9 @@ export function entender(texto, now = Date.now()) {
   }
   // Contas: "relatório das contas pagas e a pagar de Henrique Dias" vira o relatório de contas com o PDF no chat.
   const contas = CONTAS.test(n) && !!ac.contas && (forte || CONTA_SIT.test(n)) && !(alvo && alvo.tipo !== 'geral' && !forte);
+  // 📊 Relatório completo (23/12/2026): "relatório completo das contas", "relatório geral das contas pagas e a pagar de 2025 da saúde".
+  const completo = gruposCompleto().length ? W.contasCompleto.lerPedido(texto, hoje()) : null;
+  if (completo) return {texto, per, f, fmt, alvo: null, contas: false, completo, palavras: palavrasChave(texto)};
   // Fichas dos locais: "PDF dos relógios dos prédios", "ficha dos locais da saúde", "qual o relógio do matadouro novo".
   const gFichas = gruposFichas();
   const fichas = gFichas.length ? W.fichasLocais.acharPeloNome(texto, {secs: gFichas, gids: gFichas.map(g => g.id), items: S().items || [], subitems: S().subitems || []}) || W.fichasLocais.lerPedido(texto) : null;
@@ -247,6 +250,7 @@ function naoAchei(p) {
 export function responder(texto) {
   const p = entender(texto);
   if (!p) return null;
+  if (p.completo) return completoRel(p);
   if (p.fichas) return fichasRel(p);
   if (p.contas) return contasRel(p);
   if (p.estoque) return estoqueRel(p);
@@ -506,6 +510,8 @@ export function click(btn, api) {
   if (a === 'pdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return pdf(k, g, api); }
   if (a === 'spdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return segurosPdf(k, api); }
   if (a === 'cpdf' || a === 'epdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return a === 'cpdf' ? contasPdf(k, g, api) : estoquePdf(g, api); }
+  if (a === 'cmppdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return completoPdf(k, api); }
+  if (a === 'cmpabrir') { api.close(); setTimeout(() => { const p = pedidos.get(k); W.abrirControleContas?.(p?.gid); setTimeout(() => W.ccSetModo?.(p?.gid, 'completo'), 120); }, 40); return; }
   if (a === 'fipdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return fichasPdf(k, api); }
   if (a === 'ltpdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return leitePdf(g, btn.dataset.kind, btn.dataset.anchor, api); }
   if (a === 'pergunta') { const q = btn.dataset.q; if (q && api.ask) api.ask(q); return; }
@@ -725,6 +731,30 @@ function leitePdf(gid, kind, anchor, api) {
   const tentar = `<button type="button" class="ajr-btn" data-rel="ltpdf" data-g="${esc(gid)}" data-kind="${esc(kind)}" data-anchor="${esc(anchor)}">🔁 Tentar de novo</button>`;
   return entregar(api, `leite · ${r.p.short}`, () => capturarCom(() => W.leiteVig.pdf(gid, kind, anchor)), tentar, 'na tela do Recebimento de Leite');
 }
+/** 📊 Relatório completo (js/contas-completo.js): os controles de contas de prédios que o login abre. */
+export function gruposCompleto() { return W.contasCompleto ? gruposContas().filter(W.contasCompleto.ehControle) : []; }
+function completoRel(p) {
+  const CC = W.contasCompleto, gs = gruposCompleto(), q = p.completo;
+  const o = {secs: gs, gids: gs.map(g => g.id), items: S().items || [], subitems: S().subitems || [], contas: S().contas || [], hoje: hoje(), ano: q.ano, tipo: q.tipo, sit: q.sit, secBusca: q.secBusca};
+  const d = CC.dados(o), s = CC.situacao(d), t = d.tot, falta = t.apagar + t.vencido, pct = t.total ? Math.round(t.pago / t.total * 100) : 0;
+  const k = guardar({completo: true, o: {...o, sec: d.sec, secBusca: ''}, gid: gs[0]?.id});
+  const outros = d.anos.filter(a => a !== d.ano).slice(0, 3).map(a => `<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="${esc(`relatório completo das contas de ${a}`)}">📅 ${esc(a)}</button>`).join('');
+  const html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">📊</span><div><small>RELATÓRIO COMPLETO DE CONTAS · ${esc(d.ano)}</small><h4>${esc(s.titulo)}</h4><p>${esc(CC.filtrosTxt(d))}</p></div></div>
+    ${d.secNaoAchada ? `<p class="ajr-small">Não achei a secretaria “${esc(d.secNaoAchada)}”; mostrei todas.</p>` : ''}
+    <p class="ajr-rel-frase">${esc(s.frase)}</p>
+    ${t.qtd ? `<div class="ajr-kpis">${kpiR(real(t.total), 'no ano', 'blue')}${kpiR(real(t.pago), 'pago', 'green')}${kpiR(real(falta), 'a pagar', falta > 0.004 ? 'amber' : 'green')}${kpiR(String(d.nPredios), 'prédios', 'blue')}</div>
+    <div class="ajr-bar" role="img" aria-label="${pct}% pago"><i style="width:${pct}%"></i></div><p class="ajr-bar-txt"><b>${pct}%</b> do valor já pago</p>
+    <h5>🏛️ Por secretaria</h5><ul class="ajr-rel-list">${d.secs.filter(g => g.qtd).sort((a, b) => b.total - a.total).slice(0, 8).map(g => `<li><span><b>${esc(g.nome)}</b><small>${plural(g.predios.length, 'prédio', 'prédios')} · ${plural(g.qtd, 'conta', 'contas')}${g.apagar + g.vencido > 0.004 ? ` · a pagar <strong>${real(g.apagar + g.vencido)}</strong>` : ''}</small></span><span class="ajr-pill ${g.vencido ? 'late' : g.apagar ? 'wait' : 'ok'}">${esc(real(g.total))}</span></li>`).join('')}</ul>` : ''}
+    <div class="ajr-actions">${t.qtd ? `<button type="button" class="ajr-btn" data-rel="cmppdf" data-k="${k}">📄 PDF completo com o timbre</button>` : ''}<button type="button" class="ajr-btn soft" data-rel="cmpabrir" data-k="${k}">📊 Abrir o relatório na tela</button></div>
+    ${outros ? `<p>Outro ano?</p><div class="ajr-quick">${outros}</div>` : ''}
+    <p class="ajr-small ajr-rel-dica">Dica: <b>“relatório completo das contas de 2025”</b>, <b>“relatório completo das contas de luz da saúde”</b>, <b>“relatório geral das contas a pagar”</b>.</p></div>`;
+  return t.qtd && p.fmt !== 't' ? {html, after: (card, api) => completoPdf(k, api)} : {html, after: null};
+}
+function completoPdf(k, api) {
+  const p = pedidos.get(k);
+  if (!p || !p.completo) return;
+  return entregar(api, 'relatório completo de contas', () => capturarCom(() => W.contasCompleto.pdf(W.contasCompleto.dados(p.o))), `<button type="button" class="ajr-btn" data-rel="cmppdf" data-k="${k}">🔁 Tentar de novo</button>`, 'no Controle de Contas, aba 📊 Relatório completo');
+}
 /** Fichas dos locais (js/fichas-locais.js): os controles de contas de prédios que o login abre. */
 export function gruposFichas() { return W.fichasLocais ? gruposContas().filter(W.fichasLocais.ehControle) : []; }
 function fichasRel(p) {
@@ -819,4 +849,4 @@ function segurosPdf(k, api) {
   return entregar(api, nomeVig(d, tipo).replace(' (vigência)', ''), () => capturarCom(() => SV.pdf(d)), tentar, V.onde);
 }
 
-if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, gruposSeguro, gruposContrato, gruposMulta, gruposLeite, gruposFichas, ondeTem, inicio, click, capturar, capturarCom, contar, camposDo, condsDo, filtrarCond, opcoes, pocosDoPedido, opcoesPocos};
+if (typeof window !== 'undefined') W.ajudaRelatorio = {entender, responder, gruposSeguro, gruposContrato, gruposMulta, gruposLeite, gruposFichas, gruposCompleto, ondeTem, inicio, click, capturar, capturarCom, contar, camposDo, condsDo, filtrarCond, opcoes, pocosDoPedido, opcoesPocos};

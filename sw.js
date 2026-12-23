@@ -1,5 +1,5 @@
-const CACHE_NAME = 'gestao-pms-v421';
-// assets-hash: 8cd3da050f13 (gerado por tools/stamp-versions.mjs — não editar)
+const CACHE_NAME = 'gestao-pms-v424';
+// assets-hash: 3bb637a65e5a (gerado por tools/stamp-versions.mjs — não editar)
 const STATIC_ASSETS = [
   'index.html',
   'login.html',
@@ -102,6 +102,7 @@ const STATIC_ASSETS = [
   'js/seguros-pdf.js',
   'js/pepe-palavras.js',
   'js/fichas-locais.js',
+  'js/contas-completo.js',
   'js/link-conferencia.js',
   'js/secretaria-mulher.js',
   'js/mulher-atendimentos.js',
@@ -116,6 +117,7 @@ const STATIC_ASSETS = [
   'js/vendor/qrcode.js',
   'css/secretaria-mulher.css',
   'css/contas-relatorio.css',
+  'css/contas-completo.css',
   'css/group-picker.css',
   'css/group-extras.css',
   'js/mail-settings.js',

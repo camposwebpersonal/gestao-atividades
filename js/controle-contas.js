@@ -466,6 +466,7 @@ window.renderControleContas = function(secId,opcoes={}){
     ${window.ccProcurarHtml?`<button class="cc-workspace-tab ${modo==='procurar'?'active':''}" onclick="ccSetModo('${secId}','procurar')">🔎 Procurar contas</button>`:''}
     <button class="cc-workspace-tab ${modo==='lancamentos'?'active':''}" onclick="ccSetModo('${secId}','lancamentos')">🧾 Lançamentos <span>${qtdTotal}</span></button>
     <button class="cc-workspace-tab ${modo==='vencimentos'?'active':''}" onclick="ccSetModo('${secId}','vencimentos')">⏰ Vencimentos <span>${linhas.length+vigItens.length}</span></button>
+    ${window.ccCompletoHtml?`<button class="cc-workspace-tab cc-tab-completo ${modo==='completo'?'active':''}" onclick="ccSetModo('${secId}','completo')">📊 Relatório completo</button>`:''}
     <button class="cc-workspace-tab ${modo==='relatorio'?'active':''}" onclick="ccSetModo('${secId}','relatorio')">📑 Relatório por secretaria</button>
     <button class="cc-workspace-tab ${modo==='cadastro'?'active':''}" onclick="ccSetModo('${secId}','cadastro')">🏢 Cadastro dos locais</button>
     ${window.ccFichasHtml?`<button class="cc-workspace-tab ${modo==='fichas'?'active':''}" onclick="ccSetModo('${secId}','fichas')">🗃️ Fichas dos locais</button>`:''}
@@ -476,6 +477,7 @@ window.renderControleContas = function(secId,opcoes={}){
   ${window.ccProcurarHtml?`<section class="cc-workspace-panel cc-procurar-panel" ${modo==='procurar'?'':'hidden'}>${modo==='procurar'?window.ccProcurarHtml(secId):''}</section>`:''}
   <section class="cc-workspace-panel cc-cadastro-panel" ${modo==='cadastro'?'':'hidden'}>${modo==='cadastro'?(window.ccCadastroHtml?.(secId)||''):''}</section>
   <section class="cc-workspace-panel cc-fichas-panel" ${modo==='fichas'?'':'hidden'}>${modo==='fichas'?(window.ccFichasHtml?.(secId)||''):''}</section>
+  ${window.ccCompletoHtml?`<section class="cc-workspace-panel cc-completo-panel" ${modo==='completo'?'':'hidden'}>${modo==='completo'?window.ccCompletoHtml(secId):''}</section>`:''}
   <section class="cc-workspace-panel cc-relatorio-panel" ${modo==='relatorio'?'':'hidden'}>${modo==='relatorio'?(window.ccRelatorioHtml?.(secId)||''):''}</section>
   <section class="cc-workspace-panel cc-venc-panel" ${modo==='vencimentos'?'':'hidden'}>${vencPanel}</section>
   <section class="cc-workspace-panel cc-month-workspace" ${modo==='lancamentos'?'':'hidden'}>
@@ -528,6 +530,7 @@ window.ccMaisLocais = function(btn){
 // ── PDF do botão do topo: sempre o relatório da ABA que está aberta ──
 const CC_PDF_ABA = {resumo:'📄 PDF geral', procurar:'📄 PDF do que achei', lancamentos:'📄 PDF dos lançamentos', vencimentos:'📄 PDF dos vencimentos', relatorio:'📄 PDF do relatório', cadastro:'📄 PDF do cadastro', fichas:'📄 PDF das fichas'};
 window.ccPdfDaAba = function(secId, modo){
+  if (modo === 'completo') return window.ccCompletoPdf?.(secId);
   if (modo === 'relatorio') return window.ccRelatorioPdf?.(secId);
   if (modo === 'cadastro') return window.ccCadastroPdf?.(secId);
   if (modo === 'fichas') return window.ccFichasPdf?.(secId);

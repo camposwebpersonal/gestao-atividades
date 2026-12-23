@@ -330,6 +330,11 @@
    "tela:salalilas",
    "ajuda:salalilas",
    "relatorio"
+  ],
+  "js/contas-completo.js": [
+   "tela:contasCompleto",
+   "ajuda:contasCompleto",
+   "relatorio"
   ]
  },
  "provas": {
@@ -380,6 +385,12 @@
   "sala lilás (site e Telegram)": [
    "js/pepe-telas.js::salalilas",
    "js/ajuda-robo.js::salalilas"
+  ],
+  "relatório completo de contas (site e Telegram)": [
+   "js/ajuda-relatorio.js::completoRel",
+   "js/contas-relatorio.js::ccCompletoHtml",
+   "supabase/functions/telegram-bot/relatorio.ts::montarCompleto",
+   "supabase/functions/telegram-bot/site.ts::pdfCompletoDoSite"
   ]
  }
 }

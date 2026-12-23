@@ -130,6 +130,11 @@ export function pdfFichasDoSite(mod: Rec, JsPDF: any, logo: Logo | null, r: Rela
   if (!r.fichas) return Promise.resolve(null);
   return gerarNoSite(mod, JsPDF, logo, {secs: [], items: [], subitems: []}, '', async W => { await W.fichasLocais.pdf(r.fichas); });
 }
+/** Relatório completo de contas → o mesmo PDF da aba 📊 Relatório completo do site (js/contas-completo.js). */
+export function pdfCompletoDoSite(mod: Rec, JsPDF: any, logo: Logo | null, r: Relatorio) {
+  if (!r.completo) return Promise.resolve(null);
+  return gerarNoSite(mod, JsPDF, logo, {secs: [], items: [], subitems: []}, '', async W => { await W.contasCompleto.pdf(r.completo, {logo}); });
+}
 export function pdfSegurosDoSite(mod: Rec, JsPDF: any, logo: Logo | null, r: Relatorio) {
   if (!r.seg) return Promise.resolve(null);
   return gerarNoSite(mod, JsPDF, logo, {secs: [], items: [], subitems: []}, '', async W => { await W.segurosVig.pdf(r.seg); });
