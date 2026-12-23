@@ -23,7 +23,7 @@ const sha = t => createHash('sha256').update(t).digest('hex');
 const HASH_TS = t => `// GERADO por tools/bot-pdf-site.mjs. Impressão digital do site-pdf.js que o bot aceita rodar.\nexport const SITE_PDF_SHA256 = '${sha(t)}';\n`;
 // Ordem importa: os scripts comuns do site (IIFE) entram na mesma ordem do index.html.
 export const SCRIPTS = ['js/pdf-rodape.js', 'js/contas-pdf-neuro.js', 'js/seguros-pdf.js', 'js/fichas-locais.js', 'js/contas-completo.js', 'js/cadastro-links.js', 'js/contas-facil.js', 'js/leite-dados.js', 'js/controle-leite.js'];
-export const MODULES = ['js/pdf-records.js', 'js/demand-pdf.js', 'js/demand-report.js', 'js/pdf-tabela.js', 'js/record-fields.js', 'js/report-options.js', 'js/atendimento-meta.js', 'js/plano-anual-pdf.js', 'js/veiculo-mulher-pdf.js', 'js/veiculo-mulher-dados.js', 'js/atividade-pdf.js', 'js/custom-fields.js', 'js/field-labels.js'];
+export const MODULES = ['js/pdf-records.js', 'js/demand-pdf.js', 'js/demand-report.js', 'js/pdf-tabela.js', 'js/record-fields.js', 'js/report-options.js', 'js/atendimento-meta.js', 'js/plano-anual-pdf.js', 'js/veiculo-mulher-pdf.js', 'js/veiculo-mulher-dados.js', 'js/acoes-mulher-pdf.js', 'js/acoes-mulher-dados.js', 'js/atividade-pdf.js', 'js/custom-fields.js', 'js/field-labels.js'];
 const FILES = [...SCRIPTS, ...MODULES].sort();
 
 export const impressao = () => FILES.map(f => `${f} ${createHash('sha256').update(readFileSync(join(ROOT, f))).digest('hex').slice(0, 16)}`).join('\n');
@@ -44,7 +44,7 @@ if (!esbuild) { console.error('esbuild não encontrado (npm i esbuild, ou ESBUIL
 
 // Janela e documento de mentira: o código do site roda igual, sem navegador. Nada vaza para o globalThis do bot.
 const SHIM = `globalThis.__SITE_WIN__ ||= {}; globalThis.__SITE_DOC__ ||= {querySelector: s => s === '.nav-trail' ? {textContent: globalThis.__SITE_WIN__.__navTrail || ''} : null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {}};`;
-const ENTRY = `import './__shim';\n${SCRIPTS.map(f => `import './${f}';`).join('\n')}\nimport './js/pdf-records.js';\nimport './js/field-labels.js';\nexport {generateDemandPdf} from './js/demand-pdf.js';\nexport {gerarPlanoAnualPdf} from './js/plano-anual-pdf.js';\nexport {gerarVeiculoMulherPdf} from './js/veiculo-mulher-pdf.js';\nexport {gerarPdfAtividade} from './js/atividade-pdf.js';\nexport const W = globalThis.__SITE_WIN__;\n`;
+const ENTRY = `import './__shim';\n${SCRIPTS.map(f => `import './${f}';`).join('\n')}\nimport './js/pdf-records.js';\nimport './js/field-labels.js';\nexport {generateDemandPdf} from './js/demand-pdf.js';\nexport {gerarPlanoAnualPdf} from './js/plano-anual-pdf.js';\nexport {gerarVeiculoMulherPdf} from './js/veiculo-mulher-pdf.js';\nexport {gerarAcoesMulherPdf} from './js/acoes-mulher-pdf.js';\nexport {gerarPdfAtividade} from './js/atividade-pdf.js';\nexport const W = globalThis.__SITE_WIN__;\n`;
 
 const r = await esbuild.build({
   stdin: {contents: ENTRY, resolveDir: ROOT, sourcefile: 'bot-entry.js', loader: 'js'},

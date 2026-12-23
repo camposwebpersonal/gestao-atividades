@@ -8,7 +8,7 @@
 //  • Hodômetro: o km inicial já vem com o último km final registrado; motorista conhecido completa CNH e contato.
 //  • 📄 PDF no topo com o timbre e os filtros aplicados (o mesmo PDF que o PEPE do Telegram manda).
 // O PEPE (site e Telegram) conhece esta tela: js/pepe-telas.js e js/ajuda-robo.js (id veiculomulher), Telegram veiculo.ts.
-import {TIPOS_VM, ORDEM_VM, QUEM_VISITA, BAIRRO_VM, SEM_BAIRRO, bairroVm, chaveBairro, porBairroVm, efVm, valVm, listaVm, tipoVm, kmNum, kmRodados, fmtKm, dataVm, dataBrVm, tituloVm, resumoVm, fraseVm, gerarVeiculoMulherPdf} from './veiculo-mulher-pdf.js?v=e0be970a';
+import {TIPOS_VM, ORDEM_VM, QUEM_VISITA, ESTADOS_VISITA, ALERTA_VISITA_DIAS, situacaoVisita, agendaVisitasVm, chaveMulherVm, diasAte, BAIRRO_VM, SEM_BAIRRO, bairroVm, chaveBairro, porBairroVm, efVm, valVm, listaVm, tipoVm, kmNum, kmRodados, fmtKm, dataVm, dataBrVm, tituloVm, resumoVm, fraseVm, gerarVeiculoMulherPdf} from './veiculo-mulher-pdf.js?v=327241d5';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -144,6 +144,7 @@ function desenhar(gid) {
       <label class="vm-per"><span>📅 Período</span><select onchange="vmPeriodo('${jsq(gid)}',this.value)" aria-label="Período">${optPer}</select></label>
     </div>
     <p class="vm-pulso" aria-live="polite"><span>🚐 <b>${rv.total}</b> ${rv.total === 1 ? 'saída' : 'saídas'}</span><span>🛣️ <b>${fmtKm(rv.km) || '0'}</b> km rodados</span>${rv.semKm ? `<span class="is-amber">⏳ ${rv.semKm} sem km final</span>` : ''}${filtrado(s) ? `<button type="button" onclick="vmLimpar('${jsq(gid)}')">✕ Limpar filtros</button>` : ''}</p>
+    ${s.tab === 'tudo' || s.tab === 'visita' ? painelVisitas(gid, todas) : ''}
     ${faixaBairros(gid, todas.filter(r => (s.tab === 'tudo' || r._tipo === s.tab) && (s.per === 'tudo' || dataVm(r, r._tipo).startsWith(s.per))))}
     <section class="vm-lista">${!vis.length ? `<p class="mu-empty">${vazio}</p>` : s.ordem === 'bairro'
       ? porBairroVm(vis).map(b => `<h3 class="vm-bairro-tit"><span>📍 ${esc(b.bairro)}</span><small>${b.total} ${b.total === 1 ? 'saída' : 'saídas'}${b.km ? ` · ${fmtKm(b.km)} km` : ''}</small></h3>${vis.filter(r => (b.chave ? chaveBairro(bairroVm(r)) === b.chave : !bairroVm(r))).map(r => card(gid, r, s.tab === 'tudo')).join('')}`).join('')
@@ -173,7 +174,9 @@ function card(gid, r, comTipo) {
   const chips = [bairroVm(r) ? `<em class="vm-bairro">📍 ${esc(bairroVm(r))}</em>` : '<em class="vm-bairro is-sem">📍 sem bairro</em>', ...(t === 'visita' ? listaVm(valVm(r, 'Quem fez a visita')).map(p => `<em class="vm-quem">${esc(p)}</em>`) : []),
     valVm(r, 'Evento') ? `<em class="vm-ev">📌 ${esc(valVm(r, 'Evento'))}</em>` : '',
     valVm(r, 'Nome do motorista') ? `<em>🧑‍✈️ ${esc(valVm(r, 'Nome do motorista'))}</em>` : '',
-    t === 'visita' && valVm(r, 'Encaminhamento') ? '<em>🧭 com encaminhamento</em>' : ''].filter(Boolean).join('');
+    t === 'visita' && valVm(r, 'Encaminhamento') ? '<em>🧭 com encaminhamento</em>' : '',
+    t === 'visita' && efVm(r)._mulher_id ? '<em class="vm-ficha">💜 ficha ligada</em>' : '',
+    t === 'visita' && valVm(r, 'Data da próxima visita') ? `<em>📅 próxima: ${esc(dataBrVm(valVm(r, 'Data da próxima visita')))}</em>` : ''].filter(Boolean).join('');
   return `<article class="vm-card vm-${t}" data-id="${esc(r.id)}">
     <button type="button" class="vm-card-main" onclick="vmVer('${jsq(gid)}','${jsq(r.id)}')" aria-label="${esc(`${T.um}, ${dataBrVm(d)}: ${tituloVm(r, t)}`)}">
       <span class="vm-folha" aria-hidden="true"><small>${dia ? MES3[dia.getMonth()] : '—'}</small><b>${dia ? dia.getDate() : '?'}</b><i>${dia ? SEM[dia.getDay()] : ''}</i></span>
@@ -198,6 +201,10 @@ function campo(c, v, lista, bairros = []) {
   if (c.t === 'multi') { const set = new Set(listaVm(v)); return `<div class="mu-f is-full"><span>${esc(c.k)}${c.dica ? ` <i>(${esc(c.dica.toLowerCase())})</i>` : ''}</span><div class="mu-pills is-multi" role="group" aria-label="${esc(c.k)}" ${dk} data-t="multi">${c.o.map(o => `<label><input type="checkbox" value="${esc(o)}" ${set.has(o) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div></div>`; }
   if (c.t === 'textarea') return `<label class="mu-f is-full"><span>${esc(c.k)}${req}</span><textarea id="${id}" ${dk} rows="3" ${ph}>${esc(v)}</textarea></label>`;
   if (c.t === 'km') return `<label class="mu-f vm-f-km"><span>${esc(c.k)}</span><input id="${id}" ${dk} type="text" inputmode="numeric" autocomplete="off" value="${esc(v)}" placeholder="ex.: 12.345" oninput="vmKmVivo()"></label>`;
+  if (c.t === 'proxima') return `<div class="mu-f vm-f-prox"><span>${esc(rot)}</span><input id="${id}" ${dk} type="date" value="${esc(v)}"><span class="vm-prox-atalhos" role="group" aria-label="Atalhos da próxima visita">${[7, 15, 30].map(n => `<button type="button" onclick="vmProxima(${n})">+${n} dias</button>`).join('')}</span><small class="vm-prox-dica">${esc(c.dica || '')}</small></div>`;
+  if (c.k === 'Nome' && c.mulher) return `<div class="mu-f is-full vm-f-mulher"><span>${esc(rot)}${req} <i>(escolha a ficha da mulher acompanhada para ligar a visita a ela)</i></span>
+    <input id="${id}" ${dk} type="text" autocomplete="off" value="${esc(v)}" placeholder="🔍 Digite o nome ou o CPF da mulher" oninput="vmBuscaMulher(this.value)" aria-controls="vm-mulher-res">
+    <div class="vm-mulher-ligada" id="vm-mulher-ligada">${ligadaHtml()}</div><div class="vm-mulher-res" id="vm-mulher-res" role="listbox"></div></div>`;
   if (c.t === 'evento') return v ? `<div class="mu-f is-full vm-evento"><span>📌 Viagem ligada a um evento</span><b>${esc(v)}</b><input type="hidden" ${dk} value="${esc(v)}"></div>` : '';
   if (c.t === 'bairro') return `<label class="mu-f"><span>${esc(rot)}${req}</span><input id="${id}" ${dk} type="text" list="vm-bairros" autocomplete="off" value="${esc(v)}" ${ph} required><datalist id="vm-bairros">${bairros.map(b => `<option value="${esc(b)}"></option>`).join('')}</datalist></label>`;
   if (c.t === 'motorista') return `<label class="mu-f"><span>${esc(c.k)}</span><input id="${id}" ${dk} type="text" list="vm-motoristas" autocomplete="off" value="${esc(v)}" onchange="vmMotorista(this.value)"><datalist id="vm-motoristas">${lista.map(m => `<option value="${esc(m.nome)}"></option>`).join('')}</datalist></label>`;
@@ -205,10 +212,10 @@ function campo(c, v, lista, bairros = []) {
   return `<label class="mu-f ${c.full ? 'is-full' : ''}"><span>${esc(c.k)}${req}</span><input id="${id}" ${dk} type="${tipo}" ${c.t === 'cnh' ? 'inputmode="numeric"' : ''} autocomplete="off" value="${esc(v)}" ${ph}></label>`;
 }
 let MOT = [], BAIRROS = [];
-let EXTRA = {}; // marcas internas da saída nova (ex.: o evento de onde a viagem nasceu)
+let EXTRA = {}, MULHER_ID = '', VOLTA_FICHA = null; // marcas internas da saída nova (ex.: o evento de onde a viagem nasceu)
 window.vmNovo = (gid, tipo, base) => { EXTRA = {}; abrirForm(gid, tipo, null, base); };
 window.vmEditar = (gid, id) => { const r = saidas(gid).find(x => String(x.id) === String(id)); if (r) abrirForm(gid, r._tipo, r); };
-window.vmRepetir = (gid, id) => { const r = saidas(gid).find(x => String(x.id) === String(id)); if (!r) return; EXTRA = {}; const b = {...r, extra_fields: {...efVm(r), Evento: ''}}; abrirForm(gid, r._tipo, null, b); };
+window.vmRepetir = (gid, id) => { const r = saidas(gid).find(x => String(x.id) === String(id)); if (!r) return; EXTRA = {}; const b = {...r, extra_fields: {...efVm(r), Evento: '', 'Data da próxima visita': ''}}; if (r._tipo === 'visita') EXTRA = {_mulher_id: efVm(r)._mulher_id || ''}; abrirForm(gid, r._tipo, null, b); };
 function abrirForm(gid, tipo, r, base, doEvento = false) {
   const T = TIPOS_VM[tipo], todas = saidas(gid); MOT = motoristas(todas); BAIRROS = bairrosConhecidos(gid);
   const ult = ultimoKm(todas);
@@ -219,9 +226,11 @@ function abrirForm(gid, tipo, r, base, doEvento = false) {
     if (c.k === 'KM final') return '';
     return base ? (c.t === 'multi' ? valVm(base, c.k) : String(valVm(base, c.k) ?? '')) : '';
   };
+  MULHER_ID = r ? String(efVm(r)._mulher_id || '') : String(EXTRA._mulher_id || '');
+  const campos = T.campos.map(c => c.k === 'Nome' && tipo === 'visita' ? {...c, mulher: true} : c);
   const html = `<form class="mu-form vm-form vm-${tipo}" onsubmit="return false" data-tipo="${tipo}">
     <div class="vm-form-top"><span aria-hidden="true">${T.ico}</span><div><b>${esc(r ? 'Editar ' + T.um : T.novo)}</b><small>${tipo === 'visita' ? 'Os dados da mulher visitada ficam só com quem tem acesso à Secretaria da Mulher.' : 'O km rodado é calculado sozinho (final − inicial).'}</small></div></div>
-    <div class="mu-grid">${T.campos.map(c => campo(c, v(c), MOT, BAIRROS)).join('')}</div>
+    <div class="mu-grid">${campos.map(c => campo(c, v(c), MOT, BAIRROS)).join('')}</div>
     <p class="vm-km-vivo" id="vm-km-vivo" role="status"></p>
     <div class="mu-f is-full vm-anexo">${window.anexoFormHtml?.('subitem', r, gid) || ''}</div>
     <div class="mu-foot"><button type="button" class="btn-action" onclick="${r ? `vmVer('${jsq(gid)}','${jsq(r.id)}')` : 'closeModal()'}">Cancelar</button>
@@ -259,13 +268,18 @@ window.vmSalvar = async function (gid, tipo, id) {
   if (dados[BAIRRO_VM]) { const ja = BAIRROS.find(b => chaveBairro(b) === chaveBairro(dados[BAIRRO_VM])); if (ja) dados[BAIRRO_VM] = ja; }
   const falta = T.campos.find(c => c.req && !dados[c.k]);
   if (falta) { document.getElementById(fid(falta.k))?.focus(); toast(`Preencha: ${falta.rot || falta.k}.`, 'error'); return; }
+  if (tipo === 'visita') {
+    const m = mulherPorId(MULHER_ID);
+    if (m && val0(m, 'Situação do acompanhamento') !== 'Encerrado' && !dados['Data da próxima visita']) { document.getElementById(fid('Data da próxima visita'))?.focus(); toast(`Marque a data da próxima visita: ${m.description} está em acompanhamento.`, 'error', 6000); return; }
+    if (dados['Data da próxima visita'] && dados['Data da visita'] && dados['Data da próxima visita'] < dados['Data da visita']) { toast('A próxima visita precisa ser depois da data desta visita.', 'error'); return; }
+  }
   const a = kmNum(dados['KM inicial']), b = kmNum(dados['KM final']);
   if (a != null && b != null && b < a) { document.getElementById(fid('KM final'))?.focus(); toast('O km final está menor que o inicial. Confira antes de salvar.', 'error', 6000); return; }
   if (a != null && b != null && b - a > 3000 && !confirm(`Esta saída ficou com ${fmtKm(b - a)} km rodados. Os números estão certos?`)) return;
   const r = id ? saidas(gid).find(x => String(x.id) === String(id)) : null;
   const base = r ? Object.fromEntries(Object.entries(efVm(r)).filter(([k]) => k.startsWith('_'))) : {};
   const rod = a != null && b != null ? Math.round((b - a) * 10) / 10 : null;
-  const extra = {...base, ...(r ? {} : EXTRA), ...dados, _vm_tipo: tipo, ...(rod != null ? {'KM rodados': fmtKm(rod)} : {})};
+  const extra = {...base, ...(r ? {} : EXTRA), ...dados, _vm_tipo: tipo, ...(tipo === 'visita' ? {_mulher_id: MULHER_ID || undefined} : {}), ...(rod != null ? {'KM rodados': fmtKm(rod)} : {})};
   const titulo = String(dados[T.titulo] || '').trim();
   const btn = document.getElementById('vm-salvar'); btn.disabled = true;
   try {
@@ -281,6 +295,7 @@ window.vmSalvar = async function (gid, tipo, id) {
     await window.loadData(); window.closeModal();
     toast(`${T.ico} ${r ? 'Saída atualizada!' : `${T.um[0].toUpperCase() + T.um.slice(1)} registrada${rod != null ? ` · ${fmtKm(rod)} km rodados` : ''}!`}`, 'success');
     if (document.querySelector(`.vm[data-gid="${CSS.escape(gid)}"]`)) desenhar(gid);
+    else if (VOLTA_FICHA && window.mulherVer) { const [cg, mid] = VOLTA_FICHA; VOLTA_FICHA = null; window.mulherVer(cg, mid); }
   } catch (err) { btn.disabled = false; toast(window.friendlyDbError?.(err) || err.message, 'error', 7000); }
 };
 
@@ -293,6 +308,7 @@ window.vmVer = function (gid, id) {
     <div class="vm-ver-top"><span class="vm-folha" aria-hidden="true">${(() => { const m = dataVm(r, t).match(/^(\d{4})-(\d{2})-(\d{2})/); const d = m && new Date(+m[1], +m[2] - 1, +m[3]); return d ? `<small>${MES3[d.getMonth()]}</small><b>${d.getDate()}</b><i>${SEM[d.getDay()]}</i>` : '<b>?</b>'; })()}</span>
       <div><span class="vm-tipo">${T.ico} ${esc(T.um)}</span><b class="vm-ver-nome">${esc(tituloVm(r, t) || 'Sem nome')}</b><small>${esc(dataBrVm(dataVm(r, t)))}${rod != null ? ` · ${fmtKm(rod)} km rodados` : ''}</small></div></div>
     <div class="vm-ver-acoes">${ed ? `<button type="button" class="btn-action primary" onclick="vmEditar('${jsq(gid)}','${jsq(id)}')">✏️ Editar</button><button type="button" class="btn-action" onclick="vmRepetir('${jsq(gid)}','${jsq(id)}')" title="Nova saída com os mesmos dados, data de hoje e km do hodômetro">🔁 Repetir saída</button>` : ''}
+      ${efVm(r)._mulher_id && mulherPorId(efVm(r)._mulher_id) ? `<button type="button" class="btn-action" onclick="vmAbrirFicha('${jsq(efVm(r)._mulher_id)}')">💜 Abrir a ficha</button>` : ''}
       ${efVm(r)._vm_evento_id ? `<button type="button" class="btn-action" onclick="vmAbrirEvento('${jsq(efVm(r)._vm_evento_grupo || '')}','${jsq(efVm(r)._vm_evento_id)}')">📌 Abrir o evento</button>` : ''}
       <button type="button" class="btn-action" onclick="vmPdfUma('${jsq(gid)}','${jsq(id)}')">📄 PDF</button>${window.anexoSlot?.('subitem', id) || ''}
       ${ed ? `<button type="button" class="btn-action mu-del" onclick="vmApagar('${jsq(gid)}','${jsq(id)}')">🗑️ Apagar</button>` : ''}</div>
@@ -363,3 +379,81 @@ window.vmViagemDoEvento = function (eventoId) {
   setTimeout(() => abrirForm(g.id, 'viagem', null, base, true), 60);
   return true;
 };
+
+// ════════════ VISITAS × FICHA DA MULHER (Ricardo, 23/12/2026) ════════════
+// A visita domiciliar pode ser ligada à ficha da mulher acompanhada (MULHERES CADASTRADAS): extra_fields._mulher_id, como os
+// Atendimentos. A ficha mostra as visitas e a próxima visita com a contagem de dias (como o reabastecimento das pipas), a
+// agenda da Casa Lilás mostra as próximas e as vencidas, e o diário de bordo tem o painel "Próximas visitas".
+const ef0 = r => efVm(r);
+const val0 = (r, k) => String((window._efv ? window._efv(r, k) : ef0(r)[k]) ?? '');
+const flag0 = (g, k) => { const e = ef0(g); return Number(e[k]) === 1 || e[k] === true; };
+const grupoCad = () => (S().secs || []).find(g => flag0(g, 'mulher_cadastro'));
+const mulheresCad = () => { const c = grupoCad(); return c ? (S().items || []).filter(i => i.atividade_id === c.id) : []; };
+const mulherPorId = id => id ? mulheresCad().find(m => String(m.id) === String(id)) || null : null;
+const acolhida = m => !m || val0(m, 'Situação do acompanhamento') !== 'Encerrado';
+const visitasDaMulher = mid => { const g = grupoVeiculo(); return g ? saidas(g.id).filter(r => r._tipo === 'visita' && String(efVm(r)._mulher_id || '') === String(mid)) : []; };
+function ligadaHtml() {
+  const m = mulherPorId(MULHER_ID);
+  return m ? `<span class="vm-ligada">💜 Ligada à ficha de <b>${esc(m.description)}</b>${val0(m, 'Situação do acompanhamento') ? ` · ${esc(val0(m, 'Situação do acompanhamento'))}` : ''}</span><button type="button" onclick="vmDesligarMulher()">desligar</button>` : '';
+}
+window.vmBuscaMulher = function (q) {
+  const box = document.getElementById('vm-mulher-res'); if (!box) return;
+  const t = norm(q).split(/\s+/).filter(Boolean), dq = String(q || '').replace(/\D/g, '');
+  if (!t.length || (MULHER_ID && norm(mulherPorId(MULHER_ID)?.description) === norm(q))) { box.innerHTML = ''; return; }
+  const lista = mulheresCad().filter(m => { const h = norm([m.description, val0(m, 'Nome social'), val0(m, 'Bairro / localidade')].join(' ')); return t.every(k => h.includes(k)) || dq.length >= 3 && val0(m, 'CPF').replace(/\D/g, '').includes(dq); }).slice(0, 6);
+  box.innerHTML = lista.map(m => `<button type="button" role="option" onclick="vmEscolherMulher('${jsq(m.id)}')"><b>${esc(m.description)}</b><small>${esc([val0(m, 'Bairro / localidade'), val0(m, 'Telefone'), val0(m, 'Situação do acompanhamento')].filter(Boolean).join(' · '))}</small></button>`).join('')
+    || (grupoCad() ? '<p>Nenhuma ficha com esse nome. A visita fica só com o nome digitado.</p>' : '');
+};
+window.vmEscolherMulher = function (id) {
+  const m = mulherPorId(id); if (!m) return;
+  MULHER_ID = String(m.id);
+  const put = (k, v) => { const el = document.getElementById(fid(k)); if (el && v && (!el.value || k === 'Nome')) el.value = v; };
+  put('Nome', m.description); put('Endereço', val0(m, 'Endereço')); put(BAIRRO_VM, val0(m, 'Bairro / localidade')); put('Ponto de referência', val0(m, 'Ponto de referência')); put('Contato telefônico', val0(m, 'Telefone'));
+  document.getElementById('vm-mulher-res').innerHTML = ''; document.getElementById('vm-mulher-ligada').innerHTML = ligadaHtml();
+};
+window.vmDesligarMulher = () => { MULHER_ID = ''; const l = document.getElementById('vm-mulher-ligada'); if (l) l.innerHTML = ''; };
+window.vmProxima = function (n) {
+  const base = document.getElementById(fid('Data da visita'))?.value || hojeIso(), m = base.match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return;
+  const d = new Date(+m[1], +m[2] - 1, +m[3] + n), el = document.getElementById(fid('Data da próxima visita'));
+  if (el) el.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+window.vmAbrirFicha = function (mid) { const c = grupoCad(); if (!c || !window.mulherVer) return; window.closeModal?.(); window.openActivity(c.id); setTimeout(() => window.mulherVer(c.id, mid), 60); };
+/** Nova visita já ligada a uma mulher (botão da ficha). Ao salvar, volta para a ficha dela. */
+window.vmVisitaParaMulher = function (cadGid, mid) {
+  const g = grupoVeiculo(), m = mulherPorId(mid);
+  if (!g || !m) { toast('O seu login não tem acesso ao veículo da Secretaria da Mulher.', 'error'); return; }
+  if (!can(g)) { toast('O seu login só pode ver o diário de bordo do veículo.', 'error'); return; }
+  EXTRA = {_mulher_id: String(m.id)}; VOLTA_FICHA = [cadGid, mid];
+  const base = {extra_fields: {Nome: m.description, 'Endereço': val0(m, 'Endereço'), [BAIRRO_VM]: val0(m, 'Bairro / localidade'), 'Ponto de referência': val0(m, 'Ponto de referência'), 'Contato telefônico': val0(m, 'Telefone')}};
+  abrirForm(g.id, 'visita', null, base);
+};
+const badgeVisita = sv => `<span class="vm-visita-sit is-${sv.estado}">${ESTADOS_VISITA[sv.estado].ico} ${esc(sv.texto)}</span>`;
+/** Seção "🏠 Visitas domiciliares" na ficha da mulher (gancho em secretaria-mulher.js › mulherVer). */
+window.vmVisitasDaFicha = function (cadGid, m) {
+  const g = grupoVeiculo(); if (!g || !m) return '';
+  const vs = visitasDaMulher(m.id), sv = situacaoVisita(vs, hojeIso()), ac = acolhida(m), ed = can(g);
+  const li = r => `<li><button type="button" onclick="vmVer('${jsq(g.id)}','${jsq(r.id)}')"><span class="vm-li-data">${esc(dataBrVm(dataVm(r, 'visita')))}</span><span>${esc([listaVm(valVm(r, 'Quem fez a visita')).join(', '), valVm(r, 'Encaminhamento') && 'encaminhamento: ' + String(valVm(r, 'Encaminhamento')).slice(0, 80)].filter(Boolean).join(' · ') || 'visita registrada')}</span>${valVm(r, 'Data da próxima visita') ? `<small>próxima: ${esc(dataBrVm(valVm(r, 'Data da próxima visita')))}</small>` : ''}</button></li>`;
+  return `<section class="mu-sec vm-ficha-visitas"><h4>🏠 Visitas domiciliares <em>${vs.length}</em></h4>
+    ${ac ? (vs.length ? badgeVisita(sv) : '<span class="vm-visita-sit is-sem-data">📅 Nenhuma visita registrada ainda. Registre a primeira e marque a próxima.</span>') : '<span class="vm-visita-sit is-sem-data">🌿 Acompanhamento encerrado: sem próxima visita.</span>'}
+    ${vs.length ? `<ol class="vm-ficha-lista">${vs.slice(0, 8).map(li).join('')}</ol>` : ''}
+    ${ed ? `<button type="button" class="btn-action primary vm-ficha-add" onclick="vmVisitaParaMulher('${jsq(cadGid)}','${jsq(m.id)}')">＋ Registrar visita</button>` : ''}</section>`;
+};
+/** Agenda da Casa Lilás (js/mulher-home.js): próximas visitas e vencidas, no formato dos retornos ({o, d}). */
+window.vmAgendaVisitas = function (cadGid) {
+  const g = grupoVeiculo(); if (!g) return [];
+  const hoje = hojeIso();
+  return agendaVisitasVm(saidas(g.id).filter(r => r._tipo === 'visita' && efVm(r)._mulher_id), hoje)
+    .filter(a => a.dias != null && a.dias <= 14 && a.dias >= -60 && acolhida(mulherPorId(a.mulherId)) && mulherPorId(a.mulherId))
+    .map(a => ({o: {id: 'vm-' + a.mulherId, item_id: a.mulherId, atividade_id: cadGid, description: '🏠 Visita domiciliar marcada', extra_fields: {'Próximo retorno': a.proxima, Data: dataVm(a.ultima, 'visita')}}, d: a.dias}));
+};
+/** Painel "📅 Próximas visitas" do diário de bordo: vencidas, em até 5 dias e em dia (toque abre a ficha ou a visita). */
+function painelVisitas(gid, todas) {
+  const hoje = hojeIso();
+  const ag = agendaVisitasVm(todas.filter(r => r._tipo === 'visita'), hoje).filter(a => a.estado !== 'sem-data' && acolhida(mulherPorId(a.mulherId)));
+  if (!ag.length) return '';
+  const n = e => ag.filter(a => a.estado === e).length;
+  const li = a => `<li class="is-${a.estado}"><button type="button" onclick="${a.mulherId && mulherPorId(a.mulherId) ? `vmAbrirFicha('${jsq(a.mulherId)}')` : `vmVer('${jsq(gid)}','${jsq(a.ultima.id)}')`}"><span class="vm-ag-dia"><b>${esc(dataBrVm(a.proxima).slice(0, 5))}</b><small>${a.dias < 0 ? `há ${-a.dias} d` : a.dias === 0 ? 'hoje' : a.dias === 1 ? 'amanhã' : `em ${a.dias} d`}</small></span><span class="vm-ag-txt"><b>${esc(a.nome)}</b><small>${esc(ESTADOS_VISITA[a.estado].rotulo)}${bairroVm(a.ultima) ? ' · 📍 ' + esc(bairroVm(a.ultima)) : ''}</small></span></button></li>`;
+  return `<section class="vm-agenda" aria-label="Próximas visitas domiciliares">
+    <div class="vm-agenda-top"><b>📅 Próximas visitas</b><span><i class="is-vencida">⚠️ ${n('vencida')} vencida${n('vencida') === 1 ? '' : 's'}</i><i class="is-alerta">⏳ ${n('alerta')} em até ${ALERTA_VISITA_DIAS} dias</i><i class="is-em-dia">✅ ${n('em-dia')} em dia</i></span></div>
+    <ol>${ag.slice(0, 6).map(li).join('')}</ol>${ag.length > 6 ? `<small class="vm-agenda-mais">e mais ${ag.length - 6}</small>` : ''}</section>`;
+}

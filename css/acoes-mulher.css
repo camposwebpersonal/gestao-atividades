@@ -1,0 +1,138 @@
+/* 🌺 Secretaria da Mulher de Pernambuco · Ações e eventos. Identidade própria dentro da Casa Lilás: aurora rosa-hibisco →
+   lilás, hibisco que floresce devagar (respeita prefers-reduced-motion), destaque do próximo evento com contagem regressiva e
+   linha do tempo por mês com "ingressos" (folhinha da data + picote). Fundo claro → texto escuro; fundo escuro → texto claro. */
+.ae{gap:12px}
+.ae-hero{position:relative;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 18px;padding:18px 20px 18px 132px;min-height:138px;border-radius:24px;overflow:hidden;border:1px solid #f6d3e4;
+  background:radial-gradient(120% 150% at 100% 0%,#f3e8ff 0%,rgba(243,232,255,0) 58%),radial-gradient(90% 140% at 0% 100%,#ffe4ef 0%,rgba(255,228,239,0) 64%),#fffafc;color:#2a1730}
+.ae-flor{position:absolute;left:10px;top:50%;width:118px;height:118px;transform:translateY(-50%);filter:drop-shadow(0 8px 14px rgba(157,23,77,.18))}
+.ae-petalas{transform-origin:100px 100px;animation:ae-abre 7s ease-in-out infinite alternate}
+@keyframes ae-abre{from{transform:translate(100px,100px) scale(.9) rotate(-4deg)}to{transform:translate(100px,100px) scale(1) rotate(4deg)}}
+.ae-hero-txt{position:relative;z-index:1;flex:1 1 300px;min-width:min(240px,100%);display:flex;flex-direction:column;gap:2px}
+.ae-sobre{font-size:12px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#9d174d}
+.ae-hero h2{margin:0;font-size:clamp(22px,2.9vw,31px);line-height:1.1;font-weight:900;color:#500724;letter-spacing:-.015em}
+.ae-hero p{margin:4px 0 0;font-size:14.5px;line-height:1.45;color:#3d2a44;max-width:66ch}
+.ae-hero-lado{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.ae-pdf,.ae-novo{min-height:44px;padding:0 18px;border-radius:14px;font-size:14.5px;font-weight:900;cursor:pointer}
+.ae-pdf{border:1px solid #f2bcd5;background:#ffffff;color:#831843}
+.ae-pdf:hover{background:#fff1f7}
+.ae-novo{border:0;background:#be185d;color:#ffffff;box-shadow:0 8px 18px rgba(190,24,93,.25)}
+.ae-novo:hover{background:#9d174d}
+.ae-novo:disabled{cursor:not-allowed;background:#f3d9e6;color:#5b3346;box-shadow:none}
+/* próximo evento em destaque */
+.ae-prox{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px 18px;padding:14px 18px;border-radius:22px;border:1px solid #e9d5ff;
+  background:linear-gradient(120deg,#fdf2f8 0%,#f5f3ff 100%);box-shadow:0 10px 24px rgba(91,33,182,.08)}
+.ae-conta{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:92px;padding:8px 10px;border-radius:18px;background:#831843;color:#ffffff;text-align:center}
+.ae-conta span{font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#fce7f3}
+.ae-conta b{font-size:34px;line-height:1;font-weight:900;color:#ffffff}
+.ae-conta small{font-size:12.5px;font-weight:800;color:#fce7f3}
+.ae-prox-txt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ae-prox-rot{font-size:12px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#9d174d}
+.ae-prox-tit{font-size:18px;font-weight:900;line-height:1.2;color:#3b0764;overflow-wrap:anywhere}
+.ae-prox-quando,.ae-prox-loc{font-size:14px;font-weight:800;color:#3d2a44;overflow-wrap:anywhere}
+.ae-prox-fin{font-size:13px;color:#4a3a52;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ae-prox-acoes{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ae-bt{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 14px;border-radius:12px;border:1px solid #e9d5ff;background:#ffffff;color:#4c1d95;font-size:13.5px;font-weight:800;text-decoration:none;cursor:pointer;white-space:nowrap}
+.ae-bt:hover{background:#faf5ff}
+.ae-bt.is-forte{background:#6d28d9;border-color:#6d28d9;color:#ffffff}
+.ae-bt.is-forte:hover{background:#5b21b6}
+/* abas e filtros */
+.ae-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.ae-tabs button b{display:inline-block;min-width:22px;margin-left:2px;padding:0 7px;border-radius:999px;background:#fce7f3;color:#831843;font-size:12px}
+.ae-tabs button.on b{background:#be185d;color:#ffffff}
+.ae-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ae-tools input{flex:1 1 260px;min-width:0;height:44px;padding:0 14px;border-radius:12px;border:1px solid #ecc8da;background:#ffffff;color:#2a1730;font-size:14.5px}
+.ae-tools input:focus,.ae-per select:focus{outline:2px solid #be185d;outline-offset:1px}
+.ae-per{display:flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0}
+.ae-per span{font-size:13px;font-weight:900;color:#5b2140;white-space:nowrap}
+.ae-per select{height:44px;min-width:0;max-width:100%;padding:0 10px;border-radius:12px;border:1px solid #ecc8da;background:#ffffff;color:#2a1730;font-size:14px;font-weight:700}
+.ae-limpar{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid #ecc8da;background:#ffffff;color:#5b2140;font-size:12.5px;font-weight:800;cursor:pointer}
+/* linha do tempo */
+.ae-linha{display:flex;flex-direction:column;gap:14px}
+.ae-mes{position:relative;display:flex;flex-direction:column;gap:8px;padding-left:18px}
+.ae-mes::before{content:"";position:absolute;left:5px;top:8px;bottom:6px;width:2px;border-radius:2px;background:linear-gradient(#f9a8d4,#c4b5fd)}
+.ae-mes h3{position:relative;margin:0;font-size:14px;font-weight:900;letter-spacing:.03em;text-transform:uppercase;color:#5b2140}
+.ae-mes h3::before{content:"";position:absolute;left:-18px;top:3px;width:12px;height:12px;border-radius:50%;background:#ffffff;border:3px solid #db2777}
+.ae-mes h3 small{display:inline-block;margin-left:4px;padding:0 7px;border-radius:999px;background:#fce7f3;color:#831843;font-size:11.5px}
+/* ingresso */
+.ae-card{position:relative;border-radius:18px;background:#ffffff;border:1px solid #f1dbe7;box-shadow:0 2px 8px rgba(80,7,36,.05);transition:box-shadow .15s,transform .15s}
+.ae-card:hover{box-shadow:0 10px 22px rgba(80,7,36,.09);transform:translateY(-1px)}
+.ae-card-main{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch;gap:0;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;border-radius:18px}
+.ae-folha{display:flex;flex-direction:column;align-items:center;justify-content:center;width:70px;padding:8px 0;border-radius:18px 0 0 18px;background:linear-gradient(160deg,#be185d,#7c3aed);color:#ffffff;position:relative}
+.ae-folha::after{content:"";position:absolute;right:-1px;top:8px;bottom:8px;border-right:2px dashed #ffffff;opacity:.85}
+.ae-folha small{font-size:11.5px;font-weight:900;letter-spacing:.1em;color:#ffffff}
+.ae-folha b{font-size:28px;line-height:1.05;font-weight:900;color:#ffffff}
+.ae-folha i{font-style:normal;font-size:12px;font-weight:800;color:#ffffff}
+.ae-folha.is-sem{background:linear-gradient(160deg,#a16207,#c2410c)}
+.ae-folha.is-sem b{font-size:22px}
+.ae-card-txt{display:flex;flex-direction:column;gap:4px;min-width:0;padding:10px 14px 11px}
+.ae-card-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:4px 10px}
+.ae-card-top>b{flex:1 1 200px;min-width:0;font-size:16px;font-weight:900;line-height:1.25;color:#3b0764;overflow-wrap:anywhere}
+.ae-selo{flex:0 0 auto;padding:3px 10px;border-radius:999px;background:#ede9fe;color:#3b0764;font-size:12px;font-weight:900;white-space:nowrap}
+.ae-selo.is-hoje{background:#be185d;color:#ffffff}
+.ae-selo.is-feito{background:#dcfce7;color:#14532d}
+.ae-selo.is-sem{background:#fff7e6;color:#7a4300}
+.ae-meta{font-size:13.5px;font-weight:800;color:#3d2a44;overflow-wrap:anywhere}
+.ae-fin{font-size:13px;color:#4a3a52;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ae-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.ae-chips em{font-style:normal;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ae-pub{background:#fce7f3;color:#701a43}
+.ae-parc{background:#ecfdf5;color:#065f46}
+.ae-card.is-passado{background:#fcfbfd}
+.ae-card.is-passado .ae-folha{background:linear-gradient(160deg,#6b7280,#4b5563)}
+.ae-card.is-hoje{border-color:#f472b6;box-shadow:0 0 0 2px #fbcfe8,0 10px 22px rgba(190,24,93,.12)}
+/* rodapé */
+.ae-rodape{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding-top:4px}
+.ae-rodape button{min-height:38px;padding:0 14px;border-radius:12px;border:1px dashed #f0abcf;background:#ffffff;color:#5b2140;font-size:13px;font-weight:800;cursor:pointer}
+/* formulário e ficha */
+.ae-form-top,.ae-ver-top{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;border:1px solid #f6d3e4;background:radial-gradient(120% 160% at 100% 0%,#f3e8ff 0%,rgba(243,232,255,0) 60%),#fffafc}
+.ae-form-top>span{font-size:28px}
+.ae-form-top>div,.ae-ver-top>div{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.ae-form-top b{font-size:16px;font-weight:900;color:#500724}
+.ae-form-top small{font-size:12.5px;color:#4a3a52;font-weight:700}
+.ae-form .mu-f>span i,.ae-form .mu-f label span i{font-style:normal;font-weight:700;color:#5b5470}
+.ae-form .mu-f>label>span{font-size:12.5px;font-weight:800;color:#3a3f5c}
+.ae-sug{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.ae-sug button{min-height:32px;padding:0 11px;border-radius:999px;border:1px solid #a7f3d0;background:#ecfdf5;color:#065f46;font-size:12.5px;font-weight:800;cursor:pointer}
+.ae-anexo{border-top:1px dashed #f6d3e4;padding-top:10px}
+.ae-ver{display:flex;flex-direction:column;gap:12px}
+.ae-ver-top .ae-folha{border-radius:14px}
+.ae-ver-top .ae-folha::after{display:none}
+.ae-ver-nome{font-size:19px;font-weight:900;color:#3b0764;overflow-wrap:anywhere}
+.ae-ver-acoes{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ae-ver-acoes a.btn-action{text-decoration:none}
+.ae-obs{margin:0;white-space:pre-wrap;font-size:13.5px;line-height:1.5;color:#2f3550;overflow-wrap:anywhere}
+@media (max-width:760px){
+  .ae-prox{grid-template-columns:auto minmax(0,1fr)}
+  .ae-prox-acoes{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}
+  .ae-prox-acoes .ae-bt{flex:1 1 140px}
+}
+@media (max-width:600px){
+  .ae-hero{padding:96px 16px 16px;min-height:0}
+  .ae-flor{left:auto;right:10px;top:8px;width:84px;height:84px;transform:none}
+  .ae-hero-lado{justify-content:stretch;width:100%}
+  .ae-pdf,.ae-novo{flex:1 1 140px}
+  .ae-tabs button{padding:6px 10px;font-size:13px}
+  .ae-per{flex:1 1 100%}.ae-per select{flex:1 1 auto}
+  .ae-prox{padding:12px;gap:10px 12px}
+  .ae-conta{min-width:74px}.ae-conta b{font-size:28px}
+  .ae-folha{width:58px}.ae-folha b{font-size:24px}
+  .ae-card-txt{padding:9px 11px 10px}
+  .ae-mes{padding-left:14px}.ae-mes h3::before{left:-14px}
+}
+@media (prefers-reduced-motion:reduce){.ae-petalas{animation:none;transform:translate(100px,100px)}.ae-card{transition:none}}
+/* 📍 acompanhamento por bairro */
+.ae-bairros{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ae-bairros>span{font-size:13px;font-weight:900;color:#5b2140;margin-right:2px}
+.ae-bairros button{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 12px;border-radius:999px;border:1px solid #ecc8da;background:#ffffff;color:#3d2a44;font-size:13px;font-weight:800;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ae-bairros button b{padding:0 7px;border-radius:999px;background:#fce7f3;color:#831843;font-size:11.5px}
+.ae-bairros button.on{background:#831843;border-color:#831843;color:#ffffff}
+.ae-bairros button.on b{background:#ffffff;color:#831843}
+.ae-bairros button.is-sem{border-color:#f5d08a;background:#fff7e6;color:#7a4300}
+.ae-bairros button.is-sem b{background:#ffedc2;color:#7a4300}
+.ae-bairros button.is-sem.on{background:#7a4300;border-color:#7a4300;color:#ffffff}
+/* 🚐 ligação com o veículo */
+.ae-bt.is-veiculo{border-color:#99f6e4;background:#f0fdfa;color:#115e59}
+.ae-bt.is-veiculo:hover{background:#ccfbf1}
+.ae-chips .ae-vei{background:#ccfbf1;color:#134e4a}
+.ae-viagem p{margin:4px 0 0;font-size:13.5px;color:#2f3550;overflow-wrap:anywhere}
+.ae-viagem small{font-size:12.5px;color:#4b4f6b;font-weight:700}

@@ -104,6 +104,42 @@
 .vm-evento{padding:9px 12px;border-radius:12px;background:#fff7ea;border:1px solid #f5d7a0}
 .vm-evento>span{color:#7a4300!important}
 .vm-evento b{font-size:14px;color:#3b2307}
+/* próximas visitas (como o reabastecimento das pipas: vencida, até 5 dias, em dia) */
+.vm-agenda{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:16px;border:1px solid #e2dafc;background:#ffffff}
+.vm-agenda-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px}
+.vm-agenda-top>b{font-size:14px;font-weight:900;color:#2e1065}
+.vm-agenda-top span{display:flex;flex-wrap:wrap;gap:4px}
+.vm-agenda-top i{font-style:normal;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800}
+.vm-agenda-top .is-vencida,.vm-visita-sit.is-vencida{background:#fee2e2;color:#991b1b}
+.vm-agenda-top .is-alerta,.vm-visita-sit.is-alerta{background:#fef9c3;color:#854d0e}
+.vm-agenda-top .is-em-dia,.vm-visita-sit.is-em-dia{background:#dcfce7;color:#14532d}
+.vm-visita-sit.is-sem-data{background:#f1f5f9;color:#334155}
+.vm-agenda ol,.vm-ficha-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.vm-agenda li button{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;border-radius:12px;border:1px solid #ebe6f8;border-left:4px solid #16a34a;background:#ffffff;color:#21253f;text-align:left;font:inherit;cursor:pointer}
+.vm-agenda li.is-vencida button{border-left-color:#dc2626;background:#fff7f7}
+.vm-agenda li.is-alerta button{border-left-color:#eab308;background:#fffdf0}
+.vm-ag-dia{display:flex;flex-direction:column;align-items:center;min-width:54px}
+.vm-ag-dia b{font-size:15px;font-weight:900;color:#2e1065}.vm-ag-dia small{font-size:11.5px;font-weight:800;color:#4b4f6b}
+.vm-ag-txt{display:flex;flex-direction:column;min-width:0}
+.vm-ag-txt b{font-size:14px;font-weight:900;color:#2e1065;overflow-wrap:anywhere}.vm-ag-txt small{font-size:12px;color:#4b4f6b;font-weight:700}
+.vm-agenda-mais{font-size:12px;font-weight:700;color:#4b4f6b}
+.vm-visita-sit{display:inline-flex;align-items:center;gap:5px;width:fit-content;max-width:100%;padding:5px 11px;border-radius:12px;font-size:13.5px;font-weight:800;line-height:1.35}
+.vm-ficha-visitas{display:flex;flex-direction:column;gap:8px}
+.vm-ficha-lista li button{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;width:100%;padding:7px 10px;border-radius:12px;border:1px solid #ebe6f8;background:#fbfaff;color:#21253f;text-align:left;font:inherit;font-size:13px;cursor:pointer}
+.vm-li-data{font-weight:900;color:#2e1065}
+.vm-ficha-lista small{font-size:12px;font-weight:700;color:#4b4f6b}
+.vm-ficha-add{align-self:flex-start}
+.vm-chips .vm-ficha{background:#ede9fe;color:#3b0764}
+/* formulário: escolher a mulher e a próxima visita */
+.vm-mulher-res{display:flex;flex-direction:column;gap:4px}
+.vm-mulher-res button{display:flex;flex-direction:column;align-items:flex-start;padding:7px 11px;border-radius:11px;border:1px solid #d8d0f3;background:#ffffff;color:#21253f;text-align:left;font:inherit;cursor:pointer}
+.vm-mulher-res button b{font-size:14px;color:#2e1065}.vm-mulher-res button small{font-size:12px;color:#4b4f6b}
+.vm-mulher-res p{margin:0;font-size:12.5px;color:#4b4f6b}
+.vm-mulher-ligada{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.vm-ligada{padding:4px 10px;border-radius:999px;background:#ede9fe;color:#3b0764;font-size:13px;font-weight:700}
+.vm-mulher-ligada button,.vm-prox-atalhos button{min-height:32px;padding:0 10px;border-radius:9px;border:1px solid #d8d0f3;background:#ffffff;color:#3b2a6b;font-size:12.5px;font-weight:800;cursor:pointer}
+.vm-prox-atalhos{display:flex;flex-wrap:wrap;gap:4px}
+.vm-prox-dica{font-size:12px;color:#4b4f6b}
 /* rodapé */
 .vm-rodape{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding-top:4px}
 .vm-rodape button{min-height:38px;padding:0 14px;border-radius:12px;border:1px dashed #c4b5fd;background:#ffffff;color:#3b2a6b;font-size:13px;font-weight:800;cursor:pointer}

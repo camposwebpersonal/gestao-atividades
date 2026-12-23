@@ -183,6 +183,13 @@ export async function pdfVeiculoDoSite(mod: Rec, JsPDF: any, logo: Logo | null, 
   return gerarNoSite(mod, JsPDF, logo, {}, '', () => mod.gerarVeiculoMulherPdf(limpos, opts));
 }
 
+/** Ações e eventos da Secretaria da Mulher de PE → o mesmo PDF do site (js/acoes-mulher-pdf.js). Dados já filtrados pelo acesso. */
+export async function pdfAcoesDoSite(mod: Rec, JsPDF: any, logo: Logo | null, regs: Rec[], opts: Rec) {
+  if (typeof mod.gerarAcoesMulherPdf !== 'function') return null;
+  const limpos = regs.map(r => comoSite(r, false, true));
+  return gerarNoSite(mod, JsPDF, logo, {}, '', () => mod.gerarAcoesMulherPdf(limpos, opts));
+}
+
 // ── imagens do relatório institucional (capa do evento, fotos dos itens): o site as baixa no navegador; aqui, pela rede ──
 function medidas(b: Uint8Array): {w: number; h: number} | null {
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) { const v = new DataView(b.buffer, b.byteOffset); return {w: v.getUint32(16), h: v.getUint32(20)}; }

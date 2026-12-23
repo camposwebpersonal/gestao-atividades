@@ -3,7 +3,7 @@
 // O site manda a frase (ou o toque num botão) para a função telegram-bot com o login de quem está no site; a função roda
 // o mesmo código do Telegram e devolve as mensagens: texto, botões, PDFs (gráficos, relatórios, plano anual) e fotos.
 // As regras de "o que a pessoa quer" são as mesmas dos dois lados (js/bot-periodo.js, gerado do código do bot).
-import {ehPedidoGrafico, pedePlano, pedeVeiculo, ehPedidoDeLancamento, ehPergunta, pedeUsuarios, pedeAnexo, pedeEspaco, norm} from './bot-periodo.js?v=a077aa42';
+import {ehPedidoGrafico, pedePlano, pedeVeiculo, pedeAcoes, ehPedidoDeLancamento, ehPergunta, pedeUsuarios, pedeAnexo, pedeEspaco, norm} from './bot-periodo.js?v=c5213dfb';
 
 const W = window, D = document;
 const URL_BOT = 'https://xwlmpxypjheuhbxyfplo.supabase.co/functions/v1/telegram-bot';
@@ -23,6 +23,8 @@ export function intencao(q) {
   if (pedePlano(t)) return 'plano';
   // Diário de bordo do veículo da Secretaria da Mulher (23/12/2026): o mesmo relatório e PDF do Telegram.
   if (pedeVeiculo(t) && !COMO.test(n)) return 'veiculo';
+  // Ações e eventos da Secretaria da Mulher de PE (23/12/2026): a mesma agenda e PDF do Telegram.
+  if (pedeAcoes(t) && !COMO.test(n)) return 'acoes';
   if (ehPedidoGrafico(t) && !pedeAnexo(t)) return 'grafico';
   if (pedeAnexo(t) && !COMO.test(n)) return 'anexos';
   // Relatório dos extintores (Ricardo, 15/12/2026: o Pepe sabe tudo): o Pepe do servidor monta o mesmo do Telegram.
@@ -34,7 +36,7 @@ export function intencao(q) {
   return null;
 }
 /** Os pedidos que vão para o Pepe do servidor antes dos relatórios do site (o site ainda não faz gráfico, plano, lançamento por texto…). */
-export const antes = q => espera || ['comando', 'espaco', 'usuarios', 'lancar', 'plano', 'veiculo', 'grafico', 'anexos', 'extintores'].includes(intencao(q));
+export const antes = q => espera || ['comando', 'espaco', 'usuarios', 'lancar', 'plano', 'veiculo', 'acoes', 'grafico', 'anexos', 'extintores'].includes(intencao(q));
 export const depois = q => ['pergunta', 'tudo'].includes(intencao(q));
 export const aguardando = () => espera;
 

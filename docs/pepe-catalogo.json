@@ -355,6 +355,21 @@
    "ajuda:veiculomulher",
    "relatorio"
   ],
+  "js/acoes-mulher.js": [
+   "tela:acoesmulher",
+   "ajuda:acoesmulher",
+   "relatorio"
+  ],
+  "js/acoes-mulher-pdf.js": [
+   "tela:acoesmulher",
+   "ajuda:acoesmulher",
+   "relatorio"
+  ],
+  "js/acoes-mulher-dados.js": [
+   "tela:acoesmulher",
+   "ajuda:acoesmulher",
+   "relatorio"
+  ],
   "js/mulher-atendimentos-tela.js": [
    "tela:mulherAtendimentos",
    "ajuda:mulherAtendimentos",
@@ -427,6 +442,14 @@
    "js/pepe-bot.js::pedeVeiculo",
    "supabase/functions/telegram-bot/veiculo.ts::lerPedidoVeiculo",
    "supabase/functions/telegram-bot/index.ts::veiculoMulher("
+  ],
+  "ações e eventos da Secretaria da Mulher de PE (site e Telegram)": [
+   "js/pepe-telas.js::acoesmulher",
+   "js/ajuda-robo.js::acoesmulher",
+   "js/pepe-bot.js::pedeAcoes",
+   "supabase/functions/telegram-bot/acoes.ts::lerPedidoAcoes",
+   "supabase/functions/telegram-bot/index.ts::acoesMulher(",
+   "supabase/functions/telegram-bot/site.ts::pdfAcoesDoSite"
   ]
  }
 }

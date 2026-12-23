@@ -4,11 +4,11 @@
 // (js/veiculo-mulher-dados.js). Aqui nada é buscado: index.ts entrega só as saídas do grupo que o login de quem pede vê.
 import {norm, periodo, lerPeriodo, pedeVeiculo, type Periodo} from './periodo.ts';
 export {pedeVeiculo};
-import {TIPOS_VM, ORDEM_VM, efVm, tipoVm, kmRodados, fmtKm, dataVm, dataBrVm, tituloVm, resumoVm, fraseVm, valVm, listaVm} from '../../../js/veiculo-mulher-dados.js';
+import {TIPOS_VM, ORDEM_VM, ESTADOS_VISITA, ALERTA_VISITA_DIAS, agendaVisitasVm, efVm, tipoVm, kmRodados, fmtKm, dataVm, dataBrVm, tituloVm, resumoVm, fraseVm, valVm, listaVm} from '../../../js/veiculo-mulher-dados.js';
 
 type Rec = Record<string, any>;
 export type TipoVm = 'visita' | 'viagem' | 'cedencia';
-export type PedidoVeiculo = {tipo: TipoVm | null; per: string; pdf: boolean};
+export type PedidoVeiculo = {tipo: TipoVm | null; per: string; pdf: boolean; agenda?: boolean};
 const esc = (t: unknown) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Lê o tipo, o período e o formato da frase. */
@@ -16,6 +16,8 @@ export function lerPedidoVeiculo(txt: string, now = Date.now()): PedidoVeiculo {
   const t = ' ' + norm(txt) + ' ';
   const tipo: TipoVm | null = / visitas? /.test(t) ? 'visita' : / viage(m|ns) /.test(t) ? 'viagem' : / cedencias? | cedid[oa] | emprest/.test(t) ? 'cedencia' : null;
   const p = lerPeriodo(txt, now);
+  const agenda = / (visitas? (vencid[ao]s?|atrasad[ao]s?|marcad[ao]s?)|proxim[ao]s? visitas?|agenda (de|das) visitas|quantos dias falta) /.test(t);
+  if (agenda) return {tipo: 'visita', per: 'tudo', pdf: false, agenda: true};
   return {tipo, per: p?.code || 'tudo', pdf: / pdf | arquivo | documento | imprimir | impresso /.test(t)};
 }
 /** O grupo é o do veículo da Secretaria da Mulher? (a marca do site ou o nome do grupo de origem) */
@@ -52,10 +54,21 @@ export function textoVeiculo(regs: Rec[], pedido: PedidoVeiculo, now = Date.now(
   return `🚐 <b>Veículo da Secretaria da Mulher · diário de bordo</b>\n🔎 ${esc(filtrosVeiculo(pedido, now).join(' · '))}\n\n${esc(fraseVm(r))}${corpo ? '\n\n' + corpo : ''}${mais}`;
 }
 /** Código do botão: vm:<tipo|*>:<t|p>:<período>. */
+export const cbAgendaVeiculo = 'vm:ag';
 export const cbVeiculo = (tipo: TipoVm | null, pdf: boolean, per: string) => `vm:${tipo || '*'}:${pdf ? 'p' : 't'}:${per}`.slice(0, 64);
 export function lerCbVeiculo(d: string): PedidoVeiculo | null {
+  if (d === cbAgendaVeiculo) return {tipo: 'visita', per: 'tudo', pdf: false, agenda: true};
   const m = d.match(/^vm:([a-z*]+):([tp]):(.+)$/);
   if (!m) return null;
   const tipo = (ORDEM_VM as string[]).includes(m[1]) ? m[1] as TipoVm : null;
   return {tipo, pdf: m[2] === 'p', per: periodo(m[3]) ? m[3] : 'tudo'};
+}
+/** "quais mulheres têm visita vencida", "próximas visitas": uma linha por mulher, vencidas primeiro (só quem segue acolhida). */
+export function textoAgendaVisitas(visitas: Rec[], hoje: string, encerradas: Set<string> = new Set()) {
+  const ag = agendaVisitasVm(visitas, hoje).filter((a: Rec) => a.estado !== 'sem-data' && !(a.mulherId && encerradas.has(String(a.mulherId))));
+  const n = (e: string) => ag.filter((a: Rec) => a.estado === e).length;
+  const topo = `🏠 <b>Próximas visitas domiciliares · Secretaria da Mulher</b>\n⚠️ ${n('vencida')} vencida(s) · ⏳ ${n('alerta')} em até ${ALERTA_VISITA_DIAS} dias · ✅ ${n('em-dia')} em dia`;
+  if (!ag.length) return `${topo}\n\nNenhuma visita marcada. Ao registrar uma visita no diário de bordo do veículo, marque a data da próxima.`;
+  const linha = (a: Rec) => `${(ESTADOS_VISITA as Rec)[a.estado].ico} <b>${esc(a.nome || 'sem nome')}</b> · ${esc(a.texto)}`;
+  return `${topo}\n\n${ag.slice(0, 15).map(linha).join('\n')}${ag.length > 15 ? `\n… e mais ${ag.length - 15}.` : ''}`;
 }

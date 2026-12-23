@@ -212,6 +212,30 @@
   site (intenção `veiculo`), só para login ligado com o grupo no acesso. Testes: `tests/veiculo-mulher.browser.cjs` (360, 390,
   1366) e `tests/telegram-veiculo.test.mjs`.
 
+## 🌺 Ações e eventos com a Secretaria da Mulher de Pernambuco · agenda (Ricardo, 23/12/2026)
+
+- Pedido: o grupo passou a se chamar "SECRETARIA DA MULHER DE PERNAMBUCO - AÇÕES E EVENTOS" (`extra_fields.acoes_eventos_mulher = 1`,
+  ou o nome com "mulher de pernambuco" + ações/eventos) e ganhou layout exclusivo ("me surpreenda"): `window.renderAcoesMulher`
+  (js/acoes-mulher.js + css/acoes-mulher.css, gancho em openActivity logo depois do Veículo; "modo clássico" uma vez: `aeClassico`).
+  Hibisco que floresce (reduced-motion para), frase da situação, destaque do PRÓXIMO evento com contagem regressiva, 🗺️ ver no mapa
+  (Google Maps pela busca do local) e 📅 pôr na agenda (.ics com lembrete um dia antes), abas Próximos/Já aconteceram/Todos,
+  📅 Período, busca, 📍 Por bairro (pílulas que filtram) e linha do tempo por mês com "ingressos" (folhinha da data + picote).
+- Campos (uma fonte só, `js/acoes-mulher-dados.js`, usada pelo site, pelo PDF e pelo Telegram): cada evento é um ITEM do grupo;
+  título = description; `extra_fields` Data, Hora, Local, **Bairro / localidade** (obrigatório, regra do Ricardo de 23/12/2026 para toda a
+  Secretaria da Mulher: distrito também vale; fora de Sertânia, a cidade, ex.: Recife), Finalidade, Público-alvo, Parceiros
+  (texto separado por vírgula; os já usados viram sugestões); observação = "Outras informações". Campos antigos do lançamento
+  (Tipo, Documento, Origem…) aparecem em "Outras informações", nada se perde. Anexo (`item`), lixeira e busca seguem valendo.
+- 🚐 Ligação com o Veículo (pedido do Ricardo, 23/12/2026): "Adicionar o veículo" no evento chama `window.vmViagemDoEvento`
+  (js/veiculo-mulher.js), que abre a viagem no diário de bordo com data, destino, endereço, bairro e finalidade do evento e grava
+  `_vm_evento_id`/`_vm_evento_grupo`/`Evento`; motorista, CNH e km ficam para o dia. O evento mostra "🚐 Viagem marcada"
+  (`vmViagensDoEvento`, `vmAbrirViagem`) e o card do veículo abre o evento (`vmAbrirEvento`). Campo de bairro = "Bairro / localidade"
+  (o mesmo das fichas, da Sala Lilás e do veículo; lê também "Bairro"/"Distrito" antigos).
+- PDF (`js/acoes-mulher-pdf.js`, no pacote do bot): timbre, "Filtros aplicados" e "Por bairro" no topo, frase da situação e UMA
+  TABELA POR BAIRRO. PEPE: tela `acoesmulher` (pepe-telas + ajuda-robo), frases "próximos eventos da mulher", "ações e eventos da
+  mulher em pdf", "agenda da mulher de dezembro" → `pedeAcoes` (periodo.ts) → `acoes.ts`/`acoesMulher` no Telegram e no site
+  (intenção `acoes`), só para login ligado com o grupo no acesso. Testes: `tests/acoes-mulher.browser.cjs` (360, 390, 1366) e
+  `tests/telegram-acoes.test.mjs`.
+
 ## Comportamento dinâmico esperado
 
 - Aplicar lógica preventiva e contextual em toda manutenção deste projeto para

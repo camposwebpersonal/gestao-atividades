@@ -408,7 +408,15 @@ export function pedePlano(txt: string) {
 export function pedeVeiculo(txt: string) {
   const t = ' ' + norm(txt) + ' ';
   if (/ (veiculo|carro|automovel) (da |de |do )?(secretaria (da |de )?)?mulher | veiculo secmulher | secmulher | diario de bordo /.test(t)) return true;
-  return / (visitas? domiciliar(es)?|viagens?|cedencias?|km rodados?|quilometragem|quilometros rodados) /.test(t) && / mulher /.test(t);
+  if (/ (visitas? (vencid[ao]s?|atrasad[ao]s?|marcad[ao]s?)|proxim[ao]s? visitas?|agenda (de|das) visitas) /.test(t) && / (mulher(es)?|domiciliar(es)?|acompanhad[ao]s?|acolhid[ao]s?) /.test(t)) return true;
+  return / (visitas? domiciliar(es)?|viagens?|cedencias?|km rodados?|quilometragem|quilometros rodados) /.test(t) && / mulher(es)? /.test(t);
+}
+/** Agenda de ações e eventos com a Secretaria da Mulher de Pernambuco (Ricardo, 23/12/2026)? Precisa de evento/ação/agenda/convite
+ * E da Mulher (ou de Pernambuco) na frase: "próximos eventos da mulher", "ações e eventos da secmulher pe em pdf", "agenda da mulher". */
+export function pedeAcoes(txt: string) {
+  const t = ' ' + norm(txt) + ' ';
+  if (/ acoes e eventos | mulher de pernambuco | secmulher pe | secretaria estadual da mulher /.test(t)) return true;
+  return / (eventos?|agenda|convites?|solenidades?|acoes) /.test(t) && / (mulher|mulheres|secmulher) /.test(t) && !/ (veiculo|carro|viage(m|ns)|visitas? domiciliar|cedencia)/.test(t);
 }
 /** O texto é um pedido para cadastrar algo (e não um pedido de relatório)? */
 export function ehPedidoDeLancamento(txt: string) {

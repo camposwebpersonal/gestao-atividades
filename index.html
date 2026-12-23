@@ -38,8 +38,8 @@
 <script src="js/vendor/qrcode.js?v=2b135d3d"></script>
 <script src="js/blocos.js?v=201e8162"></script>
 <script src="js/universo.js?v=222fa522"></script>
-<script src="js/mulher-home.js?v=bfbadd59"></script>
-<script src="js/secretaria-mulher.js?v=8b6734f7"></script>
+<script src="js/mulher-home.js?v=9047f08c"></script>
+<script src="js/secretaria-mulher.js?v=7a5f48a1"></script>
 <script src="js/mulher-atendimentos.js?v=bf3d74fe"></script>
 <script src="js/link-conferencia.js?v=f5d8f1cf"></script>
 <script src="js/contas-pdf-neuro.js?v=2bbae695"></script>
@@ -488,7 +488,8 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/whatsapp-avisos.css?v=39947c19">
 <link rel="stylesheet" href="css/plano-anual.css?v=739ae5ca">
 <link rel="stylesheet" href="css/sala-lilas.css?v=c79e8b5f">
-<link rel="stylesheet" href="css/veiculo-mulher.css?v=82e3923e">
+<link rel="stylesheet" href="css/veiculo-mulher.css?v=147d0444">
+<link rel="stylesheet" href="css/acoes-mulher.css?v=e30df8fa">
 <link rel="stylesheet" href="css/mulher-atendimentos-tela.css?v=025cf045">
 <link rel="stylesheet" href="css/bulk-compact.css?v=1f397407">
 <link rel="stylesheet" href="css/image-viewer.css?v=b3b2bf04">
@@ -615,7 +616,8 @@ import './js/pwned-check.js?v=e0db86b9';
 import './js/whatsapp-avisos.js?v=fbf89439';
 import './js/plano-anual.js?v=cd2b5af9';
 import './js/sala-lilas.js?v=c3bfec4c';
-import './js/veiculo-mulher.js?v=766e6846';
+import './js/veiculo-mulher.js?v=28dbe71c';
+import './js/acoes-mulher.js?v=1126cfba';
 import './js/mulher-atendimentos-tela.js?v=42a15ac6';
 import './js/telegram-vincular.js?v=b79eb098';
 import {recordSecretary,secretaryIsFixed} from './js/record-context.js';
@@ -1805,6 +1807,7 @@ window.openActivity=function(secId){
   if(window.isLeiteGroup?.(sec)){window.renderControleLeite(secId);return;}
   if(window.isSalaLilasGroup?.(sec)){window.renderSalaLilas(secId);return;}
   if(window.isVeiculoMulherGroup?.(sec)){if(window.__vmClassico===secId)window.__vmClassico=null;else{window.renderVeiculoMulher(secId);return;}}
+  if(window.isAcoesMulherGroup?.(sec)){if(window.__aeClassico===secId)window.__aeClassico=null;else{window.renderAcoesMulher(secId);return;}}
   if(window.isMulherAtendGroup?.(sec)&&window.renderMulherAtend){if(window.__maClassico===secId)window.__maClassico=null;else{window.renderMulherAtend(secId);return;}}
   if(window.isMulherGroup?.(sec)){window.renderMulher(secId);return;}
   if(sec.controle_contas){renderControleContas(secId);return;}
@@ -5326,10 +5329,10 @@ window.importarContatosExpocose52=async function(){
 </script>
 <script src="js/pdf-guardado.js?v=d9253832" defer></script>
 <script src="js/pdf-viewer.js?v=a1c0bb69" defer></script>
-<script src="js/pepe-telas.js?v=fd5bbe82" defer></script>
-<script src="js/ajuda-robo.js?v=c6117f06" defer></script>
-<script type="module" src="js/ajuda-relatorio.js?v=68ec2b5c"></script>
-<script type="module" src="js/pepe-bot.js?v=1eca74f4"></script>
+<script src="js/pepe-telas.js?v=71c91d7a" defer></script>
+<script src="js/ajuda-robo.js?v=e1d241b8" defer></script>
+<script type="module" src="js/ajuda-relatorio.js?v=b2cc6243"></script>
+<script type="module" src="js/pepe-bot.js?v=7be08bef"></script>
 <script src="js/offline-aviso.js?v=55cea2e1" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>
 <script src="js/site-facil.js?v=ae600d24"></script>
