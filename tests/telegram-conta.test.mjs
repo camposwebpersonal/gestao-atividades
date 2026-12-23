@@ -58,6 +58,11 @@ const pdf = 'NEOENERGIA PERNAMBUCO\nCONTA CONTRATO\n3191088114\nREF: 11/2026\nVE
 const f = C.lerFatura(pdf, L, NOW);
 assert.equal(f.fatura, true); assert.equal(f.local?.id, 'S1'); assert.equal(f.valores.valor, 'R$ 1.234,56'); assert.equal(f.valores.venc, '2026-12-05'); assert.equal(f.valores.mes, '11/2026'); assert.equal(f.valores.tipo, 'Luz'); assert.equal(f.valores.fornecedor, 'NEOENERGIA');
 assert.equal(C.lerFatura('Relatório de atividades da semana', [], NOW).fatura, false);
+// fatura da AQUA Pernambuco (sucessora da COMPESA, dez/2026): fornecedor AQUA e o número da ligação (CDC) acha o local
+const LA = C.montarLocais([{id: 'S6', item_id: 'I1', atividade_id: G, description: 'CENTRO DE REABILITAÇÃO', extra_fields: {'Matrícula / CDC AQUA': '569369-1'}}], [], cats, []);
+const aqua = 'AQUA PERNAMBUCO\nDOCUMENTO AUXILIAR DE NOTA FISCAL DE ÁGUA E SANEAMENTO\nNº DA FATURA\n1971983\nNº DA LIGAÇÃO (CDC)\n569369-1\nMÊS DE REFERÊNCIA\nDEZ/2026\nVENCIMENTO\n20/01/2027\nTOTAL A PAGAR\n87,36\nTAR ÁG PÚBLICA COMPESA 9,58';
+const fa = C.lerFatura(aqua, LA, NOW);
+assert.equal(fa.valores.fornecedor, 'AQUA'); assert.equal(fa.valores.tipo, 'Água'); assert.equal(fa.valores.inscricao, '569369-1'); assert.equal(fa.local?.id, 'S6'); assert.equal(fa.valores.valor, 'R$ 87,36');
 
 // é conta?
 for (const t of ['lance a conta de água da escola', 'cadastre fatura da compesa', 'lance conta do seguro do carro, 300,00', 'conta da escola X valor 20']) assert.ok(C.ehConta(t), t);

@@ -139,10 +139,10 @@ export const nomeLocal = (l: Local) => (l.cat && !sem(l.nome).includes(sem(l.cat
 
 // ── tipo e fornecedor pelas palavras ──
 const TIPO_RE: [RegExp, string][] = [
-  [/\b(luz|energia|eletric[ao]|celpe|neoenergia|kwh)\b/, 'Luz'], [/\b(agua|esgoto|compesa|sisar|saae|m3)\b/, 'Água'], [/\baluguel\b/, 'Aluguel'],
+  [/\b(luz|energia|eletric[ao]|celpe|neoenergia|kwh)\b/, 'Luz'], [/\b(agua|esgoto|compesa|aqua|sisar|saae|m3)\b/, 'Água'], [/\baluguel\b/, 'Aluguel'],
   [/\bapolice\b/, 'Apólice'], [/\bseguro\b/, 'Seguro'], [/\b(telefone|telefonia|celular|linha fixa)\b/, 'Telefone'], [/\b(internet|banda larga|fibra|provedor)\b/, 'Internet'],
 ];
-const FORN_RE: [RegExp, string][] = [[/\b(neoenergia|celpe)\b/, 'NEOENERGIA'], [/\bcompesa\b/, 'COMPESA'], [/\bsisar\b/, 'SISAR'], [/\bsaae\b/, 'SAAE'], [/\b(vivo|telefonica)\b/, 'VIVO'], [/\bclaro\b/, 'CLARO'], [/\boi\b(?= (fibra|telefone|internet|fixo))/, 'OI'], [/\btim\b/, 'TIM'], [/\bporto seguro\b/, 'PORTO SEGURO']];
+const FORN_RE: [RegExp, string][] = [[/\b(neoenergia|celpe)\b/, 'NEOENERGIA'], [/\baqua( pernambuco)?\b/, 'AQUA'], [/\bcompesa\b/, 'COMPESA'], [/\bsisar\b/, 'SISAR'], [/\bsaae\b/, 'SAAE'], [/\b(vivo|telefonica)\b/, 'VIVO'], [/\bclaro\b/, 'CLARO'], [/\boi\b(?= (fibra|telefone|internet|fixo))/, 'OI'], [/\btim\b/, 'TIM'], [/\bporto seguro\b/, 'PORTO SEGURO']];
 
 export type LeituraConta = {valores: Valores; avisos: string[]; local?: Local; locais?: Local[]; numeros: string[]; achou: string[]};
 const MOEDA = String.raw`(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}|\d+\.\d{2}(?!\d)|\d+)`;
@@ -179,7 +179,7 @@ export function lerConta(txt: string, locais: Local[], opts: {now?: number; corr
   m = pega(/\b(?:n[º°o]?\.? ?d[ao] )?(?:fatura|nota fiscal|nf|nfe|nota)\b\s*(?:n[º°o]?\.?|numero)?\s*[:#-]?\s*(\d[\d./-]{2,20}\d)/);
   if (m) v.fatura = m[1];
   // inscrição / matrícula / conta contrato
-  m = pega(/\b(?:inscricao|inscr\.?|matricula|conta contrato|contrato|instalacao|unidade consumidora|uc|codigo do cliente|cod\.? (?:do )?cliente)\b\s*(?:n[º°o]?\.?)?\s*[:#-]?\s*(\d[\d./-]{2,20}\d)/);
+  m = pega(/\b(?:inscricao|inscr\.?|matricula|cdc|conta contrato|contrato|instalacao|unidade consumidora|uc|codigo do cliente|cod\.? (?:do )?cliente)\b\s*(?:n[º°o]?\.?)?\s*[:#-]?\s*(\d[\d./-]{2,20}\d)/);
   if (m) v.inscricao = m[1];
   // leitura e consumo
   m = pega(/\bleitura\b\s*(?:do relogio|atual)?\s*[:=-]?\s*(\d[\d.,]*)/); if (m) v.leitura = m[1];
@@ -216,7 +216,7 @@ export function lerFatura(texto: string, locais: Local[], now = Date.now()): Lei
   if (m) v.mes = /^\d+$/.test(m[1]) ? okMes(+m[1], +m[2]) : okMes(idxMes(m[1]) + 1, +m[2]);
   if (!v.mes) { delete v.mes; const sozinho = t.match(/(?<![\d/])(0[1-9]|1[0-2])\/(20\d{2})(?![\d/])/); if (sozinho) v.mes = okMes(+sozinho[1], +sozinho[2]); }
   m = x(/(?:nota\s*fiscal|n[º°o]\.?\s*d[ao]\s*(?:fatura|nota|documento)|fatura\s*n[º°o]?)[^\d\n]{0,20}(\d[\d.\-/]{3,20}\d)/); if (m) v.fatura = m[1];
-  m = x(/(?:inscri[cç][aã]o|matr[ií]cula)[^\d\n]{0,25}(\d[\d.\-/]{3,20}\d)/); if (m) v.inscricao = m[1];
+  m = x(/(?:inscri[cç][aã]o|matr[ií]cula|liga[cç][aã]o\s*\(?cdc\)?|\bcdc\b)[^\d\n]{0,25}\n?[^\d\n]{0,10}(\d[\d.\-/]{3,20}\d)/); if (m) v.inscricao = m[1];
   m = x(/(?:leitura\s*atual)[^\d\n]{0,25}(\d[\d.,]*)/); if (m) v.leitura = m[1];
   m = x(/consumo[^\d\n]{0,40}(\d[\d.,]*)\s*(kwh|m3|m³)/) || x(/(\d[\d.,]*)\s*(kwh|m3|m³)/); if (m) v.consumo = `${m[1]} ${m[2].replace('m3', 'm³').replace('kwh', 'kWh')}`;
   const n = ' ' + sem(texto) + ' ';
@@ -225,7 +225,7 @@ export function lerFatura(texto: string, locais: Local[], now = Date.now()): Lei
   for (const k of Object.keys(v)) achou.push(k);
   // números do cliente: perto de "conta contrato", "instalação", "matrícula", "código do cliente"…
   const numeros: string[] = [];
-  for (const mm of t.matchAll(/(?:conta\s*contrato|instala[cç][aã]o|inscri[cç][aã]o|matr[ií]cula|c[oó]d(?:igo)?\.?\s*(?:do\s*)?cliente|unidade\s*consumidora|n[º°o]?\s*do\s*cliente|uc)[^\d\n]{0,30}\n?[^\d\n]{0,10}(\d[\d.\-/]{3,20}\d)/g)) numeros.push(mm[1]);
+  for (const mm of t.matchAll(/(?:conta\s*contrato|liga[cç][aã]o\s*\(?cdc\)?|\bcdc\b|instala[cç][aã]o|inscri[cç][aã]o|matr[ií]cula|c[oó]d(?:igo)?\.?\s*(?:do\s*)?cliente|unidade\s*consumidora|n[º°o]?\s*do\s*cliente|uc)[^\d\n]{0,30}\n?[^\d\n]{0,10}(\d[\d.\-/]{3,20}\d)/g)) numeros.push(mm[1]);
   const todos = (t.match(/\d[\d.\-/]{4,20}\d/g) || []).filter(d => !/^\d{2}\/\d{2}\/\d{4}$/.test(d));
   let r = acharLocal('', locais, numeros);
   if (!r.um) { const r2 = acharLocal('', locais, todos); if (r2.um) r = r2; }

@@ -556,11 +556,11 @@ function gruposContas() { return (S().secs || []).filter(g => g && g.id && ehCon
 // palavras que só descrevem o pedido (o resto é o lugar procurado: "Henrique Dias", "USF Centro"…)
 const SO_PEDIDO = new Set(('relatorio relatorios pdf pdfs aqui chat conversa texto mensagem escrito resumo resumos balanco levantamento imprimir impressao me manda mande mandar envia envie gere gerar gera faz faca fazer quero queria preciso pode poderia por favor ver veja mostra mostre mostrar ' +
   'conta contas fatura faturas boleto boletos pagas paga pagos pago quitadas quitados quitada quitado pagar pendente pendentes aberto aberta abertos abertas vencida vencidas vencido vencidos atrasada atrasadas atrasado atrasados nao ' +
-  'luz energia eletrica celpe neoenergia agua compesa internet telefone telefonia ' +
+  'luz energia eletrica celpe neoenergia agua compesa aqua internet telefone telefonia ' +
   'de da do das dos e a o as os em no na nos nas com sem para pra pro por ao aos todas todos tudo toda todo ' +
   'deste desse desta dessa este esse esta essa neste nesse nesta nessa mes meses ano anos hoje ontem semana ultimo ultimos ultima ultimas passado passada atual inteiro inteira ' +
   'janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro jan fev mar abr mai jun jul ago set out nov dez').split(' '));
-const TIPOS = [[/ (luz|energia|eletrica|celpe|neoenergia) /, 'luz'], [/ (agua|compesa) /, 'agua'], [/ internet /, 'internet'], [/ (telefone|telefonia) /, 'telefon']];
+const TIPOS = [[/ (luz|energia|eletrica|celpe|neoenergia) /, 'luz'], [/ (agua|compesa|aqua) /, 'agua'], [/ internet /, 'internet'], [/ (telefone|telefonia) /, 'telefon']];
 
 function lerContas(p) {
   const n = ' ' + norm(p.texto) + ' ';
