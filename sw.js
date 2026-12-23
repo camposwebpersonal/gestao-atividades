@@ -1,9 +1,5 @@
-const CACHE_NAME = 'gestao-pms-v438';
-<<<<<<< HEAD
-// assets-hash: 4da32000402d (gerado por tools/stamp-versions.mjs — não editar)
-=======
-// assets-hash: 62bb4df421ad (gerado por tools/stamp-versions.mjs — não editar)
->>>>>>> 9c4facb (Bairro: cidade de fora fica com o nome (Recife, Triunfo); agenda de Ações e eventos usa a lista de bairros)
+const CACHE_NAME = 'gestao-pms-v439';
+// assets-hash: dcab21b8d515 (gerado por tools/stamp-versions.mjs — não editar)
 const STATIC_ASSETS = [
   'index.html',
   'login.html',
