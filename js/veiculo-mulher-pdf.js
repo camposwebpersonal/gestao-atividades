@@ -2,7 +2,7 @@
 // e os filtros aplicados no topo. O site (js/veiculo-mulher.js) e o PEPE do Telegram (pelo pacote tools/bot-pdf-site.mjs)
 // usam este mesmo código. Aqui nada é buscado: os registros chegam prontos e já filtrados pelo acesso de quem pediu.
 import {drawCompactHeader, drawSituacao, pdfSafe, safePdf} from './pdf-records.js?v=71d7bd18';
-import {tabelaCompacta} from './pdf-tabela.js?v=a899e466';
+import {tabelaCompacta} from './pdf-tabela.js?v=795b600c';
 import {TIPOS_VM, ORDEM_VM, SEM_BAIRRO, bairroVm, chaveBairro, porBairroVm, valVm, listaVm, tipoVm, kmNum, kmRodados, fmtKm, dataVm, dataBrVm, tituloVm, resumoVm, fraseVm, fraseRoteiroVm, dataRoteiroVm, ROTEIRO_MAX} from './veiculo-mulher-dados.js?v=474daa8d';
 export * from './veiculo-mulher-dados.js?v=474daa8d';
 

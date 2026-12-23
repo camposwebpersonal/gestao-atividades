@@ -4,7 +4,7 @@
 //  • o PDF completo do plano abre só para quem vê tudo (administradores e o acesso "Vê tudo", ex.: a Prefeita);
 //  • tudo o que está aqui o PEPE (bot do Telegram) também entrega, com o mesmo acesso.
 import {supabase} from '../supabase_compat.js?v=1c60d3c0';
-import {gerarPlanoAnualPdf, resumoPlano, STATUS_PLANO} from './plano-anual-pdf.js?v=794cfd18';
+import {gerarPlanoAnualPdf, resumoPlano, STATUS_PLANO} from './plano-anual-pdf.js?v=04973c01';
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const ORDEM = ['planejamento', 'execucao', 'executado'];

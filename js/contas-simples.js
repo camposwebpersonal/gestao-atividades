@@ -372,7 +372,9 @@
   // 📋 lista: vencidas primeiro, depois a pagar pelo vencimento, depois pagas do mês mais recente
   function lista(secId, st, visiveis, toks){
     const ordem = {vencida: 0, pendente: 1, pago: 2};
-    const xs = [...visiveis].sort((a, b) => ordem[a.sit] - ordem[b.sit] || (a.sit === 'pago' ? mesNum(b.c.mes_ano) - mesNum(a.c.mes_ano) : String(a.c.data_vencimento || '9999').localeCompare(String(b.c.data_vencimento || '9999'))) || String(a.local?.description || '').localeCompare(String(b.local?.description || ''), 'pt-BR'));
+    // agrupado por local em cada situação (pedido do Ricardo, 23/12/2026): o mesmo local fica junto, por tipo de conta e mês
+    const ORD_T = ['Luz', 'Água', 'Aluguel', 'Internet', 'Telefone', 'Apólice', 'Seguro', 'Outros'], oT = t => ORD_T.indexOf(t) + 1 || 99;
+    const xs = [...visiveis].sort((a, b) => ordem[a.sit] - ordem[b.sit] || String(a.local?.description || '').localeCompare(String(b.local?.description || ''), 'pt-BR') || oT(a.c.tipo || 'Outros') - oT(b.c.tipo || 'Outros') || mesNum(a.c.mes_ano) - mesNum(b.c.mes_ano));
     const vis = xs.slice(0, st.limite);
     const blocos = [['vencida', '🔴 Vencidas'], ['pendente', '⏳ A pagar'], ['pago', '✅ Pagas']].map(([k, tit]) => {
       const g = vis.filter(x => x.sit === k); if (!g.length) return '';

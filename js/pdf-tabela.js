@@ -66,7 +66,7 @@ export function larguras(doc, cols, rows, total, FS = 7, PAD = 1.05) {
 /**
  * Desenha a tabela e devolve o y final.
  * o: {x, y, w, bottom, top, titulo?, tom? (done|pend|late|calm: cor da faixa da seção), cols:[{h, bold, pill, fixed, keep, right, tone, min, maxLinhas}],
- *     rows:[{cells, tom, sub, fill}], novaFolha(): chamada depois de doc.addPage() (cabeçalho/rodapé da folha)}
+ *     rows:[{cells, tom, sub, fill, grupo}] (grupo: linha de abertura de um bloco — negrito, células vazias em branco, nunca sozinha no pé da folha), novaFolha(): chamada depois de doc.addPage() (cabeçalho/rodapé da folha)}
  */
 export function tabelaCompacta(doc, o) {
   const usar = o.cols.map((c, i) => c.keep || o.rows.some(r => !vazio(r.cells[i])));
@@ -91,20 +91,20 @@ export function tabelaCompacta(doc, o) {
   rows.forEach(row => {
     const lines = row.cells.map((v, i) => {
       const c = cols[i];
-      doc.setFont('helvetica', (c.bold && !row.sub) || c.pill ? 'bold' : 'normal'); doc.setFontSize(row.sub ? FS - 0.4 : FS);
-      const l = doc.splitTextToSize(pdfSafe(v) || '—', ws[i] - PAD * 2 - (c.pill ? 2.4 : 0) - (i === 1 && row.sub ? 2.5 : 0));
+      doc.setFont('helvetica', (c.bold && !row.sub) || c.pill || row.grupo ? 'bold' : 'normal'); doc.setFontSize(row.sub ? FS - 0.4 : FS);
+      const l = doc.splitTextToSize(pdfSafe(v) || (row.grupo ? '' : '—'), ws[i] - PAD * 2 - (c.pill ? 2.4 : 0) - (i === 1 && row.sub ? 2.5 : 0));
       const ml = c.maxLinhas || (c.bold ? MAXL + 3 : MAXL + 1); // o nome quase nunca é cortado com …
       if (l.length > ml) { l.length = ml; l[ml - 1] = String(l[ml - 1]).replace(/.{0,2}$/, '') + '…'; }
       return l;
     });
     const h = Math.max(...lines.map(l => l.length)) * LH + 1.9;
-    if (y + h > o.bottom) { folha(); head(true); }
+    if (y + h > o.bottom || (row.grupo && y + h * 2.4 > o.bottom)) { folha(); head(true); }
     if (!row.sub) zebra++;
     const fundo = row.fill || (row.sub ? [246, 249, 251] : zebra % 2 === 0 ? [247, 249, 251] : null);
     if (fundo) { doc.setFillColor(...fundo); doc.rect(o.x, y, o.w, h, 'F'); }
     let cx = o.x;
     lines.forEach((l, i) => {
-      const c = cols[i], ty = y + 3.1, vz = vazio(row.cells[i]);
+      const c = cols[i], ty = y + 3.1, vz = vazio(row.cells[i]) && !row.grupo;
       doc.setFontSize(row.sub ? FS - 0.4 : FS);
       const tom = c.pill && !vz && (row.tons?.[i] || row.tom);
       if (tom && TOM[tom]) {
@@ -116,8 +116,8 @@ export function tabelaCompacta(doc, o) {
       } else {
         const sub = i === 1 && row.sub ? 2.5 : 0;
         if (sub) { doc.setFillColor(21, 132, 91); doc.rect(cx + PAD, y + 0.9, 0.6, h - 1.8, 'F'); }
-        doc.setFont('helvetica', c.bold && !vz && !row.sub ? 'bold' : 'normal');
-        doc.setTextColor(...(vz ? [170, 180, 190] : c.tone || (c.bold ? INK : [45, 60, 75])));
+        doc.setFont('helvetica', (c.bold && !vz && !row.sub) || row.grupo ? 'bold' : 'normal');
+        doc.setTextColor(...(vz ? [170, 180, 190] : row.grupo ? [12, 61, 49] : c.tone || (c.bold ? INK : [45, 60, 75])));
         doc.text(l, c.right ? cx + ws[i] - PAD : cx + PAD + sub, ty, c.right ? {align: 'right'} : undefined);
       }
       cx += ws[i];

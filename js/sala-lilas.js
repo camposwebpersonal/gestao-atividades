@@ -10,7 +10,7 @@
 // O PEPE (site e Telegram) conhece este módulo: js/pepe-telas.js (id salalilas) e js/ajuda-robo.js.
 import {supabase} from '../supabase_compat.js?v=1c60d3c0';
 import {drawCompactHeader, drawSituacao, pdfSafe, safePdf} from './pdf-records.js?v=71d7bd18';
-import {tabelaCompacta} from './pdf-tabela.js?v=a899e466';
+import {tabelaCompacta} from './pdf-tabela.js?v=795b600c';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();

@@ -50,6 +50,8 @@
     function ok(mes, ano){ if (ano < 100) ano += 2000; return mes >= 1 && mes <= 12 && ano >= 2000 && ano <= 2100 ? `${pad(mes)}/${ano}` : ''; }
   }
   const mesNum = mesAno => { const m = String(mesAno || '').match(/^(\d{1,2})\/(\d{4})$/); return m ? (+m[2]) * 12 + (+m[1] - 1) : -1; };
+  const ORDEM_TIPOS_F = ['Luz', 'Água', 'Aluguel', 'Internet', 'Telefone', 'Apólice', 'Seguro', 'Outros'];
+  const ordTipoF = (a, b) => ((ORDEM_TIPOS_F.indexOf(a) + 1 || 99) - (ORDEM_TIPOS_F.indexOf(b) + 1 || 99)) || String(a).localeCompare(String(b), 'pt-BR');
   const numMes = n => n < 0 ? '' : `${pad(n % 12 + 1)}/${Math.floor(n / 12)}`;
   const somarMes = (mesAno, d) => { const n = mesNum(mesAno); return n < 0 ? '' : numMes(n + d); };
   const mesExtenso = mesAno => { const n = mesNum(mesAno); return n < 0 ? '' : `${MESES_NOME[n % 12]} de ${Math.floor(n / 12)}`; };
@@ -167,7 +169,7 @@
     return {S, cats, locais, locMap, contas};
   }
   const _estado = new Map(); // por controle: {situacao, secretaria, mes, ordem, limite}
-  const estado = secId => { if (!_estado.has(secId)) _estado.set(secId, {situacao: '', secretaria: '', mes: '', ordem: 'recentes', limite: 60}); return _estado.get(secId); };
+  const estado = secId => { if (!_estado.has(secId)) _estado.set(secId, {situacao: '', secretaria: '', mes: '', ordem: 'local', limite: 60}); return _estado.get(secId); };
   W.ccProcurarTemFiltro = secId => { const s = _estado.get(secId); return !!(s && (s.situacao || s.secretaria || s.mes)); };
   W.ccProcurarLimpar = secId => { _estado.delete(secId); };
   const valorDe = id => document.getElementById(id)?.value || '';
@@ -200,7 +202,8 @@
       recentes: (a, b) => mesNum(b.c.mes_ano) - mesNum(a.c.mes_ano) || String(a.local?.description || '').localeCompare(String(b.local?.description || ''), 'pt-BR'),
       vencimento: (a, b) => (a.sit === 'pago') - (b.sit === 'pago') || String(a.c.data_vencimento || '9999').localeCompare(String(b.c.data_vencimento || '9999')),
       valor: (a, b) => (Number(b.c.valor) || 0) - (Number(a.c.valor) || 0),
-      local: (a, b) => String(a.local?.description || '').localeCompare(String(b.local?.description || ''), 'pt-BR') || mesNum(b.c.mes_ano) - mesNum(a.c.mes_ano),
+      // agrupado por local (pedido do Ricardo, 23/12/2026): secretaria › local › tipo de conta › mês, tudo em sequência
+      local: (a, b) => secretariaDo(a.local, a.cat).localeCompare(secretariaDo(b.local, b.cat), 'pt-BR') || String(a.local?.description || '').localeCompare(String(b.local?.description || ''), 'pt-BR') || ordTipoF(a.c.tipo || 'Outros', b.c.tipo || 'Outros') || mesNum(a.c.mes_ano) - mesNum(b.c.mes_ano),
     };
     lista.sort(ordens[s.ordem] || ordens.recentes);
     const total = lista.reduce((a, x) => a + (Number(x.c.valor) || 0), 0), pago = lista.filter(x => x.sit === 'pago').reduce((a, x) => a + (Number(x.c.valor) || 0), 0);
@@ -222,7 +225,7 @@
     const tools = `<div class="ccf-tools">
       ${secretarias.length > 1 ? sel('ccf-f-sec', '🏛️ Secretaria', [['', 'Todas'], ...secretarias.map(x => [x, x])], s.secretaria, 'ccProcurarSecretaria') : ''}
       ${sel('ccf-f-mes', '🗓️ Mês da conta', [['', 'Todos'], ...meses.map(m => [m, mesExtenso(m)])], s.mes, 'ccProcurarMes')}
-      ${sel('ccf-f-ordem', '↕️ Ordem', [['recentes', 'Mais recentes primeiro'], ['vencimento', 'Vencimento mais próximo'], ['valor', 'Maior valor primeiro'], ['local', 'Local de A a Z']], s.ordem, 'ccProcurarOrdem')}
+      ${sel('ccf-f-ordem', '↕️ Ordem', [['recentes', 'Mais recentes primeiro'], ['vencimento', 'Vencimento mais próximo'], ['valor', 'Maior valor primeiro'], ['local', 'Agrupado por local (secretaria › local › tipo)']], s.ordem, 'ccProcurarOrdem')}
     </div>`;
     const hl = txt => (typeof W._ccHighlight === 'function' ? W._ccHighlight(txt, toks) : (typeof _ccHighlight === 'function' ? _ccHighlight(txt, toks) : e(txt)));
     const tag = (label, val) => val ? `<span class="ccf-tag"><i>${label}</i> ${hl(val)}</span>` : '';
@@ -252,6 +255,21 @@
           if (grupo !== null) corpo += '</div></section>';
           const doMes = lista.filter(y => (y.c.mes_ano || 'Sem mês') === g), tot = doMes.reduce((a, y) => a + (Number(y.c.valor) || 0), 0), pend = doMes.filter(y => y.sit !== 'pago').length;
           corpo += `<section class="ccf-group"><header><h3>🗓️ ${e(mesExtenso(g) || g)}</h3><small>${doMes.length} conta${doMes.length > 1 ? 's' : ''} · ${money(tot)}${pend ? ` · ${pend} a pagar` : ' · tudo pago ✓'}</small></header><div class="ccf-list">`;
+          grupo = g;
+        }
+        corpo += row(x);
+      }
+      if (grupo !== null) corpo += '</div></section>';
+    } else if (s.ordem === 'local') {
+      // um bloco por local, com secretaria, tipos de conta e o total dele
+      let grupo = null;
+      for (const x of visiveis) {
+        const g = x.local?.id || x.c.subitem_id || '';
+        if (g !== grupo) {
+          if (grupo !== null) corpo += '</div></section>';
+          const doLocal = lista.filter(y => (y.local?.id || y.c.subitem_id || '') === g), tot = doLocal.reduce((a, y) => a + (Number(y.c.valor) || 0), 0), pend = doLocal.filter(y => y.sit !== 'pago').length;
+          const tiposL = [...new Set(doLocal.map(y => y.c.tipo || 'Outros'))].sort(ordTipoF).join(', ');
+          corpo += `<section class="ccf-group ccf-group-local"><header><h3>📍 ${e(x.local?.description || 'Local removido')}</h3><small>${e(secretariaDo(x.local, x.cat))} · ${e(tiposL)} · ${doLocal.length} conta${doLocal.length > 1 ? 's' : ''} · ${money(tot)}${pend ? ` · ${pend} a pagar` : ' · tudo pago ✓'}</small></header><div class="ccf-list">`;
           grupo = g;
         }
         corpo += row(x);
@@ -339,10 +357,26 @@
       isoBR(c.data_vencimento) || '—', ...(feito ? [isoBR(c.data_pagamento) || '—'] : [sit === 'vencida' ? 'Vencida' : 'A pagar']), money(c.valor), extra(c)]}));
     const cols = feito => [{h: 'Nº', right: true, fixed: true, keep: true}, {h: 'Local', bold: true, keep: true, min: 40}, {h: 'Secretaria'}, {h: 'Tipo', fixed: true}, {h: 'Mês', fixed: true}, {h: 'Vencimento', fixed: true},
       feito ? {h: 'Paga em', fixed: true, keep: true, tone: [15, 95, 50]} : {h: 'Situação', pill: true, fixed: true, keep: true}, {h: 'Valor', right: true, fixed: true, keep: true}, {h: 'Fatura / observação', min: 30, maxLinhas: 4}];
-    const ordenadas = [...abertas].sort((a, b) => (a.sit === 'vencida' ? 0 : 1) - (b.sit === 'vencida' ? 0 : 1) || venc(a).localeCompare(venc(b)));
+    // pedido do Ricardo (23/12/2026): nada misturado — secretaria › local › tipo de conta › mês, cada local em sequência,
+    // com uma linha de abertura (local, secretaria, tipos) e o total do local
+    const chaveLocal = x => [secretariaDo(x.local, x.cat), x.local?.description || 'Local removido', x.local?.id || x.c.subitem_id || ''].join('\u0001');
+    const agrupar = xs => [...xs].sort((a, b) => chaveLocal(a).localeCompare(chaveLocal(b), 'pt-BR') || ordTipoF(a.c.tipo || 'Outros', b.c.tipo || 'Outros') || mesNum(a.c.mes_ano) - mesNum(b.c.mes_ano) || venc(a).localeCompare(venc(b)));
+    const ordenadas = agrupar(abertas);
+    const linhasAgrupadas = (xs, feito) => {
+      const out = []; let n = 0;
+      for (let i = 0; i < xs.length;) {
+        const k = chaveLocal(xs[i]); let j = i; while (j < xs.length && chaveLocal(xs[j]) === k) j++;
+        const bloco = xs.slice(i, j), x0 = bloco[0], tot = bloco.reduce((a, x) => a + (Number(x.c.valor) || 0), 0);
+        const tiposL = [...new Set(bloco.map(x => x.c.tipo || 'Outros'))].sort(ordTipoF).join(', ');
+        out.push({grupo: true, fill: [226, 242, 235], cells: ['', `LOCAL: ${x0.local?.description || 'Local removido'}`, umaSec ? '' : secretariaDo(x0.local, x0.cat), tiposL, `${bloco.length} conta${bloco.length > 1 ? 's' : ''}`, '', '', money(tot), '']});
+        for (const r of linhas(bloco, feito)) { n++; r.cells[0] = String(n); r.sub = true; out.push(r); }
+        i = j;
+      }
+      return out;
+    };
     if (tabela) {
-      if (ordenadas.length) y = tabela(doc, {x: mx, y, w: cw, top: topo, bottom: fundo, titulo: `A pagar (${ordenadas.length}) · ${money(aPagar)}`, tom: vencidas.length ? 'late' : 'pend', cols: cols(false), rows: linhas(ordenadas, false), novaFolha: faixa}) + 3;
-      if (pagas.length) y = tabela(doc, {x: mx, y, w: cw, top: topo, bottom: fundo, titulo: `Pagas (${pagas.length}) · ${money(pago)}`, tom: 'done', cols: cols(true), rows: linhas(pagas, true), novaFolha: faixa}) + 3;
+      if (ordenadas.length) y = tabela(doc, {x: mx, y, w: cw, top: topo, bottom: fundo, titulo: `A pagar (${ordenadas.length}) · ${money(aPagar)}`, tom: vencidas.length ? 'late' : 'pend', cols: cols(false), rows: linhasAgrupadas(ordenadas, false), novaFolha: faixa}) + 3;
+      if (pagas.length) y = tabela(doc, {x: mx, y, w: cw, top: topo, bottom: fundo, titulo: `Pagas (${pagas.length}) · ${money(pago)}`, tom: 'done', cols: cols(true), rows: linhasAgrupadas(agrupar(pagas), true), novaFolha: faixa}) + 3;
     } else if (doc.autoTable) {
       // reserva: tabela simples se o desenho compacto não carregou
       doc.autoTable({startY: y, head: [['Local', 'Tipo', 'Mês', 'Vencimento', 'Situação', 'Valor']], body: lista.map(({c, local, sit}) => [local?.description || 'Local removido', c.tipo || '', mesCurto(c.mes_ano), isoBR(c.data_vencimento), sit === 'pago' ? 'Paga' : sit === 'vencida' ? 'Vencida' : 'A pagar', money(c.valor)]),
