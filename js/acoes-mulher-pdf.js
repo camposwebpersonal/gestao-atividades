@@ -2,7 +2,7 @@
 // da Prefeitura e os filtros aplicados no topo. O site (js/acoes-mulher.js) e o PEPE do Telegram (pelo pacote
 // tools/bot-pdf-site.mjs) usam este mesmo código. Aqui nada é buscado: os eventos chegam prontos e já filtrados pelo acesso.
 import {drawCompactHeader, drawSituacao, pdfSafe, safePdf} from './pdf-records.js?v=71d7bd18';
-import {tabelaCompacta} from './pdf-tabela.js?v=795b600c';
+import {tabelaCompacta} from './pdf-tabela.js?v=63c9ee7b';
 import {valEv, bairroEv, porBairroEv, parceirosEv, tituloEv, dataEv, horaBrEv, dataBrEv, situacaoEv, quandoEv, ordenarEv, resumoEv, fraseEv, diaSemanaEv} from './acoes-mulher-dados.js?v=e1e73b9e';
 export * from './acoes-mulher-dados.js?v=e1e73b9e';
 

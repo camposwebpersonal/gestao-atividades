@@ -300,7 +300,7 @@ W.mbCompletar = async function (id, tab) {
 };
 W.mbPdf = async function () {
   const todos = filtrados(true), lista = st.bairro ? filtrarB(todos, {bairro: st.bairro}) : todos;
-  try { const m = await import('./mulher-bairros-pdf.js?v=0e0f7002'); await m.gerarMulherBairrosPdf(lista, {filtros: filtrosTexto(), detalhe: !!st.bairro || lista.length <= 80, nome: st.bairro && st.bairro !== '∅' ? 'MULHER-BAIRRO-' + st.bairro : 'MULHER-CUIDADO-POR-BAIRRO'}); }
+  try { const m = await import('./mulher-bairros-pdf.js?v=7e322b38'); await m.gerarMulherBairrosPdf(lista, {filtros: filtrosTexto(), detalhe: !!st.bairro || lista.length <= 80, nome: st.bairro && st.bairro !== '∅' ? 'MULHER-BAIRRO-' + st.bairro : 'MULHER-CUIDADO-POR-BAIRRO'}); }
   catch (e) { console.error(e); toast('Não consegui gerar o PDF: ' + (e.message || e), 'error', 7000); }
 };
 /** Abre o painel já filtrado (Pepe do site: "atendimentos da mulher por bairro", "PDF do bairro Centro da mulher"). */
@@ -335,7 +335,7 @@ W.mbPepeDados = function (q, per) {
   const filtros = [`Período: ${rotPer}`, 'Região: todas', 'Tipo de lançamento: todos', q.bairro ? `Bairro: ${q.bairro}` : ''].filter(Boolean);
   return {lista, r: agruparB(lista), filtros, per: f, rotPer, cores: COR_TIPO};
 };
-W.mbPdfLista = async (lista, opts) => { const m = await import('./mulher-bairros-pdf.js?v=0e0f7002'); return m.gerarMulherBairrosPdf(lista, opts); };
+W.mbPdfLista = async (lista, opts) => { const m = await import('./mulher-bairros-pdf.js?v=7e322b38'); return m.gerarMulherBairrosPdf(lista, opts); };
 W.mbAbrirPeriodo = function (q, per) {
   if (per && (per.from || per.to)) { st.per = 'int'; st.de = per.from || ''; st.ate = per.to || ''; }
   return W.mbAbrir({bairro: q.bairro, completar: q.completar});

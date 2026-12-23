@@ -8,7 +8,7 @@
 //  • Cada evento é um ITEM do grupo (título = título do item); campos em extra_fields; anexos, lixeira e busca seguem valendo.
 //  • 📄 PDF no topo com o timbre e os filtros aplicados (o mesmo PDF que o PEPE do Telegram manda).
 // O PEPE (site e Telegram) conhece esta tela: js/pepe-telas.js e js/ajuda-robo.js (id acoesmulher), Telegram acoes.ts.
-import {CAMPOS_EV, efEv, valEv, bairroEv, porBairroEv, parceirosEv, tituloEv, dataEv, horaEv, horaBrEv, dataBrEv, situacaoEv, quandoEv, ordenarEv, resumoEv, fraseEv, diaSemanaEv, buscaEv, icsEv, ehGrupoAcoes, gerarAcoesMulherPdf} from './acoes-mulher-pdf.js?v=48ba3c74';
+import {CAMPOS_EV, efEv, valEv, bairroEv, porBairroEv, parceirosEv, tituloEv, dataEv, horaEv, horaBrEv, dataBrEv, situacaoEv, quandoEv, ordenarEv, resumoEv, fraseEv, diaSemanaEv, buscaEv, icsEv, ehGrupoAcoes, gerarAcoesMulherPdf} from './acoes-mulher-pdf.js?v=c272aa78';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();

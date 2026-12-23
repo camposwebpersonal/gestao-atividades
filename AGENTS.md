@@ -1060,6 +1060,14 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 - **Nada de fichas soltas no topo**: Visão geral, Relatório por secretaria e Relatório completo abrem com o **Resumo por tipo de conta** (e por secretaria).
 - Secretaria de cada local = `contasCompleto.predioDe` (Unidade Vinculada do cadastro, senão a categoria) em todas as telas; o antigo bloco
   "CONTAS SEM ESTABELECIMENTO CADASTRADO" acabou (o resumo sem cadastro fica na secretaria, com a etiqueta "resumo · ainda sem cadastro").
+- **Agrupar sempre SECRETARIA › LOCAL** (23/12/2026: "primeiro por secretaria e dentro das secretarias agrupa pelos locais"): toda lista de contas
+  (A pagar e vencidas, Pagas, Contas encontradas, Vencimentos, Início simples, Detalhamento por lançamento, os 10 que mais gastaram) tem a faixa
+  da secretaria (com o total), a faixa do local (com tipos e total) e só então as contas por tipo e mês. Nunca ordenar uma lista só por data/valor.
+  No PDF use `contasCompleto.autoTableSemOrfao(doc, cfg, i => ehFaixa(i))`: nenhuma faixa fica sozinha no pé da folha e nenhuma linha se parte.
+- **Tudo que o financeiro paga entra no Controle de contas** (23/12/2026): `contasCompleto.escopo(secs, id)` junta o grupo SEGUROS (parcelas,
+  tipo Seguro; secretaria do veículo = "VEÍCULOS DA X" do cadastro ou "FROTA X - SEGURADORA") a todas as telas, relatórios e ao Pepe; as multas
+  são espelhadas pelo banco (`supabase/migrations/20261223190000_multas_no_controle_de_contas.sql`) no grupo "MULTAS DE TRÂNSITO (FROTA)",
+  tipo Multa, um local por veículo, na secretaria da multa; marcar a conta paga marca a multa. Despesa nova com valor (outro grupo) entra do mesmo jeito.
 - Pepe (site e Telegram) entende mês ("relatório completo das contas de março") e grupo pelo nome ("das USF").
 
 ## Banco de palavras e intérprete do Pepe (Ricardo, 17/12/2026)

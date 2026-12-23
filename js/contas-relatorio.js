@@ -34,10 +34,11 @@
     const buscaTxt = o ? String(o.busca || '') : F ? F.busca : (document.getElementById('cc-busca')?.value || '');
     const busca = norm(buscaTxt).split(' ').filter(Boolean);
     const pagoF = o ? (o.pago || '') : F ? (F.pago === 'vencida' ? 'pendente' : F.pago) : (document.getElementById('cc-filtro-pago')?.value || '');
-    const cats = (S().items || []).filter(i => i.atividade_id === secId);
+    const gs = window.ccEscopo ? window.ccEscopo(secId) : new Set([secId]);
+    const cats = (S().items || []).filter(i => gs.has(i.atividade_id));
     const catById = new Map(cats.map(c => [c.id, c]));
     const itemsById = new Map((S().items || []).map(i => [i.id, i]));
-    const contas = (S().contas || []).filter(c => c.atividade_id === secId);
+    const contas = (S().contas || []).filter(c => gs.has(c.atividade_id));
     const anos = [...new Set(contas.map(ano).filter(Boolean))].sort((a, b) => b.localeCompare(a));
     const tipos = [...new Set(contas.map(c => c.tipo || 'Outros'))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const topAno = o ? '' : (document.getElementById('cc-filtro-ano')?.value || ''), topTipo = o ? '' : (document.getElementById('cc-filtro-tipo')?.value || '');
@@ -246,7 +247,7 @@
     // os mesmos filtros do topo (js/contas-filtros.js); o relatório completo é sempre de um ano (o escolhido ou o atual)
     const F = window.ccFiltros ? window.ccFiltros.ler(secId) : (cmpSt.get(secId) || {});
     const sit = {pago: 'pago', pendente: 'apagar', vencida: 'vencida'}[F.pago ?? ''] ?? F.sit ?? '';
-    return window.contasCompleto.dados({secs: S().secs || [], gids: [secId], items: S().items || [], subitems: S().subitems || [], contas: S().contas || [],
+    return window.contasCompleto.dados({secs: S().secs || [], gids: window.contasCompleto.escopo ? window.contasCompleto.escopo(S().secs || [], secId) : [secId], items: S().items || [], subitems: S().subitems || [], contas: S().contas || [],
       ano: F.ano, mes: F.mes, de: F.de, ate: F.ate, sec: F.sec, local: F.local, tipo: F.tipo, sit, busca: F.busca});
   }
   window.ccCompletoDados = completoDados;
@@ -279,12 +280,16 @@
       <tfoot><tr><td></td><td class="cmp-1a">TOTAL</td><td>${d.porTipo.length} tipo(s)</td><td class="num">${d.nPredios}</td><td class="num">${t.qtd}</td><td class="num">${money(t.total)}</td><td class="num">${money(t.pago)}</td><td class="num">${t.apagar ? money(t.apagar) : '—'}</td><td class="num">${t.vencido ? money(t.vencido) : '—'}</td><td class="cmp-peso"><small>100%</small></td></tr></tfoot></table></div></section>`;
     const tipoCor = x => `rgb(${CC.corTipo(x).join(',')})`;
     const s23 = `<section class="cmp-bloco">${titulo('cmp-s3', 2, 'Mês a mês', `ano ${d.ano} · verde pago · âmbar a pagar · vermelho vencido`)}<div class="cmp-meses" role="list">${d.porMes.map(m => `<div class="cmp-mes" role="listitem" title="${esc(CC.MESES[m.mes])}: ${esc(money(m.total))}"><span class="cmp-mes-v">${m.total ? (m.total >= 1e6 ? (m.total / 1e6).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' mi' : m.total >= 1e3 ? Math.round(m.total / 1e3).toLocaleString('pt-BR') + ' mil' : Math.round(m.total)) : ''}</span><span class="cmp-col" style="height:${(m.total / maxMes * 100).toFixed(1)}%">${[['vencido', m.vencido], ['apagar', m.apagar], ['pago', m.pago]].map(([k, v]) => v ? `<i class="is-${k}" style="flex:${v}"></i>` : '').join('')}</span><span class="cmp-mes-r">${m.rot}</span></div>`).join('')}</div></section>`;
-    const s4 = `<section class="cmp-bloco">${titulo('cmp-s4', 3, 'A pagar e vencidas', d.pendentes.length ? `${d.pendentes.length} conta(s) · ${money(d.pendentes.reduce((a, x) => a + x.valor, 0))} · as vencidas primeiro` : '')}
-      ${d.pendentes.length ? `<div class="cmp-wrap"><table class="cmp-tab"><thead><tr><th>Nº</th><th>Situação</th><th class="cmp-1a">Prédio / lugar</th><th>Secretaria</th><th>Tipo</th><th>Mês</th><th>Vencimento</th><th class="num">Valor</th></tr></thead><tbody>${d.pendentes.map((x, i) => `<tr class="is-${x.sit}"><td class="cmp-n">${i + 1}</td><td class="cmp-sit"><b>${x.sit === 'vencida' ? `Vencida há ${x.dias} dia(s)` : x.venc ? (x.dias === 0 ? 'Vence hoje' : `Vence em ${-x.dias} dia(s)`) : 'Sem vencimento'}</b></td><td class="cmp-1a"><b>${esc(x.predio)}</b></td><td>${esc(x.sec)}</td><td>${esc(x.tipo)}</td><td>${esc(x.mes)}</td><td>${esc(CC.br(x.venc) || '—')}</td><td class="num"><b>${money(x.valor)}</b></td></tr>`).join('')}</tbody></table></div>` : `<p class="cmp-ok">🎉 ${d.sit === 'pago' ? 'Este relatório mostra só as contas pagas.' : `Tudo pago: nenhuma conta a pagar em ${esc(d.ano)}.`}</p>`}</section>`;
-    const maxTop = d.top[0]?.total || 1;
+    // agrupado (pedido do Ricardo, 23/12/2026): SECRETARIA (com total) › LOCAL (com total) › contas por tipo e mês
+    const gruposSL = (xs, kS, kL, val) => { const out = []; for (const x of xs) { let gs = out[out.length - 1]; if (!gs || gs.k !== kS(x)) out.push(gs = {k: kS(x), itens: [], total: 0, locais: []}); gs.itens.push(x); gs.total += val(x); let gl = gs.locais[gs.locais.length - 1]; if (!gl || gl.k !== kL(x)) gs.locais.push(gl = {k: kL(x), itens: [], total: 0}); gl.itens.push(x); gl.total += val(x); } return out; };
+    let nP = 0;
+    const pendRows = gruposSL(d.pendentes, x => x.sec, x => x.predioId || x.predio, x => x.valor).map(gs => `<tr class="cmp-g-sec"><th colspan="4">SECRETARIA: ${esc(gs.k)}</th><th colspan="3" class="num">${gs.itens.length} conta(s) · ${money(gs.total)}</th></tr>${gs.locais.map(gl => `<tr class="cmp-g-loc"><th colspan="4">📍 ${esc(gl.itens[0].predio)}</th><th colspan="3" class="num">${esc([...new Set(gl.itens.map(x => x.tipo))].join(', '))} · ${gl.itens.length} conta(s) · ${money(gl.total)}</th></tr>${gl.itens.map(x => `<tr class="is-${x.sit}"><td class="cmp-n">${++nP}</td><td class="cmp-sit"><b>${x.sit === 'vencida' ? `Vencida há ${x.dias} dia(s)` : x.venc ? (x.dias === 0 ? 'Vence hoje' : `Vence em ${-x.dias} dia(s)`) : 'Sem vencimento'}</b></td><td class="cmp-1a">${esc(x.predio)}</td><td>${esc(x.tipo)}</td><td>${esc(x.mes)}</td><td>${esc(CC.br(x.venc) || '—')}</td><td class="num"><b>${money(x.valor)}</b></td></tr>`).join('')}`).join('')}`).join('');
+    const s4 = `<section class="cmp-bloco">${titulo('cmp-s4', 3, 'A pagar e vencidas', d.pendentes.length ? `${d.pendentes.length} conta(s) · ${money(d.pendentes.reduce((a, x) => a + x.valor, 0))} · por secretaria › prédio › tipo › mês` : '')}
+      ${d.pendentes.length ? `<div class="cmp-wrap"><table class="cmp-tab"><thead><tr><th>Nº</th><th>Situação</th><th class="cmp-1a">Prédio / lugar</th><th>Tipo</th><th>Mês</th><th>Vencimento</th><th class="num">Valor</th></tr></thead><tbody>${pendRows}</tbody></table></div>` : `<p class="cmp-ok">🎉 ${d.sit === 'pago' ? 'Este relatório mostra só as contas pagas.' : `Tudo pago: nenhuma conta a pagar em ${esc(d.ano)}.`}</p>`}</section>`;
+    const maxTop = Math.max(1, ...d.top.map(p => p.total));
     const s5 = d.unidades ? `<section class="cmp-bloco">${titulo('cmp-s5', 4, `${d.grupo.rot}: as ${d.unidades.length} unidades, cada uma separada`, `${d.unidades.filter(p => p.qtd).length} com conta em ${d.ano} · ${d.unidades.filter(p => !p.qtd).length} sem conta`)}
       <div class="cmp-wrap"><table class="cmp-tab"><thead><tr><th>Nº</th><th class="cmp-1a">Unidade</th><th>Secretaria</th><th>Tipos de conta</th><th class="num">Contas</th><th class="num">Total</th><th class="num">A pagar</th><th class="num">Vencido</th></tr></thead><tbody>${d.unidades.map((p, i) => `<tr class="${p.qtd ? '' : 'is-vazia'}"><td class="cmp-n">${i + 1}</td><td class="cmp-1a"><b>${esc(p.nome)}</b></td><td>${esc(p.sec)}</td><td>${esc(p.nomesTipos.join(', ') || 'sem conta')}</td><td class="num">${p.qtd}</td><td class="num"><b>${p.qtd ? money(p.total) : '—'}</b></td>${zd(p.apagar, 'warn')}${zd(p.vencido, 'bad')}</tr>`).join('')}</tbody></table></div></section>`
-      : d.top.length > 1 ? `<section class="cmp-bloco">${titulo('cmp-s5', 4, `Os ${d.top.length} prédios e lugares que mais gastaram`)}<ol class="cmp-top">${d.top.map(p => `<li><span class="cmp-top-nome"><b>${esc(p.nome)}</b><small>${esc(p.sec)} · ${esc(p.nomesTipos.join(', '))} · ${p.qtd} conta(s)</small></span><span class="cmp-top-v"><b>${money(p.total)}</b>${barra(p.total / maxTop)}</span></li>`).join('')}</ol></section>` : '';
+      : d.top.length > 1 ? `<section class="cmp-bloco">${titulo('cmp-s5', 4, `Os ${d.top.length} prédios e lugares que mais gastaram, por secretaria`)}${gruposSL(d.top, p => p.sec, p => p.id, p => p.total).map(gs => `<h4 class="cmp-top-sec">🏛️ ${esc(gs.k)} <small>${gs.itens.length} na lista · ${money(gs.total)}</small></h4><ol class="cmp-top">${gs.itens.map(p => `<li><span class="cmp-top-nome"><b>${p.pos}º · ${esc(p.nome)}</b><small>${esc(p.nomesTipos.join(', '))} · ${p.qtd} conta(s)</small></span><span class="cmp-top-v"><b>${money(p.total)}</b>${barra(p.total / maxTop)}</span></li>`).join('')}</ol>`).join('')}</section>` : '';
     const linhaTipo = (p, tl, k) => `<tr>${k === 0 ? `<th scope="rowgroup" rowspan="${tl.__rs}" class="cmp-predio"><b>${esc(p.nome)}</b>${[p.contrato && 'CC ' + p.contrato, p.relogio && 'Relógio ' + p.relogio, p.matricula && 'Matr. ' + p.matricula, p.lugar].filter(Boolean).map(v => `<small>${esc(v)}</small>`).join('')}</th>` : ''}<td class="cmp-tp" style="--cor:${tipoCor(tl.tipo)}"><i></i>${esc(tl.tipo)}</td>${tl.meses.map((m, i) => m ? `<td class="num is-${m.sit}" title="${esc(CC.MESES[i])} · ${esc(tl.tipo)} · ${esc(money(m.v))}${m.sit === 'pago' ? ' · paga' : m.sit === 'vencida' ? ' · vencida' : ' · a pagar'}">${num(m.v)}</td>` : '<td class="num is-vazio">·</td>').join('')}<td class="num cmp-tot">${num(tl.total)}</td></tr>`;
     const s6 = `<section class="cmp-bloco">${titulo('cmp-s6', 5, 'Detalhe: secretaria › prédio › tipo de conta', `valores em R$ pelo mês de referência · ano ${d.ano}`)}
       <p class="cmp-legenda"><span class="is-pago">0,00</span> Pago <span class="is-apagar">0,00</span> A pagar <span class="is-vencida">0,00</span> Vencido <span class="is-vazio">·</span> Sem conta no mês <button type="button" class="cmp-ghost" onclick="document.querySelectorAll('.cmp-det').forEach(x=>x.open=!this.dataset.a);this.dataset.a=this.dataset.a?'':'1';this.textContent=this.dataset.a?'Fechar todas':'Abrir todas'">Abrir todas</button></p>
@@ -362,12 +367,14 @@
       if (y > H - 40) { doc.addPage(); y = header(); }
       const faixa = `${g.name === SEM_CAD ? g.name : `SECRETARIA: ${g.name}`}   ·   ${escopoSec(d)}`;
       const totTxt = `${money(g.total)}  ·  ${g.com.length} local(is)  ·  ${g.qtd} lançamento(s)`;
-      const body = [], rowLoc = [];
+      const body = [], rowLoc = [], ehFaixa = new Set();
       for (const l of g.com) {
+        ehFaixa.add(body.length);
         const ident = [l.contrato && `Conta contrato: ${l.contrato}`, l.relogio && `Relógio: ${l.relogio}`, l.lugar].filter(Boolean).join('   ·   ') || 'Sem conta contrato / relógio cadastrados';
         body.push([{content: `LOCAL: ${l.local.description || 'Local'}`, colSpan: Math.max(1, Math.ceil(n / 2)), styles: {fontStyle: 'bold', fontSize: 9, textColor: [15, 53, 43], fillColor: [230, 244, 238]}}, {content: `${ident}   ·   Tipos: ${l.tipos.join(', ')}`, colSpan: n - Math.max(1, Math.ceil(n / 2)), styles: {fontSize: 7.5, textColor: [47, 69, 88], fillColor: [230, 244, 238], halign: 'right'}}]);
         for (const m of byMonth(l.rows)) {
           if (m.rows.length === 1) { body.push(rowCells(m.rows[0], cols).map((v, i) => i === 0 ? {content: '    ' + v} : v)); continue; }
+          ehFaixa.add(body.length);
           body.push([{content: `    ${m.key}  ·  ${m.rows.length} contas no mês`, colSpan: n, styles: {fontStyle: 'bold', textColor: [29, 78, 137], fillColor: [238, 244, 255]}}]);
           for (const r of m.rows) body.push(rowCells(r, cols).map((v, i) => i === 0 ? {content: '          ' + v, styles: {fontStyle: 'normal'}} : v));
           body.push([{content: `Total de ${m.key} · ${m.rows.length} contas`, colSpan: valorIdx, styles: {fontStyle: 'bold', halign: 'right', textColor: [29, 78, 137], fillColor: [246, 249, 255]}}, {content: money(m.rows.reduce((s, r) => s + (Number(r.valor) || 0), 0)), styles: {fontStyle: 'bold', halign: 'right', textColor: [29, 78, 137], fillColor: [246, 249, 255]}}, {content: '', colSpan: n - valorIdx - 1, styles: {fillColor: [246, 249, 255]}}]);
@@ -377,7 +384,7 @@
       }
       body.push([{content: `TOTAL ${g.name} · ${anoTxt(d)}`, colSpan: valorIdx, styles: {fontStyle: 'bold', halign: 'right', fillColor: [224, 242, 254], textColor: [11, 37, 64]}}, {content: money(g.total), styles: {fontStyle: 'bold', halign: 'right', fillColor: [224, 242, 254], textColor: [12, 74, 110]}}, {content: `Pago ${money(g.pago)}${g.total - g.pago > 0.004 ? ` · Pendente ${money(g.total - g.pago)}` : ''}`, colSpan: n - valorIdx - 1, styles: {fontStyle: 'bold', fillColor: [224, 242, 254], textColor: g.total - g.pago > 0.004 ? [146, 64, 14] : [4, 120, 87]}}]);
       const hc = Math.max(1, n - 3);
-      doc.autoTable({startY: y, head: [[{content: faixa, colSpan: hc, styles: {halign: 'left', fillColor: [12, 61, 49], textColor: [255, 255, 255], fontSize: 8.4}}, {content: totTxt, colSpan: n - hc, styles: {halign: 'right', fillColor: [12, 61, 49], textColor: [220, 252, 231], fontSize: 7.6}}], head], body, theme: 'grid', margin: {left: mx, right: mx, top: 27.5, bottom: 12},
+      (window.contasCompleto?.autoTableSemOrfao || ((dd, cf) => dd.autoTable(cf)))(doc, {startY: y, head: [[{content: faixa, colSpan: hc, styles: {halign: 'left', fillColor: [12, 61, 49], textColor: [255, 255, 255], fontSize: 8.4}}, {content: totTxt, colSpan: n - hc, styles: {halign: 'right', fillColor: [12, 61, 49], textColor: [220, 252, 231], fontSize: 7.6}}], head], body, theme: 'grid', margin: {left: mx, right: mx, top: 27.5, bottom: 12},
         styles: {fontSize: 7.8, cellPadding: 1.6, textColor: [33, 52, 63], lineColor: [218, 228, 224], lineWidth: .15, overflow: 'linebreak', valign: 'middle'},
         headStyles: {fillColor: [16, 94, 74], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 7.8}, alternateRowStyles: {fillColor: [250, 252, 251]},
         columnStyles: Object.fromEntries(head.map((h, i) => [i, h === 'Mês/Ano' ? {cellWidth: 26, fontStyle: 'bold'} : h === 'Valor' ? {halign: 'right', cellWidth: 28} : h === 'Situação' ? {cellWidth: 20} : h === 'Observações' ? {cellWidth: 'auto', fontSize: 7} : h === 'Tipo' && !head.includes('Observações') ? {cellWidth: 'auto', fontStyle: 'bold'} : h === 'Tipo' ? {cellWidth: 22, fontStyle: 'bold'} : {cellWidth: 26}])),
@@ -386,7 +393,7 @@
         willDrawCell: c => { if (c.section !== 'body' || c.column.index !== 0 || c.pageNumber === undefined) return; const pg = doc.internal.getCurrentPageInfo().pageNumber;
           if (pg !== c.table.__pg) { c.table.__pg = pg; const nome = rowLoc[c.row.index]; if (pg > 1 && nome && c.row.index > 0 && rowLoc[c.row.index - 1] === nome && !String(c.cell.raw?.content ?? c.cell.raw).startsWith('LOCAL:')) {
             doc.setFont('helvetica', 'bold'); doc.setFontSize(7.4); doc.setTextColor(12, 74, 110); doc.text(`Continuação · LOCAL: ${nome}`, mx, c.cell.y - 1.3 - c.table.head.reduce((h, r) => h + r.height, 0)); } } },
-        didDrawPage: () => { if (doc.internal.getCurrentPageInfo().pageNumber > 1) header(); }});
+        didDrawPage: () => { if (doc.internal.getCurrentPageInfo().pageNumber > 1) header(); }}, i => ehFaixa.has(i));
       y = doc.lastAutoTable.finalY + 8;
     }
     P.footer(doc, {W, H});

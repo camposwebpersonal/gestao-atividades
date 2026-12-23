@@ -16,7 +16,7 @@
   const S = () => W.S || {};
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-  const TIPOS = ['Luz', 'Água', 'Aluguel', 'Internet', 'Telefone', 'Apólice', 'Seguro', 'Outros'];
+  const TIPOS = ['Luz', 'Água', 'Aluguel', 'Internet', 'Telefone', 'Apólice', 'Seguro', 'Multa', 'Outros'];
   const SIT = {'': 'Pagas e a pagar', pago: 'Só as pagas', pendente: 'Só as a pagar', vencida: 'Só as vencidas'};
   const IDS = {busca: 'cc-busca', ano: 'cc-filtro-ano', mes: 'cc-filtro-mes', de: 'cc-filtro-de', ate: 'cc-filtro-ate', sec: 'cc-filtro-sec', local: 'cc-filtro-local', tipo: 'cc-filtro-tipo', pago: 'cc-filtro-pago'};
   const est = new Map();
@@ -28,20 +28,24 @@
   const anoMes = c => { const m = String(c?.mes_ano || '').match(/^(\d{1,2})\/(\d{4})$/); return m ? {ano: m[2], mes: +m[1]} : null; };
   const dataRef = c => String(c?.data_vencimento || c?.data_pagamento || '').slice(0, 10) || (anoMes(c) ? `${anoMes(c).ano}-${pad(anoMes(c).mes)}-01` : '');
 
+  // grupos que entram no Controle de contas: ele mesmo + SEGUROS (as multas já vêm espelhadas no próprio grupo)
+  const escopo = secId => new Set(CC()?.escopo ? CC().escopo(S().secs || [], secId) : [secId]);
+  W.ccEscopo = escopo;
   // prédios do controle (com secretaria e grupo), guardados enquanto os dados não mudam
   let cache = {k: '', v: null};
   function base(secId) {
     const s = S(), k = `${secId}|${(s.subitems || []).length}|${(s.items || []).length}|${(s.contas || []).length}|${s.__ver || ''}`;
     if (cache.k === k) return cache.v;
-    const cats = new Map((s.items || []).filter(i => i.atividade_id === secId).map(i => [i.id, i]));
+    const gs = escopo(secId);
+    const cats = new Map((s.items || []).filter(i => gs.has(i.atividade_id)).map(i => [i.id, i]));
     const items = new Map((s.items || []).map(i => [i.id, i]));
     const predios = new Map();
     for (const l of s.subitems || []) { const cat = cats.get(l.item_id); if (!cat || l.parent_type === 'subitem') continue; predios.set(l.id, CC() ? CC().predioDe(l, cat, items) : {id: l.id, nome: l.description || 'Local', sec: String(cat.description || '').toUpperCase()}); }
     const lista = [...predios.values()];
     const grupos = CC() ? CC().familias(lista) : [];
     const secs = [...new Set(lista.map(p => p.sec))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    const anos = [...new Set((s.contas || []).filter(c => c.atividade_id === secId).map(c => anoMes(c)?.ano).filter(Boolean))].sort((a, b) => b.localeCompare(a));
-    const tipos = [...new Set([...TIPOS.filter(t => (s.contas || []).some(c => c.atividade_id === secId && (c.tipo || 'Outros') === t)), ...(s.contas || []).filter(c => c.atividade_id === secId).map(c => c.tipo || 'Outros')])];
+    const anos = [...new Set((s.contas || []).filter(c => gs.has(c.atividade_id)).map(c => anoMes(c)?.ano).filter(Boolean))].sort((a, b) => b.localeCompare(a));
+    const tipos = [...new Set([...TIPOS.filter(t => (s.contas || []).some(c => gs.has(c.atividade_id) && (c.tipo || 'Outros') === t)), ...(s.contas || []).filter(c => gs.has(c.atividade_id)).map(c => c.tipo || 'Outros')])];
     cache = {k, v: {predios, lista, grupos, secs, anos, tipos}};
     return cache.v;
   }

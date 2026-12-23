@@ -1,6 +1,6 @@
 /* ── CONTROLE DE CONTAS ── */
 
-const CC_TIPOS = ['Luz','Água','Aluguel','Apólice','Seguro','Telefone','Internet','Outros'];
+const CC_TIPOS = ['Luz','Água','Aluguel','Apólice','Seguro','Multa','Telefone','Internet','Outros'];
 
 const ccEsc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 if (typeof window.esc !== 'function') window.esc = ccEsc;
@@ -142,7 +142,8 @@ window.renderControleContas = function(secId,opcoes={}){
   // Tela simples (13/12/2026): é a primeira coisa que aparece; a visão antiga fica em "Tela completa".
   if((_ccModoPorSecao.get(secId)||'inicio')==='inicio'&&typeof window.csRender==='function'){window.csRender(secId);return;}
   const modo=_ccModoPorSecao.get(secId)||'resumo';
-  const items = [...S.items.filter(i=>i.atividade_id===secId)].sort((a,b)=>(a.order_num||0)-(b.order_num||0));
+  const _gs = (window.ccEscopo?window.ccEscopo(secId):new Set([secId]));
+  const items = [...S.items.filter(i=>_gs.has(i.atividade_id))].sort((a,b)=>(a.order_num||0)-(b.order_num||0));
   // filtros de tudo, iguais em todas as abas (js/contas-filtros.js): ano, mês, período, secretaria, local/grupo, tipo, situação
   const _fx = window.ccFiltros ? window.ccFiltros.extra(secId) : null, _F = _fx?.F;
   const tipoFiltro = _F ? _F.tipo : (document.getElementById('cc-filtro-tipo')?.value || '');
@@ -153,7 +154,7 @@ window.renderControleContas = function(secId,opcoes={}){
   const buscaTokens = _ccNorm(buscaFiltro).split(/\s+/).filter(Boolean);
 
   // Um unico indice substitui milhares de varreduras completas em S.contas/S.subitems.
-  const contasSecao = S.contas.filter(c=>c.atividade_id===secId);
+  const contasSecao = S.contas.filter(c=>_gs.has(c.atividade_id));
   const contasPorLocal = new Map();
   S.contas.forEach(c=>{
     if(!contasPorLocal.has(c.subitem_id)) contasPorLocal.set(c.subitem_id, []);
@@ -387,7 +388,8 @@ window.renderControleContas = function(secId,opcoes={}){
       const dias = Math.round((dt-hoje)/86400000);
       const local = S.subitems.find(s=>s.id===c.subitem_id);
       const cat = S.items.find(i=>i.id===(local?.item_id||c.item_id));
-      return { c, dias, localNome: local?.description||'—', catNome: cat?.description||'' };
+      const secNome = local && cat && window.contasCompleto ? window.contasCompleto.predioDe(local, cat, _ccItensMapa()).sec : String(cat?.description||'SEM SECRETARIA').toUpperCase();
+      return { c, dias, localNome: local?.description||'—', catNome: cat?.description||'', secNome };
     })
     .sort((a,b)=>a.dias-b.dias);
   const vencidas = pendComData.filter(x=>x.dias<0);
@@ -406,7 +408,7 @@ window.renderControleContas = function(secId,opcoes={}){
   };
   const vigItens = [];
   const idsCategorias = new Set(items.map(i=>i.id));
-  S.subitems.filter(s=>s.parent_type!=='subitem' && (s.atividade_id===secId || idsCategorias.has(s.item_id))).forEach(loc=>{
+  S.subitems.filter(s=>s.parent_type!=='subitem' && (_gs.has(s.atividade_id) || idsCategorias.has(s.item_id))).forEach(loc=>{
     const vig = _efGet(loc.extra_fields, 'VIGENCIA');
     const m = vig.match(/(\d{2}\/\d{2}\/\d{4})\s*(?:a|até|-)\s*(\d{2}\/\d{2}\/\d{4})/i);
     if(!m) return;
@@ -563,21 +565,35 @@ window.ccVencimentosPdf = async function(secId){
   y = P.situation(doc,{x:mx,y,w:cw,mood,
     titulo: late.length ? `${late.length} conta(s) vencida(s) · ${money(d.totVencido)} em atraso` : semana.length ? `${semana.length} conta(s) vencem esta semana` : 'Nada atrasado — tudo em dia',
     frase: late.length ? `Comece pela mais antiga: ${late[0].localNome} (há ${-late[0].dias} dia(s)).` : `Próximos 30 dias: ${d.proximas.length} conta(s), ${money(d.totProximo)}.`});
-  y = P.kpis(doc,{x:mx,y,w:cw,cards:[
-    {label:'Vencidas',value:late.length?money(d.totVencido):'Nenhuma',sub:`${late.length} conta(s)`,tone:late.length?'late':'zero'},
-    {label:'Esta semana',value:semana.length?money(sum(semana)):'Nada',sub:`${semana.length} conta(s)`,tone:semana.length?'pend':'zero'},
-    {label:'Próximos 30 dias',value:mes.length?money(sum(mes)):'Nada',sub:`${mes.length} conta(s)`,tone:mes.length?'total':'zero'},
-    {label:'Apólices',value:String(d.vigItens.length),sub:`${d.nVigVencidas} vencida(s)`,tone:d.nVigVencidas?'late':d.vigItens.length?'pend':'zero'}]}) + 1;
+  // resumo por secretaria no lugar das fichas soltas
+  { const ps=new Map(); for(const [k,l] of [['late',late],['sem',semana],['mes',mes]]) for(const x of l){ const g=ps.get(x.secNome)||ps.set(x.secNome,{late:0,sem:0,mes:0,q:0}).get(x.secNome); g[k]+=parseFloat(x.c.valor)||0; g.q++; }
+    if(ps.size){ const zz=v=>v>0.004?money(v):'-';
+      doc.autoTable({...P.table, startY:y, margin:{left:mx,right:mx,top:22,bottom:12}, head:[['Secretaria','Contas','Vencidas','Esta semana','Próximos 30 dias']],
+        body:[...ps.entries()].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')).map(([k,g])=>[k,String(g.q),zz(g.late),zz(g.sem),zz(g.mes)]),
+        columnStyles:{0:{cellWidth:'auto',fontStyle:'bold'},1:{cellWidth:20,halign:'center'},2:{cellWidth:40,halign:'right',textColor:[159,18,57]},3:{cellWidth:40,halign:'right',textColor:[146,64,14]},4:{cellWidth:40,halign:'right'}},
+        didDrawPage:()=>{ if(doc.internal.getCurrentPageInfo().pageNumber>1) header(); }});
+      y = doc.lastAutoTable.finalY + 5; } }
   const fmt = iso => iso ? iso.split('-').reverse().join('/') : '—';
   const quando = x => x.dias<0?`há ${-x.dias} dia(s)`:x.dias===0?'hoje':`em ${x.dias} dia(s)`;
   const tabela = (titulo, list, cor) => {
     if(!list.length) return;
     if(y > H-40){ doc.addPage(); y = header(); }
     doc.setFillColor(...cor); doc.roundedRect(mx,y,1.4,4.6,.6,.6,'F'); doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(11,37,64); doc.text(`${titulo} · ${list.length} conta(s) · ${money(sum(list))}`, mx+3.5, y+3.6); y += 6;
-    doc.autoTable({...P.table, startY:y, margin:{left:mx,right:mx,top:22,bottom:12}, didDrawPage:()=>{ if(doc.internal.getCurrentPageInfo().pageNumber>1) header(); },
-      head:[['Vencimento','Quando','Local','Categoria','Tipo','Mês/Ano','Valor']],
-      body:list.map(x=>[fmt(x.c.data_vencimento),quando(x),x.localNome,x.catNome||'—',x.c.tipo||'—',x.c.mes_ano||'—',money(x.c.valor)]),
-      columnStyles:{0:{cellWidth:22},1:{cellWidth:24,fontStyle:'bold',textColor:cor},2:{cellWidth:'auto'},3:{cellWidth:46},4:{cellWidth:26},5:{cellWidth:20},6:{cellWidth:30,halign:'right',fontStyle:'bold'}}});
+    // SECRETARIA (faixa com o total) › LOCAL (faixa clara com o total) › contas por tipo e mês
+    const body=[], meta=[];
+    for(const gs of _ccAgruparVenc(list)){
+      body.push([{content:`SECRETARIA: ${gs.k}`,colSpan:4},{content:`${gs.itens.length} conta(s)  ·  ${money(gs.total)}`,colSpan:3}]); meta.push('sec');
+      for(const gl of gs.locais){
+        body.push([{content:`LOCAL: ${gl.nome}`,colSpan:4},{content:`${[...new Set(gl.itens.map(x=>x.c.tipo||'Outros'))].join(', ')}  ·  ${gl.itens.length} conta(s)  ·  ${money(gl.total)}`,colSpan:3}]); meta.push('loc');
+        for(const x of gl.itens){ body.push([fmt(x.c.data_vencimento),quando(x),x.localNome,x.catNome||'—',x.c.tipo||'—',x.c.mes_ano||'—',money(x.c.valor)]); meta.push('c'); }
+      }
+    }
+    (window.contasCompleto?.autoTableSemOrfao||((dd,cf)=>dd.autoTable(cf)))(doc, {...P.table, startY:y, margin:{left:mx,right:mx,top:22,bottom:12}, didDrawPage:()=>{ if(doc.internal.getCurrentPageInfo().pageNumber>1) header(); },
+      head:[['Vencimento','Quando','Local','Categoria','Tipo','Mês/Ano','Valor']], body,
+      columnStyles:{0:{cellWidth:22},1:{cellWidth:24,fontStyle:'bold',textColor:cor},2:{cellWidth:'auto'},3:{cellWidth:46},4:{cellWidth:26},5:{cellWidth:20},6:{cellWidth:30,halign:'right',fontStyle:'bold'}},
+      didParseCell:c=>{ if(c.section!=='body') return; const m=meta[c.row.index];
+        if(m==='sec'){ c.cell.styles.fillColor=[12,61,49]; c.cell.styles.textColor=[255,255,255]; c.cell.styles.fontStyle='bold'; c.cell.styles.halign=c.column.index===0?'left':'right'; }
+        if(m==='loc'){ c.cell.styles.fillColor=[226,242,235]; c.cell.styles.textColor=[11,37,64]; c.cell.styles.fontStyle='bold'; c.cell.styles.halign=c.column.index===0?'left':'right'; } }}, i=>meta[i]!=='c');
     y = doc.lastAutoTable.finalY + 6;
   };
   tabela('Vencidas', late, [159,18,57]); tabela('Vencem esta semana', semana, [146,64,14]); tabela('Próximos 30 dias', mes, [14,116,144]);
@@ -606,18 +622,16 @@ function _ccVencimentosHtml(secId, d){
   else if(mes.length){mood='calm';titulo=`Nada atrasado ✨`;frase=`${mes.length} conta${mes.length>1?'s':''} vence${mes.length>1?'m':''} nos próximos 30 dias (${_ccMoney(sum(mes))}). Dá para se planejar com calma.`;}
   if(nVig&&mood==='done'){mood='focus';titulo=`${nVig} apólice${nVig>1?'s':''} precisa${nVig>1?'m':''} de renovação`;frase='As contas estão em dia; só falta cuidar do seguro abaixo.';}
   const kpi=(cls,icon,label,val,sub)=>`<div class="ccn-kpi ${cls}" title="${esc(label)}: ${esc(val)}"><span class="ccn-kpi-ico" aria-hidden="true">${icon}</span><div class="ccn-kpi-body"><span class="ccn-kpi-lbl">${label}</span><b class="ccn-kpi-val">${esc(val)}</b><small>${sub}</small></div></div>`;
-  const kpis=`<div class="ccn-kpis">
-    ${kpi(late.length?'is-late':'is-zero','🔴','Vencidas',late.length?_ccMoney(d.totVencido):'Nenhuma',late.length?`${late.length} conta(s) em atraso`:'continue assim')}
-    ${kpi(semana.length?'is-pend':'is-zero','🟠','Esta semana',semana.length?_ccMoney(sum(semana)):'Nada',semana.length?`${semana.length} conta(s) em até 7 dias`:'semana livre')}
-    ${kpi(mes.length?'is-total':'is-zero','🗓️','Próximos 30 dias',mes.length?_ccMoney(sum(mes)):'Nada',mes.length?`${mes.length} conta(s)`:'sem vencimentos')}
-    ${kpi(d.nVigVencidas?'is-late':nVig?'is-pend':'is-zero','🛡️','Apólices',nVig?String(nVig):'Em dia',nVig?`${d.nVigVencidas?d.nVigVencidas+' vencida(s) · ':''}${d.nVigProximas} a vencer`:'nenhuma a renovar')}
-  </div>`;
+  // no lugar das fichas soltas: resumo por secretaria (vencidas, esta semana, próximos 30 dias)
+  const porSecV=new Map();for(const [k,l] of [['late',late],['sem',semana],['mes',mes]])for(const x of l){const g=porSecV.get(x.secNome)||porSecV.set(x.secNome,{late:0,sem:0,mes:0,q:0}).get(x.secNome);g[k]+=parseFloat(x.c.valor)||0;g.q++;}
+  const zv=(v,cls)=>v>0.004?`<td class="m ${cls}">${_ccMoney(v)}</td>`:'<td class="ccn-zero">—</td>';
+  const kpis=porSecV.size?`<section class="ccn-card ccv-resumo"><header class="ccn-head"><h3>🏛️ Resumo por secretaria</h3><small>${late.length+d.proximas.length} conta(s) em aberto${nVig?` · ${nVig} apólice(s) a renovar`:''}</small></header><div class="cc-table-wrap ccn-table-wrap"><table class="cc-table ccn-table"><thead><tr><th>Secretaria</th><th class="n">Contas</th><th class="m">Vencidas</th><th class="m">Esta semana</th><th class="m">Próximos 30 dias</th></tr></thead><tbody>${[...porSecV.entries()].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')).map(([k,g])=>`<tr><td><b>${esc(k)}</b></td><td class="n">${g.q}</td>${zv(g.late,'bad')}${zv(g.sem,'warn')}${zv(g.mes,'')}</tr>`).join('')}</tbody></table></div></section>`:'';
   const row=(x,tone)=>{const [y,m,dd]=x.c.data_vencimento.split('-');const quando=x.dias<0?`há ${-x.dias} dia${-x.dias>1?'s':''}`:x.dias===0?'vence hoje':x.dias===1?'vence amanhã':`em ${x.dias} dias`;
     return `<div class="ccv-row ${tone}"><span class="ccv-date" title="Vencimento ${dd}/${m}/${y}"><b>${dd}/${m}</b><small>${y}</small></span>
       <span class="ccv-main"><b>${esc(x.localNome)}</b><small>${esc([x.catNome,x.c.tipo,x.c.mes_ano].filter(Boolean).join(' · '))}</small></span>
       <span class="ccv-when">${quando}</span><span class="ccv-val">${_ccMoney(x.c.valor)}</span>
       <span class="ccv-acts">${window.ccaSlot?window.ccaSlot(x.c.id):''}<button type="button" class="ccv-pay" onclick="ccPagarRapido('${x.c.id}')" title="Marcar como paga hoje">✓ Marcar paga</button><button type="button" class="ccv-edit" onclick="ccOpenLancamentoModal('${x.c.id}','${x.c.subitem_id}')" title="Abrir o lançamento" aria-label="Editar lançamento">✏️</button></span></div>`;};
-  const group=(list,tone,icon,title,hint)=>list.length?`<section class="ccn-card ccv-group ${tone}"><header class="ccn-head"><h3>${icon} ${title}</h3><small>${list.length} conta(s) · ${_ccMoney(sum(list))}${hint?' · '+hint:''}</small></header><div class="ccv-list">${ord(list).map(x=>row(x,tone)).join('')}</div></section>`:'';
+  const group=(list,tone,icon,title,hint)=>list.length?`<section class="ccn-card ccv-group ${tone}"><header class="ccn-head"><h3>${icon} ${title}</h3><small>${list.length} conta(s) · ${_ccMoney(sum(list))}${hint?' · '+hint:''}</small></header><div class="ccv-list">${_ccAgruparVenc(ord(list)).map(gs=>`<div class="ccv-sub ccv-sub-sec">🏛️ SECRETARIA: ${esc(gs.k)}<small>${gs.itens.length} conta(s) · ${_ccMoney(gs.total)}</small></div>${gs.locais.map(gl=>`<div class="ccv-sub ccv-sub-loc">📍 ${esc(gl.nome)}<small>${esc([...new Set(gl.itens.map(x=>x.c.tipo||'Outros'))].join(', '))} · ${gl.itens.length} conta(s) · ${_ccMoney(gl.total)}</small></div>${gl.itens.map(x=>row(x,tone)).join('')}`).join('')}`).join('')}</div></section>`:'';
   const porCat={};[...late,...d.proximas].forEach(x=>{const k=x.catNome||'Sem categoria';(porCat[k]??={q:0,v:0});porCat[k].q++;porCat[k].v+=parseFloat(x.c.valor)||0;});
   const chips=Object.keys(porCat).length>1?`<div class="ccv-chips" aria-label="Por categoria">${Object.entries(porCat).sort((a,b)=>b[1].v-a[1].v).map(([k,v])=>`<span class="ccv-chip"><b>${esc(k)}</b> ${v.q} · ${_ccMoney(v.v)}</span>`).join('')}</div>`:'';
   const vig=nVig?`<section class="ccn-card ccv-group is-vig"><header class="ccn-head"><h3>🛡️ Vigência das apólices</h3><small>${d.nVigVencidas?d.nVigVencidas+' vencida(s) · ':''}${d.nVigProximas} vencendo em até 30 dias</small></header><div class="ccv-list">${d.vigItens.map(x=>{
@@ -957,7 +971,7 @@ window.ccSaveLancamento = async function(id, subitemId){
   };
   if(id){ await updateDoc(doc(db,'contas',id),data); }
   else { data.created_at = serverTimestamp(); await addDoc(collection(db,'contas'),data); }
-  await loadData(); closeModal(); toast('Salvo!'); renderControleContas(ativId);
+  await loadData(); closeModal(); toast('Salvo!'); renderControleContas(curSecId||ativId);
 };
 
 window.ccDeleteLancamento = async function(id){
@@ -1055,6 +1069,18 @@ window.ccSaveRenovacao = async function(subitemId){
   renderControleContas(loc.atividade_id||curSecId);
 };
 
+let _ccItensCache=null;
+function _ccItensMapa(){ if(!_ccItensCache||_ccItensCache.n!==S.items.length){ _ccItensCache={n:S.items.length,m:new Map(S.items.map(i=>[i.id,i]))}; } return _ccItensCache.m; }
+// agrupa uma lista de vencimentos: SECRETARIA › LOCAL › tipo › mês (pedido do Ricardo, 23/12/2026: nunca misturar)
+const _CC_ORD_T=['Luz','Água','Aluguel','Internet','Telefone','Apólice','Seguro','Multa','Outros'];
+function _ccAgruparVenc(list){
+  const oT=t=>_CC_ORD_T.indexOf(t)+1||99, mn=c=>{const m=String(c.mes_ano||'').match(/^(\d{1,2})\/(\d{4})$/);return m?(+m[2])*12+(+m[1]):0;};
+  const xs=[...list].sort((a,b)=>String(a.secNome||'').localeCompare(String(b.secNome||''),'pt-BR')||String(a.localNome).localeCompare(String(b.localNome),'pt-BR')||String(a.c.subitem_id).localeCompare(String(b.c.subitem_id))||oT(a.c.tipo||'Outros')-oT(b.c.tipo||'Outros')||mn(a.c)-mn(b.c)||String(a.c.data_vencimento).localeCompare(String(b.c.data_vencimento)));
+  const out=[];for(const x of xs){let gs=out[out.length-1];if(!gs||gs.k!==x.secNome)out.push(gs={k:x.secNome||'SEM SECRETARIA',itens:[],total:0,locais:[]});gs.itens.push(x);gs.total+=parseFloat(x.c.valor)||0;
+    let gl=gs.locais[gs.locais.length-1];if(!gl||gl.k!==x.c.subitem_id)gs.locais.push(gl={k:x.c.subitem_id,nome:x.localNome,itens:[],total:0});gl.itens.push(x);gl.total+=parseFloat(x.c.valor)||0;}
+  return out;
+}
+window.ccAgruparVenc=_ccAgruparVenc;
 function _ccFiltrosTela(secId){
   const F = window.ccFiltros?.ler(secId);
   const tipo = F ? F.tipo : (document.getElementById('cc-filtro-tipo')?.value || '');
@@ -1067,7 +1093,8 @@ function _ccFiltrosTela(secId){
 
 window.ccOpenPdfOpts = function(secId){
   _pdfOptsSecId = secId;
-  const anos = [...new Set(S.contas.filter(c=>c.atividade_id===secId && c.mes_ano).map(c=>String(c.mes_ano).split('/')[1]).filter(Boolean))].sort();
+  const _gsA = (window.ccEscopo?window.ccEscopo(secId):new Set([secId]));
+  const anos = [...new Set(S.contas.filter(c=>_gsA.has(c.atividade_id) && c.mes_ano).map(c=>String(c.mes_ano).split('/')[1]).filter(Boolean))].sort();
   const currentYear = String(new Date().getFullYear());
   const ft = _ccFiltrosTela(secId);
   document.getElementById('cc-pdf-ano').innerHTML = anos.map(a=>`<option value="${esc(a)}" ${a===(ft.ano||currentYear)?'selected':''}>${esc(a)}</option>`).join('');
@@ -1131,10 +1158,11 @@ window.ccGerarPdf = async function(secId, opts){
   const hojeIso = (()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;})();
   let qtdVencidas=0, totVencido=0;
   let totalGeral=0, totalPago=0, qtdPago=0, qtdTotal=0;
-  const rows=[];
+  const rows=[], blocos=[];
   const catMap={};
   const tipoMap={};
-  const items=[...S.items.filter(i=>i.atividade_id===secId)].sort((a,b)=>(a.order_num||0)-(b.order_num||0));
+  const _gsP = (window.ccEscopo?window.ccEscopo(secId):new Set([secId]));
+  const items=[...S.items.filter(i=>_gsP.has(i.atividade_id))].sort((a,b)=>(a.order_num||0)-(b.order_num||0));
   items.forEach(item=>{
     const locais=[...S.subitems.filter(s=>s.item_id===item.id && s.parent_type!=='subitem')].sort((a,b)=>(a.order_num||0)-(b.order_num||0));
     let catQtd=0, catPago=0, catTotal=0;
@@ -1147,7 +1175,8 @@ window.ccGerarPdf = async function(secId, opts){
       if(opts.pago==='pago') lancs=lancs.filter(c=>c.pago);
       if(opts.pago==='pendente') lancs=lancs.filter(c=>!c.pago);
       if(opts.fx) lancs=lancs.filter(opts.fx.conta);
-      let locQtd=0, locPago=0, locTotal=0;
+      let locQtd=0, locPago=0, locTotal=0; const bl=[];
+      const secB = window.contasCompleto ? window.contasCompleto.predioDe(local, item, _ccItensMapa()).sec : String(item.description||'SEM SECRETARIA').toUpperCase();
       lancs.forEach(c=>{
         const v=parseFloat(c.valor)||0;
         const tipo=c.tipo||'N/A';
@@ -1158,19 +1187,24 @@ window.ccGerarPdf = async function(secId, opts){
         catMap[item.id].qtd++; catMap[item.id].total+=v; if(c.pago){ catMap[item.id].qPago++; catMap[item.id].pago+=v; }
         if(!tipoMap[tipo]) tipoMap[tipo]={qtd:0,qPago:0,total:0,pago:0};
         tipoMap[tipo].qtd++; tipoMap[tipo].total+=v; if(c.pago){ tipoMap[tipo].qPago++; tipoMap[tipo].pago+=v; }
-        rows.push([item.description||'-', local.description||'-', c.mes_ano||'-', c.tipo||'-', c.leitura_relogio||'-', c.consumo_kwh||'-','R$ '+fmtMoney(v), c.pago?'SIM':'NÃO', fmtPdfD(c.data_vencimento), fmtPdfD(c.data_pagamento), c.observacao||'-']);
+        bl.push([item.description||'-', local.description||'-', c.mes_ano||'-', c.tipo||'-', c.leitura_relogio||'-', c.consumo_kwh||'-','R$ '+fmtMoney(v), c.pago?'SIM':'NÃO', fmtPdfD(c.data_vencimento), fmtPdfD(c.data_pagamento), c.observacao||'-']);
       });
       if(locQtd>0){
-        rows.push([item.description||'-', (local.description||'-')+' - SUBTOTAL LOCAL', '', '', '', '', 'R$ '+fmtMoney(locTotal), (locPago+'/'+locQtd+' pagas'), '', '', '']);
-        rows.push(['','','','','','','','','','','']);
+        // ordem dentro do local: tipo de conta › mês
+        const oT=t=>_CC_ORD_T.indexOf(t)+1||99, mk=r=>{const m=String(r[2]).match(/^(\d{1,2})\/(\d{4})$/);return m?(+m[2])*12+(+m[1]):0;};
+        bl.sort((a,b)=>oT(a[3])-oT(b[3])||mk(a)-mk(b));
+        blocos.push({sec:secB, nome:local.description||'-', linhas:[...bl,
+          [item.description||'-', (local.description||'-')+' - SUBTOTAL LOCAL', '', '', '', '', 'R$ '+fmtMoney(locTotal), (locPago+'/'+locQtd+' pagas'), '', '', ''],
+          ['','','','','','','','','','','']], qtd:locQtd, pago:locPago, total:locTotal});
       }
     });
-    if(catQtd>0){
-      rows.push([(item.description||'-')+' - TOTAL UNIDADE', '', '', '', '', '', 'R$ '+fmtMoney(catTotal), (catPago+'/'+catQtd+' pagas'), '', '', '']);
-      rows.push(['','','','','','','','','','','']);
-      rows.push(['','','','','','','','','','','']);
-    }
   });
+  // SECRETARIA › LOCAL › tipo › mês (nunca misturar locais nem secretarias)
+  { const ordS=[...new Set(blocos.map(b=>b.sec))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+    for(const sx of ordS){ const bs=blocos.filter(b=>b.sec===sx); const q=bs.reduce((a,b)=>a+b.qtd,0), pg=bs.reduce((a,b)=>a+b.pago,0), tt=bs.reduce((a,b)=>a+b.total,0);
+      rows.push(['SECRETARIA: '+sx+' - TOTAL SECRETARIA', '', '', '', '', '', 'R$ '+fmtMoney(tt), (pg+'/'+q+' pagas'), '', '', '']);
+      for(const b of bs) rows.push(...b.linhas);
+      rows.push(['','','','','','','','','','','']); } }
   const totalPendente=totalGeral-totalPago;
   const qtdPendente=qtdTotal-qtdPago;
   const pctPago=totalGeral ? (totalPago/totalGeral*100) : 0;
@@ -1240,7 +1274,8 @@ window.ccGerarPdf = async function(secId, opts){
   if(startDetailY>H-40){ doc.addPage(); drawHeader(); startDetailY=30; }
   secTitle('Detalhamento por lançamento', startDetailY-4);
   if(rows.length){
-    doc.autoTable({
+    const _ehG = i => { const r=rows[i]; return !!r && String(r[0]).includes('TOTAL SECRETARIA'); };
+    (window.contasCompleto?.autoTableSemOrfao||((dd,cf)=>dd.autoTable(cf)))(doc, {
       ...P.table, ...pageHook,
       startY:startDetailY,
       head:[['Categoria','Local','Mês/Ano','Tipo','Leitura','Consumo','Valor','Pago','Vencimento','Pagamento','Obs.']],
@@ -1250,7 +1285,7 @@ window.ccGerarPdf = async function(secId, opts){
         if(data.section!=='body') return;
         const isBlank = Array.isArray(data.row.raw) && data.row.raw.every(x=>String(x).trim()==='');
         const isSub = !isBlank && typeof data.row.raw[1]==='string' && data.row.raw[1].includes('SUBTOTAL LOCAL');
-        const isCat = !isBlank && typeof data.row.raw[0]==='string' && data.row.raw[0].includes('TOTAL UNIDADE');
+        const isCat = !isBlank && typeof data.row.raw[0]==='string' && data.row.raw[0].includes('TOTAL SECRETARIA');
         if(isBlank){
           data.cell.styles.minCellHeight=5;
           data.cell.styles.fillColor=[255,255,255];
@@ -1262,14 +1297,14 @@ window.ccGerarPdf = async function(secId, opts){
         }
         if(isSub || isCat){
           data.cell.styles.fontStyle='bold';
-          data.cell.styles.fillColor = isCat ? [224,242,254] : [236,253,245];
-          data.cell.styles.textColor = [11,37,64];
+          data.cell.styles.fillColor = isCat ? [12,61,49] : [226,242,235];
+          data.cell.styles.textColor = isCat ? [255,255,255] : [11,37,64];
         } else {
           [2,6].forEach(idx=>{ if(data.column.index===idx) data.cell.styles.fontStyle='bold'; });
           if(data.column.index===7){ data.cell.styles.fontStyle='bold'; data.cell.styles.textColor = data.row.raw[7]==='SIM' ? PAGO : PEND; }
         }
       }
-    });
+    }, _ehG);
   } else {
     sf(10,false,[120,120,120]); doc.text('Nenhum lancamento encontrado para os filtros selecionados.', mx, startDetailY+10);
   }

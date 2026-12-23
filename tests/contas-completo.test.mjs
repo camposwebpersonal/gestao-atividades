@@ -5,7 +5,7 @@ import {entender, frase} from '../supabase/functions/telegram-bot/relatorio.ts';
 const CC = globalThis.__contasCompleto;
 
 const secs = [{id: 'gc', name: 'CONTROLE DE CONTAS'}, {id: 'gs', name: 'SEGUROS'}];
-const items = [{id: 'cE', atividade_id: 'gc', description: 'ESCOLAS'}, {id: 'cS', atividade_id: 'gc', description: 'SECRETARIAS'}, {id: 'cF', atividade_id: 'gs', description: 'FROTA'},
+const items = [{id: 'cE', atividade_id: 'gc', description: 'ESCOLAS'}, {id: 'cS', atividade_id: 'gc', description: 'SECRETARIAS'}, {id: 'cF', atividade_id: 'gs', description: 'FROTA EDUCAÇÃO - MAPFRE'},
   {id: 'k1', atividade_id: 'cad', description: 'ESCOLA MUNICIPAL PRESIDENTE VARGAS', extra_fields: {'Unidade Vinculada': 'EDUCAÇÃO', 'Conta Contrato': '22143'}},
   {id: 'k2', atividade_id: 'cad', description: 'USF HENRIQUE DIAS', extra_fields: {'Unidade Vinculada': 'SAÚDE', 'Distrito / Povoado / Sitio / Vila': 'HENRIQUE DIAS'}}];
 const subitems = [
@@ -23,11 +23,20 @@ const contas = [
   // registro gravado como texto (como no banco antigo): também conta
   {id: 'h', atividade_id: 'gc', valor: 12, extra_fields: JSON.stringify({subitem_id: 'l5', mes_ano: '12/2026', tipo: 'Internet', pago: true})},
 ];
-const base = {secs, items, subitems, contas, hoje: '2026-12-23'};
+// tudo que o financeiro paga (Ricardo, 23/12/2026): sem gids, o Controle de contas junta as parcelas dos SEGUROS
+{ const dt = CC.dados({secs, items, subitems, contas, hoje: '2026-12-23'});
+  assert.equal(dt.tot.qtd, 7, 'com as parcelas dos SEGUROS juntas');
+  assert.deepEqual(CC.escopo(secs, 'gc'), ['gc', 'gs'], 'o Controle de contas inclui o grupo SEGUROS');
+  assert.deepEqual(CC.escopo(secs, 'gs'), ['gs'], 'a tela dos SEGUROS continua só com os seguros');
+  const onibus = dt.secs.flatMap(g => g.predios.map(p => [g.nome, p.nome])).find(x => x[1] === 'ÔNIBUS');
+  assert.deepEqual(onibus, ['EDUCAÇÃO', 'ÔNIBUS'], 'veículo do seguro vai para a secretaria do nome do grupo ("FROTA EDUCAÇÃO - MAPFRE")');
+  assert.equal(CC.predioDe({id: 'x', description: 'MOBI - SNO2F48', extra_fields: {'Unidade Vinculada': 'SAÚDE'}}, {description: 'MULTAS DE TRÂNSITO (FROTA)'}, null).sec, 'SAÚDE', 'multa espelhada: secretaria da multa');
+  assert.ok(dt.porTipo.some(x => x.tipo === 'Seguro'), 'tipo de conta Seguro no resumo'); }
+const base = {secs, items, subitems, contas, gids: ['gc'], hoje: '2026-12-23'};
 let d = CC.dados(base);
 assert.equal(d.ano, '2026', 'abre no ano de hoje');
 assert.deepEqual(d.anos, ['2026', '2025']);
-assert.equal(d.tot.qtd, 6, 'só o ano escolhido e só os controles de prédios (seguros ficam de fora)');
+assert.equal(d.tot.qtd, 6, 'só o ano escolhido e só o grupo pedido (gids)');
 assert.equal(d.tot.total, 1212.5);
 assert.deepEqual([d.tot.pago, d.tot.apagar, d.tot.vencido, d.tot.qVenc], [1142, 20, 50.5, 1]);
 // secretaria = "Unidade Vinculada" do cadastro (ou do registro); sem ela, a categoria; nome do cadastro vale
@@ -43,9 +52,10 @@ assert.equal(d.secs.find(g => g.nome === 'INFRAESTRUTURA').semConta.join(), 'PRA
 assert.ok(d.secs.find(g => g.nome === 'INFRAESTRUTURA').predios[0].resumo, 'registro-resumo (sem cadastro) marcado');
 assert.equal(d.porMes[0].total, 150.5); assert.equal(d.porMes[2].total, 1000);
 assert.equal(d.mesMaior.mes, 2);
-assert.deepEqual(d.pendentes.map(x => [x.predio, x.sit]), [['ESCOLA MUNICIPAL PRESIDENTE VARGAS', 'vencida'], ['USF HENRIQUE DIAS', 'apagar']], 'vencidas primeiro');
+assert.deepEqual(d.pendentes.map(x => [x.predio, x.sit]), [['ESCOLA MUNICIPAL PRESIDENTE VARGAS', 'vencida'], ['USF HENRIQUE DIAS', 'apagar']], 'agrupadas por secretaria › prédio');
 assert.equal(d.pendentes[0].dias, 316);
-assert.equal(d.top[0].nome, 'ILUMINAÇÃO PÚBLICA');
+assert.equal(d.top.find(x => x.pos === 1).nome, 'ILUMINAÇÃO PÚBLICA', '1º lugar no gasto');
+assert.deepEqual(d.top.map(x => x.sec), [...d.top.map(x => x.sec)].sort((a, b) => a.localeCompare(b, 'pt-BR')), 'os que mais gastaram vêm agrupados por secretaria');
 assert.match(CC.filtrosTxt(d), /^Ano: 2026 · Secretaria: Todas · Local: Todos · Tipo de conta: Todos · Situação: Pagas e a pagar · Posição em 23\/12\/2026$/);
 assert.equal(CC.situacao(d).mood, 'alert');
 // filtros
@@ -79,7 +89,7 @@ const G = [{id: 'gc', name: 'CONTROLE DE CONTAS', secId: 'mod:contas', secName: 
   {id: 'gs', name: 'SEGUROS', secId: 'mod:contas', secName: 'Controle de Contas', modulo: 'contas', tipo: 'contas'}];
 const NOW = Date.parse('2026-12-23T12:00:00Z');
 let e = entender('relatório completo das contas', G, false, NOW);
-assert.deepEqual([e.acao, e.sel.grp, e.sel.per, e.fmt, !!e.sel.f.completo], ['pronto', 'gc', 'tudo', 'a', true]);
+assert.deepEqual([e.acao, e.sel.grp, e.sel.per, e.fmt, !!e.sel.f.completo], ['pronto', '*', 'tudo', 'a', true], 'contas + seguros juntos');
 e = entender('relatório completo das contas de 2025 só em pdf', G, false, NOW);
 assert.deepEqual([e.fmt, e.sel.f.completo.ano], ['p', '2025']);
 e = entender('relatório das contas pagas e a pagar de Henrique Dias', G, false, NOW);

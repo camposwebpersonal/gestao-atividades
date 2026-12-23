@@ -8,7 +8,7 @@
 //  • Hodômetro: o km inicial já vem com o último km final registrado; motorista conhecido completa CNH e contato.
 //  • 📄 PDF no topo com o timbre e os filtros aplicados (o mesmo PDF que o PEPE do Telegram manda).
 // O PEPE (site e Telegram) conhece esta tela: js/pepe-telas.js e js/ajuda-robo.js (id veiculomulher), Telegram veiculo.ts.
-import {TIPOS_VM, ORDEM_VM, QUEM_VISITA, ESTADOS_VISITA, ALERTA_VISITA_DIAS, situacaoVisita, agendaVisitasVm, chaveMulherVm, diasAte, BAIRRO_VM, SEM_BAIRRO, bairroVm, chaveBairro, porBairroVm, efVm, valVm, listaVm, tipoVm, kmNum, kmRodados, fmtKm, dataVm, dataBrVm, tituloVm, resumoVm, fraseVm, roteiroVisitasVm, gerarVeiculoMulherPdf, gerarRoteiroVisitasPdf} from './veiculo-mulher-pdf.js?v=7bcf8fce';
+import {TIPOS_VM, ORDEM_VM, QUEM_VISITA, ESTADOS_VISITA, ALERTA_VISITA_DIAS, situacaoVisita, agendaVisitasVm, chaveMulherVm, diasAte, BAIRRO_VM, SEM_BAIRRO, bairroVm, chaveBairro, porBairroVm, efVm, valVm, listaVm, tipoVm, kmNum, kmRodados, fmtKm, dataVm, dataBrVm, tituloVm, resumoVm, fraseVm, roteiroVisitasVm, gerarVeiculoMulherPdf, gerarRoteiroVisitasPdf} from './veiculo-mulher-pdf.js?v=fbfd1b79';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();

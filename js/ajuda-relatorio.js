@@ -738,7 +738,8 @@ function leitePdf(gid, kind, anchor, api) {
   return entregar(api, `leite · ${r.p.short}`, () => capturarCom(() => W.leiteVig.pdf(gid, kind, anchor)), tentar, 'na tela do Recebimento de Leite');
 }
 /** 📊 Relatório completo (js/contas-completo.js): os controles de contas de prédios que o login abre. */
-export function gruposCompleto() { return W.contasCompleto ? gruposContas().filter(W.contasCompleto.ehControle) : []; }
+// inclui os SEGUROS (parcelas a pagar) que o login abre: no Controle de contas aparece tudo que o financeiro paga
+export function gruposCompleto() { const CC = W.contasCompleto; return CC ? gruposContas().filter(g => CC.ehControle(g) || CC.ehSeguros?.(g)) : []; }
 // 📍 Cuidado por bairro da Secretaria da Mulher (js/mulher-bairros.js): os números no chat e o PDF com o timbre aqui mesmo.
 function mulherBairroRel(p) {
   const q = p.mulherBairro, d = W.mbPepeDados(q, p.per), r = d.r;

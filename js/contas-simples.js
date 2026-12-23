@@ -31,7 +31,7 @@
   const LETRA = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
   const TIPO = {
     'Luz': {ico: '💡', cor: 'luz'}, 'Água': {ico: '💧', cor: 'agua'}, 'Aluguel': {ico: '🏠', cor: 'aluguel'}, 'Internet': {ico: '🌐', cor: 'net'},
-    'Telefone': {ico: '📞', cor: 'net'}, 'Apólice': {ico: '📜', cor: 'seguro'}, 'Seguro': {ico: '🛡️', cor: 'seguro'}, 'Outros': {ico: '🧾', cor: 'outro'},
+    'Telefone': {ico: '📞', cor: 'net'}, 'Apólice': {ico: '📜', cor: 'seguro'}, 'Seguro': {ico: '🛡️', cor: 'seguro'}, 'Multa': {ico: '🚨', cor: 'multa'}, 'Outros': {ico: '🧾', cor: 'outro'},
   };
   const tipoDe = c => (c && c.tipo) || 'Outros';
   const tipoInfo = t => TIPO[t] || TIPO.Outros;
@@ -82,10 +82,11 @@
   /* ── dados ── */
   function base(secId){
     const S = W.S || {secs: [], items: [], subitems: [], contas: []};
-    const cats = new Map(S.items.filter(i => i.atividade_id === secId).map(i => [i.id, i]));
+    const gs = (W.ccEscopo?W.ccEscopo(secId):new Set([secId]));
+    const cats = new Map(S.items.filter(i => gs.has(i.atividade_id)).map(i => [i.id, i]));
     const locais = S.subitems.filter(l => l.parent_type !== 'subitem' && cats.has(l.item_id));
     const locMap = new Map(locais.map(l => [l.id, l]));
-    const contas = S.contas.filter(c => c.atividade_id === secId || locMap.has(c.subitem_id));
+    const contas = S.contas.filter(c => gs.has(c.atividade_id) || locMap.has(c.subitem_id));
     const linhas = contas.map(c => { const local = locMap.get(c.subitem_id), cat = cats.get(local?.item_id || c.item_id); return {c, local, cat, sit: sitDe(c)}; });
     return {S, sec: S.secs.find(s => s.id === secId), cats, locais, locMap, linhas};
   }
@@ -373,8 +374,9 @@
   function lista(secId, st, visiveis, toks){
     const ordem = {vencida: 0, pendente: 1, pago: 2};
     // agrupado por local em cada situação (pedido do Ricardo, 23/12/2026): o mesmo local fica junto, por tipo de conta e mês
-    const ORD_T = ['Luz', 'Água', 'Aluguel', 'Internet', 'Telefone', 'Apólice', 'Seguro', 'Outros'], oT = t => ORD_T.indexOf(t) + 1 || 99;
-    const xs = [...visiveis].sort((a, b) => ordem[a.sit] - ordem[b.sit] || String(a.local?.description || '').localeCompare(String(b.local?.description || ''), 'pt-BR') || oT(a.c.tipo || 'Outros') - oT(b.c.tipo || 'Outros') || mesNum(a.c.mes_ano) - mesNum(b.c.mes_ano));
+    const ORD_T = ['Luz', 'Água', 'Aluguel', 'Internet', 'Telefone', 'Apólice', 'Seguro', 'Multa', 'Outros'], oT = t => ORD_T.indexOf(t) + 1 || 99;
+    const secDe = x => String(W.contasCompleto && x.local ? (W.contasCompleto.predioDe(x.local, x.cat, null).sec) : (x.cat?.description || '')).toUpperCase();
+    const xs = [...visiveis].sort((a, b) => ordem[a.sit] - ordem[b.sit] || secDe(a).localeCompare(secDe(b), 'pt-BR') || String(a.local?.description || '').localeCompare(String(b.local?.description || ''), 'pt-BR') || oT(a.c.tipo || 'Outros') - oT(b.c.tipo || 'Outros') || mesNum(a.c.mes_ano) - mesNum(b.c.mes_ano));
     const vis = xs.slice(0, st.limite);
     const blocos = [['vencida', '🔴 Vencidas'], ['pendente', '⏳ A pagar'], ['pago', '✅ Pagas']].map(([k, tit]) => {
       const g = vis.filter(x => x.sit === k); if (!g.length) return '';

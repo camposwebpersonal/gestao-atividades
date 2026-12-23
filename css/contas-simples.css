@@ -126,6 +126,7 @@
 #content .cs-ico.t-luz,.cs-sheet .cs-ico.t-luz{background:#fff6d6}#content .cs-ico.t-agua,.cs-sheet .cs-ico.t-agua{background:#e0f2fe}
 #content .cs-ico.t-aluguel,.cs-sheet .cs-ico.t-aluguel{background:#ffedd5}#content .cs-ico.t-net,.cs-sheet .cs-ico.t-net{background:#ede9fe}
 #content .cs-ico.t-seguro,.cs-sheet .cs-ico.t-seguro{background:#e0e7ff}
+#content .cs-ico.t-multa,.cs-sheet .cs-ico.t-multa{background:#fee2e2}
 #content .cs-row-main{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}
 #content .cs-row-tit{font-size:15px;font-weight:900;color:var(--cs-ink);line-height:1.25;overflow-wrap:anywhere}
 #content .cs-row-sub{font-size:13px;font-weight:700;color:var(--cs-sub);overflow-wrap:anywhere}

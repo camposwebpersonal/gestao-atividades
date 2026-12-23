@@ -3,7 +3,7 @@
 // usam este mesmo código. Aqui nada é buscado: os lançamentos chegam prontos (lancamentosMulher) e já filtrados pelo
 // acesso de quem pediu.
 import {drawCompactHeader, drawSituacao, pdfSafe, safePdf} from './pdf-records.js?v=71d7bd18';
-import {tabelaCompacta} from './pdf-tabela.js?v=795b600c';
+import {tabelaCompacta} from './pdf-tabela.js?v=63c9ee7b';
 import {TIPOS_LUGAR, ORDEM_TIPOS, agruparB, fraseB} from './mulher-bairros-dados.js?v=6dd94f04';
 export * from './mulher-bairros-dados.js?v=6dd94f04';
 

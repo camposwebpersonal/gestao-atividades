@@ -66,7 +66,7 @@ export function larguras(doc, cols, rows, total, FS = 7, PAD = 1.05) {
 /**
  * Desenha a tabela e devolve o y final.
  * o: {x, y, w, bottom, top, titulo?, tom? (done|pend|late|calm: cor da faixa da seção), cols:[{h, bold, pill, fixed, keep, right, tone, min, maxLinhas}],
- *     rows:[{cells, tom, sub, fill, grupo}] (grupo: linha de abertura de um bloco — negrito, células vazias em branco, nunca sozinha no pé da folha), novaFolha(): chamada depois de doc.addPage() (cabeçalho/rodapé da folha)}
+ *     rows:[{cells, tom, sub, fill, grupo}] (grupo: linha de abertura de um bloco — negrito, células vazias em branco, nunca sozinha no pé da folha; cor: cor do texto dela), novaFolha(): chamada depois de doc.addPage() (cabeçalho/rodapé da folha)}
  */
 export function tabelaCompacta(doc, o) {
   const usar = o.cols.map((c, i) => c.keep || o.rows.some(r => !vazio(r.cells[i])));
@@ -117,7 +117,7 @@ export function tabelaCompacta(doc, o) {
         const sub = i === 1 && row.sub ? 2.5 : 0;
         if (sub) { doc.setFillColor(21, 132, 91); doc.rect(cx + PAD, y + 0.9, 0.6, h - 1.8, 'F'); }
         doc.setFont('helvetica', (c.bold && !vz && !row.sub) || row.grupo ? 'bold' : 'normal');
-        doc.setTextColor(...(vz ? [170, 180, 190] : row.grupo ? [12, 61, 49] : c.tone || (c.bold ? INK : [45, 60, 75])));
+        doc.setTextColor(...(vz ? [170, 180, 190] : row.grupo ? (row.cor || [12, 61, 49]) : c.tone || (c.bold ? INK : [45, 60, 75])));
         doc.text(l, c.right ? cx + ws[i] - PAD : cx + PAD + sub, ty, c.right ? {align: 'right'} : undefined);
       }
       cx += ws[i];

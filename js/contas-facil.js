@@ -12,7 +12,7 @@
   const MESES_LONGOS = ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
   const MESES_CURTOS = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
   const MESES_NOME = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-  const TIPO_ICO = {'Luz':'💡','Água':'💧','Aluguel':'🏠','Apólice':'📜','Seguro':'🛡️','Telefone':'📞','Internet':'🌐','Outros':'🧾'};
+  const TIPO_ICO = {'Luz':'💡','Água':'💧','Aluguel':'🏠','Apólice':'📜','Seguro':'🛡️','Multa':'🚨','Telefone':'📞','Internet':'🌐','Outros':'🧾'};
   const tipoIco = t => TIPO_ICO[t] || '🧾';
   const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
   const e = s => (typeof W.esc === 'function' ? W.esc(s) : String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'));
@@ -50,7 +50,7 @@
     function ok(mes, ano){ if (ano < 100) ano += 2000; return mes >= 1 && mes <= 12 && ano >= 2000 && ano <= 2100 ? `${pad(mes)}/${ano}` : ''; }
   }
   const mesNum = mesAno => { const m = String(mesAno || '').match(/^(\d{1,2})\/(\d{4})$/); return m ? (+m[2]) * 12 + (+m[1] - 1) : -1; };
-  const ORDEM_TIPOS_F = ['Luz', 'Água', 'Aluguel', 'Internet', 'Telefone', 'Apólice', 'Seguro', 'Outros'];
+  const ORDEM_TIPOS_F = ['Luz', 'Água', 'Aluguel', 'Internet', 'Telefone', 'Apólice', 'Seguro', 'Multa', 'Outros'];
   const ordTipoF = (a, b) => ((ORDEM_TIPOS_F.indexOf(a) + 1 || 99) - (ORDEM_TIPOS_F.indexOf(b) + 1 || 99)) || String(a).localeCompare(String(b), 'pt-BR');
   const numMes = n => n < 0 ? '' : `${pad(n % 12 + 1)}/${Math.floor(n / 12)}`;
   const somarMes = (mesAno, d) => { const n = mesNum(mesAno); return n < 0 ? '' : numMes(n + d); };
@@ -162,10 +162,11 @@
   const st = S => S || W.S || {secs: [], items: [], subitems: [], contas: []};
   function base(secId){
     const S = st();
-    const cats = new Map(S.items.filter(i => i.atividade_id === secId).map(i => [i.id, i]));
+    const gs = (W.ccEscopo?W.ccEscopo(secId):new Set([secId]));
+    const cats = new Map(S.items.filter(i => gs.has(i.atividade_id)).map(i => [i.id, i]));
     const locais = S.subitems.filter(l => l.parent_type !== 'subitem' && cats.has(l.item_id));
     const locMap = new Map(locais.map(l => [l.id, l]));
-    const contas = S.contas.filter(c => c.atividade_id === secId || locMap.has(c.subitem_id));
+    const contas = S.contas.filter(c => gs.has(c.atividade_id) || locMap.has(c.subitem_id));
     return {S, cats, locais, locMap, contas};
   }
   const _estado = new Map(); // por controle: {situacao, secretaria, mes, ordem, limite}
@@ -261,12 +262,14 @@
       }
       if (grupo !== null) corpo += '</div></section>';
     } else if (s.ordem === 'local') {
-      // um bloco por local, com secretaria, tipos de conta e o total dele
-      let grupo = null;
+      // SECRETARIA (faixa com o total) › um bloco por local, com tipos de conta e o total dele
+      let grupo = null, secAtual = null;
       for (const x of visiveis) {
         const g = x.local?.id || x.c.subitem_id || '';
         if (g !== grupo) {
           if (grupo !== null) corpo += '</div></section>';
+          const sx = secretariaDo(x.local, x.cat);
+          if (sx !== secAtual) { const daSec = lista.filter(y => secretariaDo(y.local, y.cat) === sx); corpo += `<h3 class="ccf-sec-cab">🏛️ SECRETARIA: ${e(sx)}<small>${daSec.length} conta${daSec.length > 1 ? 's' : ''} · ${money(daSec.reduce((a2, y) => a2 + (Number(y.c.valor) || 0), 0))}</small></h3>`; secAtual = sx; }
           const doLocal = lista.filter(y => (y.local?.id || y.c.subitem_id || '') === g), tot = doLocal.reduce((a, y) => a + (Number(y.c.valor) || 0), 0), pend = doLocal.filter(y => y.sit !== 'pago').length;
           const tiposL = [...new Set(doLocal.map(y => y.c.tipo || 'Outros'))].sort(ordTipoF).join(', ');
           corpo += `<section class="ccf-group ccf-group-local"><header><h3>📍 ${e(x.local?.description || 'Local removido')}</h3><small>${e(secretariaDo(x.local, x.cat))} · ${e(tiposL)} · ${doLocal.length} conta${doLocal.length > 1 ? 's' : ''} · ${money(tot)}${pend ? ` · ${pend} a pagar` : ' · tudo pago ✓'}</small></header><div class="ccf-list">`;
@@ -365,12 +368,19 @@
     const linhasAgrupadas = (xs, feito) => {
       const out = []; let n = 0;
       for (let i = 0; i < xs.length;) {
-        const k = chaveLocal(xs[i]); let j = i; while (j < xs.length && chaveLocal(xs[j]) === k) j++;
-        const bloco = xs.slice(i, j), x0 = bloco[0], tot = bloco.reduce((a, x) => a + (Number(x.c.valor) || 0), 0);
-        const tiposL = [...new Set(bloco.map(x => x.c.tipo || 'Outros'))].sort(ordTipoF).join(', ');
-        out.push({grupo: true, fill: [226, 242, 235], cells: ['', `LOCAL: ${x0.local?.description || 'Local removido'}`, umaSec ? '' : secretariaDo(x0.local, x0.cat), tiposL, `${bloco.length} conta${bloco.length > 1 ? 's' : ''}`, '', '', money(tot), '']});
-        for (const r of linhas(bloco, feito)) { n++; r.cells[0] = String(n); r.sub = true; out.push(r); }
-        i = j;
+        // SECRETARIA (faixa escura com o total) › LOCAL (faixa clara com o total) › contas por tipo e mês
+        const sk = secretariaDo(xs[i].local, xs[i].cat); let f = i; while (f < xs.length && secretariaDo(xs[f].local, xs[f].cat) === sk) f++;
+        const daSec = xs.slice(i, f), totS = daSec.reduce((a, x) => a + (Number(x.c.valor) || 0), 0);
+        out.push({grupo: true, fill: [12, 61, 49], cor: [255, 255, 255], cells: ['', `SECRETARIA: ${sk}`, '', '', `${daSec.length} conta${daSec.length > 1 ? 's' : ''}`, '', '', money(totS), '']});
+        for (let k = i; k < f;) {
+          const key = chaveLocal(xs[k]); let j = k; while (j < f && chaveLocal(xs[j]) === key) j++;
+          const bloco = xs.slice(k, j), x0 = bloco[0], tot = bloco.reduce((a, x) => a + (Number(x.c.valor) || 0), 0);
+          const tiposL = [...new Set(bloco.map(x => x.c.tipo || 'Outros'))].sort(ordTipoF).join(', ');
+          out.push({grupo: true, fill: [226, 242, 235], cells: ['', `LOCAL: ${x0.local?.description || 'Local removido'}`, '', tiposL, `${bloco.length} conta${bloco.length > 1 ? 's' : ''}`, '', '', money(tot), '']});
+          for (const r of linhas(bloco, feito)) { n++; r.cells[0] = String(n); r.cells[2] = ''; r.sub = true; out.push(r); }
+          k = j;
+        }
+        i = f;
       }
       return out;
     };

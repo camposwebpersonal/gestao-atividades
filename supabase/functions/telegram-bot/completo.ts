@@ -14,7 +14,8 @@ const ROT: Rot = {itens: 'contas', um: 'conta', done: 'pagas', pend: 'a pagar', 
 
 /** "relatório completo das contas", "relatório geral das contas pagas e a pagar de 2025 da saúde em pdf". */
 export function pedidoDeCompleto(txt: string, now = Date.now()): Filtro | null { const p = CC.lerPedido(txt, hojeRecife(now)); return p ? {completo: p} : null; }
-export const ehContasDoCompleto = (g: Grupo) => g.tipo === 'contas' && CC.ehControle(g);
+// o Controle de contas junta os SEGUROS (parcelas) e as multas espelhadas: tudo que o financeiro paga
+export const ehContasDoCompleto = (g: Grupo) => g.tipo === 'contas' && (CC.ehControle(g) || CC.ehSeguros(g));
 
 const doSite = (r: Rec): Rec => { const e = extraOf(r), out: Rec = {...r, extra_fields: e}; for (const [k, v] of Object.entries(e)) if (out[k] === undefined || out[k] === null) out[k] = v; return out; };
 async function lerBase(db: any, grupos: Grupo[]): Promise<Rec> {
@@ -25,7 +26,10 @@ async function lerBase(db: any, grupos: Grupo[]): Promise<Rec> {
   const cads = cadIds.length ? await porLotes(cadIds, l => todas(() => db.from('items').select('id,atividade_id,description,extra_fields').in('id', l), 5000)) : [];
   const contas = await porLotes(gids, l => todas(() => db.from('contas').select('id,atividade_id,valor,extra_fields').in('atividade_id', l).order('id'), 30000));
   // telefone, e-mail e documento pessoal não saem pelo Telegram (o relatório só usa nome, secretaria, conta contrato, relógio e lugar)
-  return {secs: grupos.map(g => ({id: g.id, name: g.name})), gids, items: [...cats, ...cads].map(comoFicha), subitems: locais.map(comoFicha), contas: contas.map(doSite)};
+  // nomes dos grupos dos cadastros (secretaria dos veículos dos seguros: "VEÍCULOS DA EDUCAÇÃO" → EDUCAÇÃO)
+  const gCad = [...new Set(cads.map(c => String(c.atividade_id || '')).filter(Boolean))];
+  const gruposCad = gCad.length ? await porLotes(gCad, l => todas(() => db.from('atividades').select('id,name').in('id', l), 500)) : [];
+  return {secs: grupos.map(g => ({id: g.id, name: g.name})), gruposCad, gids, items: [...cats, ...cads].map(comoFicha), subitems: locais.map(comoFicha), contas: contas.map(doSite)};
 }
 
 export async function montarCompleto(db: any, grupos: Grupo[], p: Periodo, f: Filtro, now = Date.now()): Promise<Relatorio> {
