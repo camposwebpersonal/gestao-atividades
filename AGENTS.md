@@ -211,6 +211,17 @@
   mulher", "viagens da secmulher de dezembro em pdf" → `pedeVeiculo` (periodo.ts) → `veiculo.ts`/`veiculoMulher` no Telegram e no
   site (intenção `veiculo`), só para login ligado com o grupo no acesso. Testes: `tests/veiculo-mulher.browser.cjs` (360, 390,
   1366) e `tests/telegram-veiculo.test.mjs`.
+- Bairro ou distrito obrigatório em toda saída (`Bairro / localidade`, o mesmo campo das fichas), resumo e tabelas por bairro no PDF.
+  Viagem pode nascer de um evento das Ações e eventos (`_vm_evento_id`, `vmViagemDoEvento`), mostrando de qual evento veio.
+- Visitas ↔ ficha da mulher (`_mulher_id`): a ficha mostra as visitas e a próxima (`vmVisitasDaFicha`), a agenda da Casa Lilás
+  recebe as próximas e vencidas (`vmAgendaVisitas`), e a próxima visita é obrigatória para quem segue acompanhada.
+- 🗺️ Roteiro de visitas da semana (Ricardo, 23/12/2026): `roteiroVisitasVm` (dados) + `gerarRoteiroVisitasPdf` (PDF, no pacote do
+  bot). Duas listas de até 10 (zona urbana / zona rural: o campo Zona da ficha manda; sem ele, distrito/sítio/povoado no bairro),
+  por bairro, vencidas primeiro, completadas com acompanhadas sem data. Colunas: nome, endereço, contato, nº do processo da
+  medida protetiva, data, "Visitada?". Site: botão no painel 📅 Próximas visitas (`vmRoteiro`). Telegram: "roteiro de visitas da
+  semana" e toda segunda 7h (cron `roteiro-visitas-mulher` → `telegram-bot?roteiro=1`, uma vez por pessoa por semana em
+  `pms_bot_alertas`), só para `whatsapp_recipients.roteiro_visitas` + login ligado com acesso à Mulher (painel 🔔 Avisos ›
+  cartão 🗺️ Roteiro semanal).
 
 ## 🌺 Ações e eventos com a Secretaria da Mulher de Pernambuco · agenda (Ricardo, 23/12/2026)
 

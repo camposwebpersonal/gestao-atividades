@@ -8,7 +8,7 @@
 //  • Hodômetro: o km inicial já vem com o último km final registrado; motorista conhecido completa CNH e contato.
 //  • 📄 PDF no topo com o timbre e os filtros aplicados (o mesmo PDF que o PEPE do Telegram manda).
 // O PEPE (site e Telegram) conhece esta tela: js/pepe-telas.js e js/ajuda-robo.js (id veiculomulher), Telegram veiculo.ts.
-import {TIPOS_VM, ORDEM_VM, QUEM_VISITA, ESTADOS_VISITA, ALERTA_VISITA_DIAS, situacaoVisita, agendaVisitasVm, chaveMulherVm, diasAte, BAIRRO_VM, SEM_BAIRRO, bairroVm, chaveBairro, porBairroVm, efVm, valVm, listaVm, tipoVm, kmNum, kmRodados, fmtKm, dataVm, dataBrVm, tituloVm, resumoVm, fraseVm, gerarVeiculoMulherPdf} from './veiculo-mulher-pdf.js?v=327241d5';
+import {TIPOS_VM, ORDEM_VM, QUEM_VISITA, ESTADOS_VISITA, ALERTA_VISITA_DIAS, situacaoVisita, agendaVisitasVm, chaveMulherVm, diasAte, BAIRRO_VM, SEM_BAIRRO, bairroVm, chaveBairro, porBairroVm, efVm, valVm, listaVm, tipoVm, kmNum, kmRodados, fmtKm, dataVm, dataBrVm, tituloVm, resumoVm, fraseVm, roteiroVisitasVm, gerarVeiculoMulherPdf, gerarRoteiroVisitasPdf} from './veiculo-mulher-pdf.js?v=a2dbe6de';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -329,12 +329,13 @@ const veiculoTxt = () => { const c = veiculoFrota(); return c ? [placaTxt(c.plac
 window.vmPdf = gid => gerarVeiculoMulherPdf(filtrar(gid, saidas(gid)), {filtros: filtrosTxt(gid), veiculo: veiculoTxt(), nome: 'VEICULO-MULHER-DIARIO-DE-BORDO'});
 window.vmPdfUma = (gid, id) => { const r = saidas(gid).find(x => String(x.id) === String(id)); if (r) gerarVeiculoMulherPdf([r], {filtros: [`${TIPOS_VM[r._tipo].um[0].toUpperCase() + TIPOS_VM[r._tipo].um.slice(1)} de ${dataBrVm(dataVm(r, r._tipo))}: ${tituloVm(r, r._tipo)}`], veiculo: veiculoTxt(), nome: `VEICULO-MULHER-${TIPOS_VM[r._tipo].um}-${dataVm(r, r._tipo)}`}); };
 /** Para o PEPE do site: abre a tela já no tipo e período pedidos e, se pedir, gera o PDF. */
-window.vmAbrir = function ({tipo = 'tudo', per = 'tudo', pdf = false} = {}) {
+window.vmAbrir = function ({tipo = 'tudo', per = 'tudo', pdf = false, roteiro = false} = {}) {
   const g = (S().secs || []).find(x => isVeiculo(x) && (S().isAdmin || window.userCanGroup?.(x, 'acesso')));
   if (!g) return false;
   st[g.id] = {tab: TIPOS_VM[tipo] ? tipo : 'tudo', per: per || 'tudo', q: '', bairro: '', ordem: 'data'};
   window.openActivity(g.id);
-  if (pdf) setTimeout(() => window.vmPdf(g.id), 120);
+  if (roteiro) setTimeout(() => window.vmRoteiro(g.id), 120);
+  else if (pdf) setTimeout(() => window.vmPdf(g.id), 120);
   return true;
 };
 void QUEM_VISITA;
@@ -446,14 +447,21 @@ window.vmAgendaVisitas = function (cadGid) {
     .filter(a => a.dias != null && a.dias <= 14 && a.dias >= -60 && acolhida(mulherPorId(a.mulherId)) && mulherPorId(a.mulherId))
     .map(a => ({o: {id: 'vm-' + a.mulherId, item_id: a.mulherId, atividade_id: cadGid, description: '🏠 Visita domiciliar marcada', extra_fields: {'Próximo retorno': a.proxima, Data: dataVm(a.ultima, 'visita')}}, d: a.dias}));
 };
+/** 🗺️ Roteiro de visitas da semana (Ricardo, 23/12/2026): o mesmo PDF que o Pepe manda toda segunda pelo Telegram. */
+window.vmRoteiro = function (gid) {
+  if (!grupoCad()) { toast('O roteiro usa as fichas das mulheres, e o seu login não vê MULHERES CADASTRADAS.', 'error'); return; }
+  const rt = roteiroVisitasVm(saidas(gid).filter(r => r._tipo === 'visita'), mulheresCad(), hojeIso());
+  return gerarRoteiroVisitasPdf(rt, {});
+};
 /** Painel "📅 Próximas visitas" do diário de bordo: vencidas, em até 5 dias e em dia (toque abre a ficha ou a visita). */
 function painelVisitas(gid, todas) {
   const hoje = hojeIso();
   const ag = agendaVisitasVm(todas.filter(r => r._tipo === 'visita'), hoje).filter(a => a.estado !== 'sem-data' && acolhida(mulherPorId(a.mulherId)));
-  if (!ag.length) return '';
+  const rt = grupoCad() ? `<button type="button" class="vm-roteiro-btn" onclick="vmRoteiro('${jsq(gid)}')">🗺️ Roteiro da semana (PDF)</button>` : '';
+  if (!ag.length) return rt ? `<section class="vm-agenda is-vazia" aria-label="Roteiro de visitas"><div class="vm-agenda-top"><b>📅 Próximas visitas</b>${rt}</div><small class="vm-agenda-mais">Nenhuma visita marcada ainda. O roteiro traz as mulheres acompanhadas para completar a semana.</small></section>` : '';
   const n = e => ag.filter(a => a.estado === e).length;
   const li = a => `<li class="is-${a.estado}"><button type="button" onclick="${a.mulherId && mulherPorId(a.mulherId) ? `vmAbrirFicha('${jsq(a.mulherId)}')` : `vmVer('${jsq(gid)}','${jsq(a.ultima.id)}')`}"><span class="vm-ag-dia"><b>${esc(dataBrVm(a.proxima).slice(0, 5))}</b><small>${a.dias < 0 ? `há ${-a.dias} d` : a.dias === 0 ? 'hoje' : a.dias === 1 ? 'amanhã' : `em ${a.dias} d`}</small></span><span class="vm-ag-txt"><b>${esc(a.nome)}</b><small>${esc(ESTADOS_VISITA[a.estado].rotulo)}${bairroVm(a.ultima) ? ' · 📍 ' + esc(bairroVm(a.ultima)) : ''}</small></span></button></li>`;
   return `<section class="vm-agenda" aria-label="Próximas visitas domiciliares">
-    <div class="vm-agenda-top"><b>📅 Próximas visitas</b><span><i class="is-vencida">⚠️ ${n('vencida')} vencida${n('vencida') === 1 ? '' : 's'}</i><i class="is-alerta">⏳ ${n('alerta')} em até ${ALERTA_VISITA_DIAS} dias</i><i class="is-em-dia">✅ ${n('em-dia')} em dia</i></span></div>
+    <div class="vm-agenda-top"><b>📅 Próximas visitas</b>${rt}<span><i class="is-vencida">⚠️ ${n('vencida')} vencida${n('vencida') === 1 ? '' : 's'}</i><i class="is-alerta">⏳ ${n('alerta')} em até ${ALERTA_VISITA_DIAS} dias</i><i class="is-em-dia">✅ ${n('em-dia')} em dia</i></span></div>
     <ol>${ag.slice(0, 6).map(li).join('')}</ol>${ag.length > 6 ? `<small class="vm-agenda-mais">e mais ${ag.length - 6}</small>` : ''}</section>`;
 }
