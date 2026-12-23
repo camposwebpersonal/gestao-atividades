@@ -3,18 +3,18 @@
 // usam este mesmo código. Aqui nada é buscado: os registros chegam prontos e já filtrados pelo acesso de quem pediu.
 import {drawCompactHeader, drawSituacao, pdfSafe, safePdf} from './pdf-records.js?v=71d7bd18';
 import {tabelaCompacta} from './pdf-tabela.js?v=a899e466';
-import {TIPOS_VM, ORDEM_VM, valVm, listaVm, tipoVm, kmNum, kmRodados, fmtKm, dataVm, dataBrVm, tituloVm, resumoVm, fraseVm} from './veiculo-mulher-dados.js?v=d47327af';
-export * from './veiculo-mulher-dados.js?v=d47327af';
+import {TIPOS_VM, ORDEM_VM, SEM_BAIRRO, bairroVm, chaveBairro, porBairroVm, valVm, listaVm, tipoVm, kmNum, kmRodados, fmtKm, dataVm, dataBrVm, tituloVm, resumoVm, fraseVm} from './veiculo-mulher-dados.js?v=1a10ff4f';
+export * from './veiculo-mulher-dados.js?v=1a10ff4f';
 
 const arquivo = nome => String(nome || 'VEICULO-MULHER').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toUpperCase();
 const kmTxt = r => { const a = kmNum(valVm(r, 'KM inicial')), b = kmNum(valVm(r, 'KM final')); return a == null && b == null ? '' : `${a == null ? '?' : fmtKm(a)} → ${b == null ? '?' : fmtKm(b)}`; };
 const COLS = {
-  visita: r => ({cols: [{h: 'Data', keep: true}, {h: 'Nome', bold: true}, {h: 'Endereço e referência'}, {h: 'Contato'}, {h: 'Quem fez a visita'}, {h: 'Observação situacional', maxLinhas: 8}, {h: 'Encaminhamento', maxLinhas: 8}, {h: 'Motorista'}, {h: 'KM', keep: true}, {h: 'Rodados', keep: true}],
-    cells: [dataBrVm(dataVm(r, 'visita')), tituloVm(r, 'visita'), [valVm(r, 'Endereço'), valVm(r, 'Ponto de referência') && 'Ref.: ' + valVm(r, 'Ponto de referência')].filter(Boolean).join(' · '), valVm(r, 'Contato telefônico'), listaVm(valVm(r, 'Quem fez a visita')).join(', '), valVm(r, 'Observação situacional'), valVm(r, 'Encaminhamento'), valVm(r, 'Nome do motorista'), kmTxt(r), kmRodados(r) == null ? '' : fmtKm(kmRodados(r)) + ' km']}),
-  viagem: r => ({cols: [{h: 'Data', keep: true}, {h: 'Destino', bold: true}, {h: 'Finalidade', maxLinhas: 8}, {h: 'Quem está utilizando'}, {h: 'Motorista'}, {h: 'Contato do motorista'}, {h: 'CNH'}, {h: 'KM', keep: true}, {h: 'Rodados', keep: true}],
-    cells: [dataBrVm(dataVm(r, 'viagem')), tituloVm(r, 'viagem'), valVm(r, 'Finalidade da viagem'), valVm(r, 'Quem está utilizando'), valVm(r, 'Nome do motorista'), valVm(r, 'Contato do motorista'), valVm(r, 'CNH do motorista'), kmTxt(r), kmRodados(r) == null ? '' : fmtKm(kmRodados(r)) + ' km']}),
-  cedencia: r => ({cols: [{h: 'Data', keep: true}, {h: 'Solicitante', bold: true}, {h: 'Local de destino'}, {h: 'Finalidade', maxLinhas: 8}, {h: 'Motorista'}, {h: 'CNH'}, {h: 'KM', keep: true}, {h: 'Rodados', keep: true}],
-    cells: [dataBrVm(dataVm(r, 'cedencia')), tituloVm(r, 'cedencia'), valVm(r, 'Local de destino'), valVm(r, 'Finalidade'), valVm(r, 'Nome do motorista'), valVm(r, 'CNH do motorista'), kmTxt(r), kmRodados(r) == null ? '' : fmtKm(kmRodados(r)) + ' km']}),
+  visita: r => ({cols: [{h: 'Data', keep: true}, {h: 'Bairro / distrito', bold: true}, {h: 'Nome', bold: true}, {h: 'Endereço e referência'}, {h: 'Contato'}, {h: 'Quem fez a visita'}, {h: 'Observação situacional', maxLinhas: 8}, {h: 'Encaminhamento', maxLinhas: 8}, {h: 'Motorista'}, {h: 'KM', keep: true}, {h: 'Rodados', keep: true}],
+    cells: [dataBrVm(dataVm(r, 'visita')), bairroVm(r) || SEM_BAIRRO, tituloVm(r, 'visita'), [valVm(r, 'Endereço'), valVm(r, 'Ponto de referência') && 'Ref.: ' + valVm(r, 'Ponto de referência')].filter(Boolean).join(' · '), valVm(r, 'Contato telefônico'), listaVm(valVm(r, 'Quem fez a visita')).join(', '), valVm(r, 'Observação situacional'), valVm(r, 'Encaminhamento'), valVm(r, 'Nome do motorista'), kmTxt(r), kmRodados(r) == null ? '' : fmtKm(kmRodados(r)) + ' km']}),
+  viagem: r => ({cols: [{h: 'Data', keep: true}, {h: 'Bairro / distrito', bold: true}, {h: 'Destino', bold: true}, {h: 'Finalidade', maxLinhas: 8}, {h: 'Quem está utilizando'}, {h: 'Motorista'}, {h: 'Contato do motorista'}, {h: 'CNH'}, {h: 'KM', keep: true}, {h: 'Rodados', keep: true}],
+    cells: [dataBrVm(dataVm(r, 'viagem')), bairroVm(r) || SEM_BAIRRO, [tituloVm(r, 'viagem'), valVm(r, 'Endereço do destino')].filter(Boolean).join(' · '), [valVm(r, 'Finalidade da viagem'), valVm(r, 'Evento') && 'Evento: ' + valVm(r, 'Evento')].filter(Boolean).join(' · '), valVm(r, 'Quem está utilizando'), valVm(r, 'Nome do motorista'), valVm(r, 'Contato do motorista'), valVm(r, 'CNH do motorista'), kmTxt(r), kmRodados(r) == null ? '' : fmtKm(kmRodados(r)) + ' km']}),
+  cedencia: r => ({cols: [{h: 'Data', keep: true}, {h: 'Bairro / distrito', bold: true}, {h: 'Solicitante', bold: true}, {h: 'Local de destino'}, {h: 'Finalidade', maxLinhas: 8}, {h: 'Motorista'}, {h: 'CNH'}, {h: 'KM', keep: true}, {h: 'Rodados', keep: true}],
+    cells: [dataBrVm(dataVm(r, 'cedencia')), bairroVm(r) || SEM_BAIRRO, tituloVm(r, 'cedencia'), valVm(r, 'Local de destino'), valVm(r, 'Finalidade'), valVm(r, 'Nome do motorista'), valVm(r, 'CNH do motorista'), kmTxt(r), kmRodados(r) == null ? '' : fmtKm(kmRodados(r)) + ' km']}),
 };
 
 /**
@@ -52,8 +52,15 @@ export async function gerarVeiculoMulherPdf(regs, opts = {}) {
   fonte(7.6, true, [59, 7, 100]); const l = sub.flatMap(t => doc.splitTextToSize(pdfSafe(t), cw)); doc.text(l, mx, y + 2.6); y += l.length * 3.3 + 1.8;
   if (lista.some(x => TIPOS_VM[x._tipo].sigilo)) { fonte(7, true, [153, 27, 27]); doc.text(pdfSafe('DOCUMENTO SIGILOSO · as visitas domiciliares trazem dados das mulheres atendidas · uso restrito da Secretaria da Mulher'), mx, y + 2.2); y += 4.4; }
   y = drawSituacao(doc, mx, y, cw, fraseVm(r), !r.total ? 'calm' : r.semKm ? 'focus' : 'done');
+  // acompanhamento por bairro ou distrito (Ricardo, 23/12/2026): resumo no topo e cada tabela separada por bairro
+  const bairros = porBairroVm(lista);
+  if (bairros.length) y = tabelaCompacta(doc, {x: mx, y, w: cw, top: topo, bottom: fundo, titulo: `Por bairro ou distrito (${bairros.filter(b => b.chave).length})`, tom: 'calm',
+    cols: [{h: 'Bairro / distrito', bold: true}, {h: 'Saídas', keep: true}, {h: 'Visitas', keep: true}, {h: 'Viagens', keep: true}, {h: 'Cedências', keep: true}, {h: 'KM rodados', keep: true}],
+    rows: [...bairros.map(b => ({tom: b.chave ? 'done' : 'pend', cells: [b.bairro, String(b.total), String(b.visita), String(b.viagem), String(b.cedencia), fmtKm(b.km) || '0']})),
+      {tom: 'calm', cells: ['Total', String(r.total), String(r.visita), String(r.viagem), String(r.cedencia), fmtKm(r.km) || '0']}], novaFolha: faixa}) + 3;
   ORDEM_VM.forEach(t => {
-    const meus = lista.filter(x => x._tipo === t).sort((a, b) => dataVm(a, t).localeCompare(dataVm(b, t)) || String(a.created_at || '').localeCompare(String(b.created_at || '')));
+    const ordemB = new Map(bairros.map((b, i) => [b.chave, i]));
+    const meus = lista.filter(x => x._tipo === t).sort((a, b) => (ordemB.get(chaveBairro(bairroVm(a))) ?? 99) - (ordemB.get(chaveBairro(bairroVm(b))) ?? 99) || dataVm(a, t).localeCompare(dataVm(b, t)) || String(a.created_at || '').localeCompare(String(b.created_at || '')));
     if (!meus.length) return;
     const km = meus.reduce((s, x) => s + (kmRodados(x) || 0), 0);
     const um = COLS[t](meus[0]);

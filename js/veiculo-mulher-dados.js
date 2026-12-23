@@ -3,6 +3,10 @@
 // Telegram (supabase/functions/telegram-bot/veiculo.ts): os três tipos de saída, os campos de cada um e as contas de km.
 // Cada saída é um subitem do grupo VEÍCULO SECMULHER, debaixo do item da sua seção (Visitas domiciliares, Viagens,
 // Cedência), com os campos em extra_fields pelos nomes abaixo e extra_fields._vm_tipo = 'visita' | 'viagem' | 'cedencia'.
+// Bairro ou distrito: obrigatório em todo lançamento da Secretaria da Mulher (Ricardo, 23/12/2026), com o mesmo nome de
+// campo das fichas das mulheres e da Sala Lilás ("Bairro / localidade"), para os relatórios separarem por bairro.
+export const BAIRRO_VM = 'Bairro / localidade';
+export const SEM_BAIRRO = 'Sem bairro informado';
 export const QUEM_VISITA = ['Psicóloga', 'Advogada', 'Assistente social', 'Coordenadora de enfrentamento', 'Secretária'];
 export const TIPOS_VM = {
   visita: {id: 'visita', secao: 'VISITAS DOMICILIARES', ico: '🏠', nome: 'Visitas domiciliares', um: 'visita domiciliar', novo: 'Nova visita domiciliar',
@@ -11,6 +15,7 @@ export const TIPOS_VM = {
       {k: 'Data da visita', t: 'date', hoje: true, req: true},
       {k: 'Nome', t: 'text', req: true, full: true, dica: 'Nome da mulher visitada'},
       {k: 'Endereço', t: 'text', full: true},
+      {k: BAIRRO_VM, rot: 'Bairro ou distrito', t: 'bairro', req: true, dica: 'Ex.: Centro, Cruzeiro do Nordeste'},
       {k: 'Ponto de referência', t: 'text'},
       {k: 'Contato telefônico', t: 'tel'},
       {k: 'Quem fez a visita', t: 'multi', o: QUEM_VISITA, full: true, dica: 'Pode marcar mais de uma'},
@@ -24,12 +29,15 @@ export const TIPOS_VM = {
     campos: [
       {k: 'Data da viagem', t: 'date', hoje: true, req: true},
       {k: 'Destino', t: 'text', req: true, dica: 'Cidade ou lugar'},
+      {k: BAIRRO_VM, rot: 'Bairro ou distrito de destino', t: 'bairro', req: true, dica: 'Bairro ou distrito para onde vai'},
+      {k: 'Endereço do destino', t: 'text', full: true, dica: 'Rua, prédio ou local do compromisso'},
       {k: 'Finalidade da viagem', t: 'textarea', full: true},
       {k: 'Quem está utilizando', t: 'text', full: true, dica: 'Quem vai no veículo'},
       {k: 'Nome do motorista', t: 'motorista'},
       {k: 'Contato do motorista', t: 'tel'},
       {k: 'CNH do motorista', t: 'cnh', dica: 'Número da carteira de habilitação'},
       {k: 'KM inicial', t: 'km'}, {k: 'KM final', t: 'km'},
+      {k: 'Evento', t: 'evento'}, // preenchido sozinho quando a viagem nasce de um evento (ações e eventos da Secretaria)
     ]},
   cedencia: {id: 'cedencia', secao: 'CEDÊNCIA', ico: '🤝', nome: 'Cedência', um: 'cedência', novo: 'Nova cedência',
     data: 'Data da cedência', titulo: 'Solicitante',
@@ -37,6 +45,7 @@ export const TIPOS_VM = {
       {k: 'Data da cedência', t: 'date', hoje: true, req: true},
       {k: 'Solicitante', t: 'text', req: true, full: true, dica: 'Quem pediu o veículo emprestado'},
       {k: 'Local de destino', t: 'text'},
+      {k: BAIRRO_VM, rot: 'Bairro ou distrito de destino', t: 'bairro', req: true, dica: 'Bairro ou distrito para onde vai'},
       {k: 'Finalidade', t: 'textarea', full: true},
       {k: 'Nome do motorista', t: 'motorista'},
       {k: 'CNH do motorista', t: 'cnh', dica: 'Número da carteira de habilitação'},
@@ -110,4 +119,21 @@ export function fraseVm(r) {
   if (r.maior && r.total > 1) f += ` A maior saída foi de ${fmtKm(r.maior.km)} km (${TIPOS_VM[r.maior.tipo]?.um || 'saída'}${r.maior.titulo ? ': ' + r.maior.titulo : ''}).`;
   if (r.semKm) f += ` ${plural(r.semKm, 'saída está', 'saídas estão')} sem km inicial ou final.`;
   return f;
+}
+/** Bairro ou distrito da saída, como foi digitado (sem espaços sobrando). */
+export const bairroVm = r => String(valVm(r, BAIRRO_VM) || '').replace(/\s+/g, ' ').trim();
+/** Mesmo bairro com grafias diferentes ("centro", "Centro ") conta junto: a chave ignora maiúsculas, acentos e espaços. */
+export const chaveBairro = b => norm(b).replace(/\s+/g, ' ');
+/** Acompanhamento por bairro: uma linha por bairro (o nome mais usado), com as contagens e os km. Sem bairro fica por último. */
+export function porBairroVm(regs) {
+  const m = new Map();
+  regs.forEach(x => {
+    const nome = bairroVm(x), k = nome ? chaveBairro(nome) : '';
+    const o = m.get(k) || {chave: k, nomes: new Map(), total: 0, visita: 0, viagem: 0, cedencia: 0, km: 0};
+    if (nome) o.nomes.set(nome, (o.nomes.get(nome) || 0) + 1);
+    o.total++; const t = x._tipo || tipoVm(x); if (o[t] != null) o[t]++; o.km += kmRodados(x) || 0;
+    m.set(k, o);
+  });
+  return [...m.values()].map(o => ({...o, km: Math.round(o.km * 10) / 10, bairro: o.chave ? [...o.nomes.entries()].sort((a, b) => b[1] - a[1])[0][0] : SEM_BAIRRO}))
+    .sort((a, b) => (!a.chave) - (!b.chave) || b.total - a.total || a.bairro.localeCompare(b.bairro, 'pt-BR'));
 }

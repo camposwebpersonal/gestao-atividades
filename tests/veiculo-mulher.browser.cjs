@@ -22,14 +22,14 @@ const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e ===
       row({id: 'fro', name: 'VEÍCULO DA MULHER', extra_fields: {modulo: 'frota'}}),
     ],
     items: [
-      row({id: 'i1', atividade_id: 'vm', description: 'VISITAS DOMICILIARES', order_num: 1004}),
-      row({id: 'i2', atividade_id: 'vm', description: 'VIAGENS', order_num: 1005}),
-      row({id: 'i3', atividade_id: 'vm', description: 'CEDÊNCIA', order_num: 1006}),
-      row({id: 'doc', atividade_id: 'fro', description: 'DOCUMENTO DO VEÍCULO', extra_fields: {PLACA: 'ABC1D23', MODELO: 'MARCA/MODELO TESTE 1.0', COR: 'BRANCA'}}),
+      row({id: 'vmi1', atividade_id: 'vm', description: 'VISITAS DOMICILIARES', order_num: 1004}),
+      row({id: 'vmi2', atividade_id: 'vm', description: 'VIAGENS', order_num: 1005}),
+      row({id: 'vmi3', atividade_id: 'vm', description: 'CEDÊNCIA', order_num: 1006}),
+      row({id: 'vmdoc', atividade_id: 'fro', description: 'DOCUMENTO DO VEÍCULO', extra_fields: {PLACA: 'ABC1D23', MODELO: 'MARCA/MODELO TESTE 1.0', COR: 'BRANCA'}}),
     ],
     subitems: [
-      row({id: 'v1', atividade_id: 'vm', item_id: 'i2', parent_id: 'i2', parent_type: 'item', description: 'CIDADE TESTE', created_at: '2026-12-15T12:00:00Z',
-        extra_fields: {_vm_tipo: 'viagem', 'Data da viagem': '2026-12-15', Destino: 'CIDADE TESTE', 'Finalidade da viagem': 'Capacitação de teste', 'Nome do motorista': 'MOTORISTA FICTÍCIO', 'Contato do motorista': '(87) 90000-0000', 'CNH do motorista': '00000000000', 'KM inicial': '12000', 'KM final': '12.258'}}),
+      row({id: 'vmv1', atividade_id: 'vm', item_id: 'vmi2', parent_id: 'vmi2', parent_type: 'item', description: 'CIDADE TESTE', created_at: '2026-12-15T12:00:00Z',
+        extra_fields: {_vm_tipo: 'viagem', 'Data da viagem': '2026-12-15', Destino: 'CIDADE TESTE', 'Bairro / localidade': 'Bairro de Teste', 'Finalidade da viagem': 'Capacitação de teste', 'Nome do motorista': 'MOTORISTA FICTÍCIO', 'Contato do motorista': '(87) 90000-0000', 'CNH do motorista': '00000000000', 'KM inicial': '12000', 'KM final': '12.258'}}),
     ],
   };
   const {page, errors} = await boot(browser, {width: W, seed});
@@ -56,6 +56,7 @@ const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e ===
   await page.fill('#vm-nome', 'MULHER FICTÍCIA DE TESTE');
   await page.fill('#vm-endereco', 'Rua de Teste, 10');
   await page.fill('#vm-ponto-de-referencia', 'Perto da praça');
+  await page.fill('#vm-bairro-localidade', 'centro');
   await page.click('[data-mk="Quem fez a visita"] label:has-text("Psicóloga")');
   await page.click('[data-mk="Quem fez a visita"] label:has-text("Assistente social")');
   await page.fill('#vm-nome-do-motorista', 'MOTORISTA FICTÍCIO');
@@ -71,15 +72,21 @@ const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e ===
   await page.waitForFunction(() => window.S.subitems.some(s => s.description === 'MULHER FICTÍCIA DE TESTE'));
   const nova = await page.evaluate(() => window.S.subitems.find(s => s.description === 'MULHER FICTÍCIA DE TESTE'));
   const e = ef(nova);
-  assert.equal(nova.item_id, 'i1', 'fica na seção VISITAS DOMICILIARES');
+  assert.equal(nova.item_id, 'vmi1', 'fica na seção VISITAS DOMICILIARES');
   assert.equal(nova.atividade_id, 'vm');
   assert.equal(e._vm_tipo, 'visita');
   assert.deepEqual(e['Quem fez a visita'], ['Psicóloga', 'Assistente social']);
   assert.equal(e['KM rodados'], '32');
   assert.equal(e['Ponto de referência'], 'Perto da praça');
+  assert.equal(e['Bairro / localidade'], 'centro');
   await page.waitForSelector('.vm-card.vm-visita');
   assert.match(await txt(page, '.vm-card.vm-visita'), /MULHER FICTÍCIA DE TESTE.*Rua de Teste, 10.*ref\.: Perto da praça.*Psicóloga.*Assistente social.*32 km/);
   assert.match(await txt(page, '.vm-tabs'), /Tudo 2.*Visitas domiciliares 1/);
+  assert.match(await txt(page, '.vm-bairros'), /Por bairro ou distrito.*Bairro de Teste 1.*centro 1/);
+  await page.click('.vm-ordem button:has-text("Por bairro")');
+  await page.waitForSelector('.vm-bairro-tit');
+  assert.equal(await page.locator('.vm-bairro-tit').count(), 2);
+  await page.click('.vm-ordem button:has-text("Por data")');
 
   // ver, abas, período e busca
   await page.click('.vm-card.vm-visita .vm-card-main');
