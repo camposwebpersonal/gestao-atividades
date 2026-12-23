@@ -7,7 +7,8 @@
  *  • busca instantânea das fichas (nome, CPF, NIS, telefone, bairro) — toque abre a ficha;
  *  • "Pulso do cuidado" (em acompanhamento, medidas protetivas, ocorrências em 30 dias, retornos da semana);
  *  • agenda de retornos (atrasados em âmbar, nunca vermelho alarmante) e últimas ocorrências;
- *  • "Espaços" da secretaria em mosaico (os grupos), cada um com ícone, cor e frase próprios;
+ *  • "Espaços" da secretaria em mosaico (os grupos), cada um com ícone, cor e frase próprios; no topo do mosaico, o card
+ *    grande 🎯 Plano anual com um subcard por ano (js/plano-anual.js, 23/12/2026);
  *  • "Rede de apoio": telefones do último levantamento da rede (toque para ligar) + 180, 190, 197 Mulher e 0800 281 8187.
  * Modo clássico (grade de grupos com editar/transferir/excluir) continua a um toque. */
 (function () {
@@ -127,7 +128,7 @@
         </section>
       </div>
       <section class="mh-espacos"><header><h2>Espaços da Secretaria</h2><small>${grupos.length} áreas de trabalho</small></header>
-        <div class="mh-mosaico">${grupos.map(g => { const [, ico, txt, tom, grande] = espacoDe(g), n = (S().items || []).filter(i => i.atividade_id === g.id).length;
+        <div class="mh-mosaico">${(window.planoAnualCard?.(secId) || `<section class="pa-card is-carregando" data-pa-sec="${esc(secId)}" aria-label="Plano anual"></section>`)}${grupos.map(g => { const [, ico, txt, tom, grande] = espacoDe(g), n = (S().items || []).filter(i => i.atividade_id === g.id).length;
           return `<button type="button" class="mh-espaco is-${tom} ${grande ? 'is-big' : ''}" onclick="openActivity(${arg(g.id)})"><span class="mh-esp-ico" aria-hidden="true">${ico}</span><b>${esc(g.name)}</b><small>${esc(txt)}</small><em>${n ? `${n} lançamento${n > 1 ? 's' : ''}` : 'vazio por enquanto'}</em></button>`; }).join('')}</div>
       </section>
       <section class="mh-rede"><header><h2>📞 Rede de apoio</h2><small>${rede.length ? 'do último levantamento da rede · toque para ligar' : 'preencha o levantamento da rede para ver os contatos aqui'}</small></header>
@@ -139,7 +140,7 @@
           ${rede.map(e => `<${tel(e.telefone) ? `a href="tel:${tel(e.telefone)}"` : 'span'} class="mh-contato"><b>${esc(e.nome)}</b><small>${esc([e.tipo, e.telefone].filter(Boolean).join(' · ') || 'sem telefone informado')}</small></${tel(e.telefone) ? 'a' : 'span'}>`).join('')}
           ${!rede.length && lev ? `<button type="button" class="mh-contato is-add" onclick="openActivity(${arg(lev.id)})"><b>🗺️ Levantamento da rede</b><small>abrir e preencher</small></button>` : ''}
         </div></section>
-      <footer class="mh-rodape"><button type="button" onclick="window.openPlanoAnual?.()">🎯 Plano anual 2027</button><button type="button" onclick="mulherModoClassico(true)">▦ Ver em grade (modo clássico)</button>${window.userCanCreateGroups?.() && window.userCan?.('atendimentos', 'criar') ? `<button type="button" onclick="mulherModoClassico(true);setTimeout(()=>window.newDemandGroup?.(),60)">＋ Criar grupo</button>` : ''}<span>${esc(sec?.name || 'Secretaria da Mulher')} · Prefeitura de Sertânia</span></footer>
+      <footer class="mh-rodape"><button type="button" onclick="mulherModoClassico(true)">▦ Ver em grade (modo clássico)</button>${window.userCanCreateGroups?.() && window.userCan?.('atendimentos', 'criar') ? `<button type="button" onclick="mulherModoClassico(true);setTimeout(()=>window.newDemandGroup?.(),60)">＋ Criar grupo</button>` : ''}<span>${esc(sec?.name || 'Secretaria da Mulher')} · Prefeitura de Sertânia</span></footer>
     </div>`);
     if (busca) window.mulherHomeBusca(busca);
   };

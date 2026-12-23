@@ -15,7 +15,7 @@ import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, l
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
 import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite, pdfSegurosDoSite, pdfLeiteDoSite, pdfFichasDoSite, pdfCompletoDoSite} from './site.ts';
-import {pedePlano, lerPedidoPlano, acharPlano, filtrarPlano, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
+import {pedePlano, lerPedidoPlano, acharPlano, textoAnoSemPlano, filtrarPlano, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
 import {FL, interpretar, fichaPeloNome, ehContasDePredios, montarFichas, contasDosLocais} from './fichas.ts';
@@ -420,6 +420,8 @@ async function planoAnual(chat: string, msgId: number | null, dest: Rec, txt: st
   const {data: secRows} = await db.from('secretarias').select('id,name').in('id', [...new Set(planos.map(p => String(p.secretaria_id)))]);
   const nomes = new Map((secRows || []).map((s: Rec) => [String(s.id), String(s.name || '').trim()]));
   const secNome = (id: string) => nomes.get(String(id)) || 'Secretaria';
+  const semAno = planoId ? null : textoAnoSemPlano(pedido.ano, planos, secNome);
+  if (semAno) return show(chat, msgId, semAno, {inline_keyboard: planos.slice(0, 20).map(p => [btn(cut(`🎯 ${p.ano} · ${secNome(p.secretaria_id)}`, 60), cbPlano(p.id, pedido.status, pedido.fmt, pedido.mes))])});
   const plano = planoId ? planos.find(p => p.id === planoId) : acharPlano(txt, planos, secNome, pedido.ano);
   if (planoId && !plano) return send(chat, '🔒 Esse plano não está entre os que o seu login vê no site.', MENU_KB);
   if (!plano) {

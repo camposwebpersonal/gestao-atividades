@@ -10,6 +10,7 @@ const W = Number(process.env.W || 390);
 const now = new Date().toISOString();
 const day = n => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA', {timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone});
 const row = o => ({order_num: 0, created_at: now, updated_at: now, extra_fields: {}, ...o});
+const BASE = new Date().getMonth() >= 9 ? new Date().getFullYear() + 1 : new Date().getFullYear();
 const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, ' ');
 (async () => {
   const browser = await chromium.launch();
@@ -26,6 +27,12 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
       row({id: 'hw2', atividade_id: 'mh-cad', description: 'JOANA PEREIRA LIMA', extra_fields: {'Bairro / localidade': 'CENTRO', 'Situação do acompanhamento': 'Em acompanhamento'}}),
       row({id: 'hlev', atividade_id: 'mh-lev', description: 'Levantamento', extra_fields: {levantamento: {data: day(-5), municipio: 'Sertânia', redes: {assistencia: [{tipo: 'CREAS', existe: 'SIM', nome: 'CREAS SERTÂNIA', telefone: '(87) 3841-1111'}], seguranca: [{tipo: 'DEAM', existe: 'NÃO'}]}}}}),
       row({id: 'hcur', atividade_id: 'mh-cur', description: 'Curso de costura'})],
+    // 🎯 plano anual do "ano que vem" (de outubro em diante, o próximo ano): card grande com um subcard por ano
+    planos: [{id: 'pl-m', ano: BASE, secretaria_id: 'sec-mulher', titulo: `Plano Anual de Trabalho ${BASE}`, lema: 'Mulheres, direitos e cidadania'}],
+    plano_itens: [
+      {id: 'pi1', plano_id: 'pl-m', secretaria_id: 'sec-mulher', secao: 'Calendário anual de ações', codigo: '3.1', titulo: 'Janeiro Branco', mes: 1, status: 'executado', ordem: 1, parceiras: []},
+      {id: 'pi2', plano_id: 'pl-m', secretaria_id: 'sec-mulher', secao: 'Calendário anual de ações', codigo: '3.2', titulo: 'Março Lilás', mes: 3, status: 'planejamento', ordem: 2, parceiras: []}],
+    plano_responsaveis: [],
     subitems: [
       row({id: 'ho1', atividade_id: 'mh-cad', item_id: 'hw1', parent_type: 'item', description: 'Atendimento psicossocial', extra_fields: {Data: day(-2), Tipo: 'Atendimento', 'Próximo retorno': day(3)}}),
       row({id: 'ho2', atividade_id: 'mh-cad', item_id: 'hw2', parent_type: 'item', description: 'Acolhimento inicial', extra_fields: {Data: day(-10), Tipo: 'Acolhimento', 'Próximo retorno': day(-1), _urgente_conferir: true}})],
@@ -41,6 +48,15 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
   assert.match(await txt(page, '.mh-agenda'), /há \d+ d.*JOANA PEREIRA LIMA.*em \d+ d.*MARIA DAS DORES SILVA/);
   assert.equal(await page.locator('.mh-espaco').count(), 4);
   assert.equal(await page.locator('.mh-espaco.is-big').count(), 2);
+  // 🎯 Plano anual: card grande no topo do mosaico, com um subcard por ano; o ano sem plano aparece claro
+  await page.waitForSelector('.mh-mosaico > .pa-card .pa-ano');
+  assert.equal(await page.evaluate(() => document.querySelector('.mh-mosaico').firstElementChild.classList.contains('pa-card')), true, 'card do plano é o primeiro do mosaico');
+  assert.match(await txt(page, '.pa-card'), new RegExp(`Plano anual.*${BASE}.*2 itens · 1 executado.*${BASE + 1}.*Ainda sem plano`));
+  assert.equal(await page.locator(`.pa-card button.pa-ano:has-text("${BASE}")`).count(), 1);
+  assert.equal(await page.locator('.pa-card .pa-ano.is-vazio').count(), 1);
+  assert.equal(await page.locator('.mh-rodape button:has-text("Plano anual")').count(), 0, 'botão pequeno do rodapé saiu');
+  const cw = await page.evaluate(() => [document.querySelector('.pa-card').getBoundingClientRect().width, document.querySelector('.mh-mosaico').getBoundingClientRect().width]);
+  assert.ok(Math.abs(cw[0] - cw[1]) < 2, 'card do plano ocupa a linha toda');
   assert.deepEqual(await page.$$eval('.mh-contato[href]', a => a.map(x => x.getAttribute('href'))), ['tel:180', 'tel:190', 'tel:197', 'tel:08002818187', 'tel:8738411111']);
   // 🚨 e-mail urgente a conferir: aviso vermelho na Casa Lilás e caixa no topo da ficha
   assert.match(await txt(page, '.mh-urgentes'), /E-mail urgente para conferir.*JOANA PEREIRA LIMA/);
@@ -67,7 +83,7 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
   // nada sai do card + contraste
   for (const width of [360, 390, 768, 1280, 1920]) {
     await page.setViewportSize({width, height: 900}); await page.waitForTimeout(250);
-    const bad = await page.evaluate(() => [...document.querySelectorAll('.mh-gesto,.mh-bolha,.mh-espaco,.mh-contato,.mh-agenda button')].flatMap(c => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll('b,small,em')].filter(e => { const q = e.getBoundingClientRect(); return q.width && (q.right > r.right + .5 || e.scrollWidth > e.clientWidth + 1); }).map(e => e.textContent.slice(0, 30)); }));
+    const bad = await page.evaluate(() => [...document.querySelectorAll('.mh-gesto,.mh-bolha,.mh-espaco,.mh-contato,.mh-agenda button,.pa-ano,.pa-card-top')].flatMap(c => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll('b,small,em')].filter(e => { const q = e.getBoundingClientRect(); return q.width && (q.right > r.right + .5 || e.scrollWidth > e.clientWidth + 1); }).map(e => e.textContent.slice(0, 30)); }));
     assert.deepEqual(bad, [], 'vazou em ' + width);
   }
   await page.setViewportSize({width: W, height: 900}); await page.waitForTimeout(250);
@@ -78,6 +94,18 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
   await page.waitForSelector('.demand-shell .mh-voltar');
   await page.click('.mh-voltar');
   await page.waitForSelector('.mh');
+  // toque no ano abre o plano daquele ano; o caminho passa pela secretaria e Voltar volta para ela
+  await page.waitForSelector(`.pa-card button.pa-ano:has-text("${BASE}")`);
+  await page.click(`.pa-card button.pa-ano:has-text("${BASE}")`);
+  await page.waitForSelector('.pa-page .pa-hero');
+  assert.match(await txt(page, '.pa-hero'), new RegExp(`Plano anual ${BASE} · SECRETARIA DA MULHER.*Plano Anual de Trabalho ${BASE}`));
+  assert.match(await txt(page, '.pa-faixa-anos'), new RegExp(`Anos do plano.*${BASE}.*Aberto.*${BASE + 1}.*Ainda sem plano`));
+  await page.waitForSelector('.nav-trail');
+  assert.match(await txt(page, '.nav-trail'), new RegExp(`Visão geral.*SECRETARIA DA MULHER.*Plano anual ${BASE}`));
+  assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.getElementById('content'))), []);
+  await page.screenshot({path: os.tmpdir() + `/plano-anual-${W}.png`, fullPage: true});
+  await page.click('.nav-trail-back');
+  await page.waitForSelector('.mh .pa-card');
   assert.deepEqual(errors.filter(e => !/favicon|net::/.test(e)), []);
   console.log(`ok - entrada da Secretaria da Mulher (${W}px)`);
   await browser.close();

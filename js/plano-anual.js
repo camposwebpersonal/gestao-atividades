@@ -17,7 +17,70 @@ const nomeUsuario = u => String(u?.displayName || u?.display_name || u?.name || 
 const secNome = id => { const s = (window.S?.secretarias || []).find(x => String(x.id) === String(id)); return s?.name || s?.nome || 'Secretaria'; };
 const dataHora = v => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? '' : d.toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}); };
 
-const state = {planos: [], itens: [], resp: [], docs: [], verTudo: false, carregado: false, erro: '', plano: '', status: '', secao: '', mes: '', q: '', aberto: new Set()};
+const state = {planos: [], itens: [], resp: [], docs: [], verTudo: false, carregado: false, erro: '', plano: '', status: '', secao: '', mes: '', q: '', aberto: new Set(), sec: '', ano: 0, origem: ''};
+
+/* ── Anos do plano (Ricardo, 23/12/2026): "Plano anual" é um card grande na página de cada secretaria, com um subcard
+ *    por ano (2027, 2028…). Mostra os anos que já têm plano e, sempre, o ano que vem a seguir e o próximo
+ *    (de outubro em diante o "ano que vem" já é o próximo), para ficar claro quando um ano ainda não tem plano. ── */
+export function anosDoPlano(anosComPlano, hoje = new Date()) {
+  const y = hoje.getFullYear(), base = hoje.getMonth() >= 9 ? y + 1 : y;
+  const anos = new Set([base, base + 1]);
+  anosComPlano.map(Number).filter(a => a >= base - 3).forEach(a => anos.add(a));
+  return [...anos].sort((a, b) => a - b);
+}
+/** Em que fase está o plano daquele ano: ainda vai começar, em andamento ou encerrado (com a frase do subcard). */
+export function faseDoAno(ano, r, hoje = new Date()) {
+  const y = hoje.getFullYear();
+  if (ano > y) {
+    const dias = Math.ceil((new Date(ano, 0, 1) - new Date(y, hoje.getMonth(), hoje.getDate())) / 864e5);
+    return {fase: 'futuro', frase: dias <= 1 ? 'começa amanhã' : dias <= 62 ? `começa em ${dias} dias` : `começa em janeiro de ${ano}`};
+  }
+  if (ano < y) return {fase: 'passado', frase: `encerrado · ${String(r.pct).replace('.', ',')}% executado`};
+  return {fase: 'atual', frase: `em andamento · ${String(r.pct).replace('.', ',')}% executado`};
+}
+const planoDe = (secId, ano) => state.planos.find(p => String(p.secretaria_id) === String(secId) && Number(p.ano) === Number(ano));
+const anosDe = secId => anosDoPlano(state.planos.filter(p => String(p.secretaria_id) === String(secId)).map(p => p.ano));
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+/** Um subcard de ano (no card da secretaria e na faixa de anos da página do plano). */
+function subcardAno(secId, ano, atual, naPagina = false) {
+  const p = planoDe(secId, ano);
+  if (!p) return `<div class="pa-ano is-vazio"><b>${ano}</b><span class="pa-ano-st">Ainda sem plano</span><small>Quando o plano de ${ano} for cadastrado, ele aparece aqui.</small></div>`;
+  const its = state.itens.filter(i => i.plano_id === p.id), r = resumoPlano(its), f = faseDoAno(ano, r);
+  const mes = new Date().getMonth() + 1, doMes = f.fase === 'atual' ? its.filter(i => i.mes === mes && i.status !== 'executado').length : 0;
+  const acao = naPagina ? `planoEscolherAno('${esc(secId)}',${ano})` : `openPlanoAnual({sec:'${esc(secId)}',ano:${ano}})`;
+  return `<button type="button" class="pa-ano is-${f.fase}${atual ? ' is-on' : ''}"${atual ? ' aria-current="true"' : ''} onclick="${acao}" title="Abrir o plano anual de ${ano}">
+    <b>${ano}</b><span class="pa-ano-st">${esc(f.frase)}</span>
+    <small>${plural(r.total, 'item', 'itens')}${r.executado ? ` · ${plural(r.executado, 'executado', 'executados')}` : ''}${doMes ? ` · 📌 ${doMes} para ${MESES[mes - 1].toLowerCase()}` : ''}</small>
+    ${barra(r)}<i class="pa-ano-ir" aria-hidden="true">${atual && naPagina ? 'Aberto' : 'Abrir →'}</i></button>`;
+}
+
+/** Card grande "🎯 Plano anual" da página de uma secretaria (Casa Lilás, página das secretarias e escolha de áreas). */
+function cardHtml(secId) {
+  const abre = `data-pa-sec="${esc(secId)}"`;
+  if (state.erro) return `<section class="pa-card" ${abre} aria-label="Plano anual"><header class="pa-card-top"><span class="pa-card-ico" aria-hidden="true">🎯</span><div><h3>Plano anual</h3><small>Não consegui ler os planos agora.</small></div></header><button type="button" class="pa-btn small" onclick="planoCardRecarregar()">Tentar de novo</button></section>`;
+  if (!state.carregado) return `<section class="pa-card is-carregando" ${abre} aria-label="Plano anual"><header class="pa-card-top"><span class="pa-card-ico" aria-hidden="true">🎯</span><div><h3>Plano anual</h3><small>Carregando os planos desta secretaria…</small></div></header></section>`;
+  const anos = anosDe(secId), com = anos.filter(a => planoDe(secId, a));
+  const y = new Date().getFullYear(), corrente = planoDe(secId, y) ? y : com.find(a => a > y) || com[com.length - 1];
+  const frase = com.length ? `${plural(com.length, 'ano com plano', 'anos com plano')} · toque no ano para abrir metas, ações e a situação de cada item` : 'Esta secretaria ainda não tem plano anual cadastrado.';
+  return `<section class="pa-card${com.length ? '' : ' is-sem'}" ${abre} aria-label="Plano anual">
+    <header class="pa-card-top"><span class="pa-card-ico" aria-hidden="true">🎯</span><div><h3>Plano anual</h3><small>${esc(frase)}</small></div></header>
+    <div class="pa-anos">${anos.map(a => subcardAno(secId, a, a === corrente)).join('')}</div>
+  </section>`;
+}
+let carregando = null;
+function garantirDados() {
+  if (state.carregado || carregando) return carregando;
+  carregando = load().catch(e => { state.erro = e?.message || String(e); state.carregado = true; }).finally(() => { carregando = null; preencherCards(); });
+  return carregando;
+}
+function preencherCards() { document.querySelectorAll('.pa-card[data-pa-sec]').forEach(el => { el.outerHTML = cardHtml(el.dataset.paSec); }); }
+// A página da secretaria pode ter sido desenhada antes deste arquivo carregar: preenche o lugar reservado.
+if (document.querySelector('.pa-card[data-pa-sec]')) garantirDados();
+window.planoAnualCard = secId => { if (!state.carregado) garantirDados(); return cardHtml(secId); };
+window.planoCardRecarregar = async () => { state.carregado = false; state.erro = ''; preencherCards(); await garantirDados(); };
+// Caminho no topo (js/nav-trail.js): quando o plano foi aberto pelo card de uma secretaria, Voltar leva a ela.
+window.planoAnualTrilha = () => ({secretaria: state.origem || '', ano: state.ano || 0});
 
 async function load() {
   state.erro = '';
@@ -33,9 +96,19 @@ async function load() {
   state.planos = pl.data || []; state.itens = it.data || []; state.resp = rp.data || [];
   state.docs = [];
   if (state.verTudo) { const d = await supabase.from('plano_documentos').select('id,ano,plano_id,nome,tamanho,created_at'); state.docs = d.data || []; }
-  if (!state.planos.some(p => p.id === state.plano)) state.plano = state.planos[0]?.id || '';
+  escolherPlano();
   state.carregado = true;
   atualizarMenu();
+}
+
+// Plano aberto: o da secretaria e do ano pedidos; senão o do ano corrente (ou o próximo que existir).
+function escolherPlano() {
+  const y = new Date().getFullYear();
+  const pedido = state.sec && state.ano ? planoDe(state.sec, state.ano) : null;
+  const daSec = state.sec ? state.planos.filter(p => String(p.secretaria_id) === String(state.sec)) : state.planos;
+  const melhor = lista => lista.find(p => Number(p.ano) === y) || [...lista].filter(p => Number(p.ano) > y).sort((a, b) => a.ano - b.ano)[0] || lista[0];
+  const p = pedido || (state.planos.some(x => x.id === state.plano) ? state.planos.find(x => x.id === state.plano) : null) || melhor(daSec) || melhor(state.planos);
+  state.plano = p?.id || ''; if (p) { state.sec = String(p.secretaria_id); state.ano = Number(p.ano); }
 }
 
 const podeMarcar = planoId => window.S?.isAdmin === true || state.resp.some(r => r.plano_id === planoId && String(r.user_id) === meuId());
@@ -80,6 +153,7 @@ function render() {
   if (state.erro) { host.innerHTML = `<div class="pa-page"><p class="pa-alert">Não foi possível abrir o plano anual: ${esc(state.erro)}</p><button class="pa-btn" onclick="planoRecarregar()">Tentar de novo</button></div>`; return; }
   if (!state.planos.length) { host.innerHTML = '<div class="pa-page"><section class="pa-hero"><h1>🎯 Plano anual</h1><p>Seu login ainda não tem plano anual de nenhuma secretaria para ver. Se precisar, peça ao administrador.</p></section></div>'; return; }
   const p = state.planos.find(x => x.id === state.plano) || state.planos[0];
+  const secsComPlano = [...new Set(state.planos.map(x => String(x.secretaria_id)))];
   const todos = state.itens.filter(i => i.plano_id === p.id), r = resumoPlano(todos), lista = filtrados(), marca = podeMarcar(p.id);
   const secoes = [...new Set(todos.map(i => i.secao))];
   const mesAtual = new Date().getMonth() + 1, doMes = todos.filter(i => i.mes === mesAtual && i.status !== 'executado');
@@ -87,7 +161,8 @@ function render() {
   const grupos = []; lista.forEach(i => { let g = grupos.find(x => x.nome === i.secao); if (!g) grupos.push(g = {nome: i.secao, itens: []}); g.itens.push(i); });
 
   host.innerHTML = `<div class="pa-page">
-  ${state.planos.length > 1 ? `<nav class="pa-tabs" aria-label="Planos por secretaria">${state.planos.map(x => { const rx = resumoPlano(state.itens.filter(i => i.plano_id === x.id)); return `<button type="button" class="pa-tab${x.id === p.id ? ' is-on' : ''}" onclick="planoEscolher('${x.id}')"><b>${esc(secNome(x.secretaria_id))}</b><small>${x.ano} · ${rx.pct}% executado</small>${barra(rx)}</button>`; }).join('')}</nav>` : ''}
+  ${secsComPlano.length > 1 ? `<nav class="pa-tabs" aria-label="Planos por secretaria">${secsComPlano.map(sid => { const ps = state.planos.filter(x => String(x.secretaria_id) === sid), anosS = ps.map(x => x.ano).sort((a, b) => a - b); return `<button type="button" class="pa-tab${sid === String(p.secretaria_id) ? ' is-on' : ''}" onclick="planoEscolherSec('${esc(sid)}')"><b>${esc(secNome(sid))}</b><small>${ps.length === 1 ? 'plano de ' + anosS[0] : 'planos de ' + anosS.join(', ')}</small></button>`; }).join('')}</nav>` : ''}
+  <section class="pa-faixa-anos" aria-label="Anos do plano de ${esc(secNome(p.secretaria_id))}"><h2>📅 Anos do plano <small>${esc(secNome(p.secretaria_id))}</small></h2><div class="pa-anos">${anosDe(p.secretaria_id).map(a => subcardAno(p.secretaria_id, a, Number(a) === Number(p.ano), true)).join('')}</div></section>
   <section class="pa-hero">
     <div class="pa-hero-txt">
       <span class="pa-kicker">🎯 Plano anual ${esc(p.ano)} · ${esc(secNome(p.secretaria_id))}</span>
@@ -125,9 +200,15 @@ function render() {
   </div>`;
 }
 
-async function open() {
+// open() pelo menu; open({sec, ano}) pelo subcard do ano no card da secretaria (Voltar leva à secretaria).
+async function open(pedido) {
+  const ok = pedido && typeof pedido === 'object' && pedido.sec;
+  state.origem = ok ? String(pedido.sec) : '';
+  if (ok) { state.sec = String(pedido.sec); state.ano = Number(pedido.ano) || 0; state.plano = ''; state.status = state.secao = state.mes = state.q = ''; }
   window.rememberWorkspace?.({kind: 'page', id: 'plano-anual'});
-  if (!state.carregado) render();
+  if (ok && state.carregado) escolherPlano();
+  render();
+  window.scrollTo?.({top: 0});
   await load(); render();
 }
 
@@ -136,7 +217,9 @@ function atualizarMenu() {
 }
 
 window.planoRecarregar = async () => { await load(); render(); };
-window.planoEscolher = id => { state.plano = id; state.secao = ''; render(); };
+window.planoEscolher = id => { const x = state.planos.find(q => q.id === id); if (!x) return; state.plano = id; state.sec = String(x.secretaria_id); state.ano = Number(x.ano); state.secao = ''; render(); };
+window.planoEscolherAno = (sid, ano) => { const x = planoDe(sid, ano); if (x) window.planoEscolher(x.id); };
+window.planoEscolherSec = sid => { state.sec = sid; state.ano = 0; state.plano = ''; state.secao = ''; if (state.origem) state.origem = sid; escolherPlano(); render(); };
 window.planoFiltro = (k, v) => { state[k] = v; render(); };
 window.planoLimpar = () => { state.status = state.secao = state.mes = state.q = ''; render(); };
 let tBusca;

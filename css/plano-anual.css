@@ -59,3 +59,54 @@
 .pa-user input,.pa-check input{width:19px;height:19px;accent-color:#0f766e;flex:none}
 .pa-hist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.pa-hist li{border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;font-size:13.5px;color:#0f172a}.pa-hist small{color:#475569}.pa-hist p{margin:4px 0 0}
 @media(max-width:640px){.pa-hero{grid-template-columns:1fr}.pa-score{flex-direction:row;gap:8px;justify-content:flex-start;min-width:0}.pa-score strong{font-size:24px}.pa-hero h1{font-size:21px}.pa-grid{grid-template-columns:1fr}.pa-filtros select{flex:1 1 45%}.pa-seg-btn{flex:1 1 auto}}
+
+/* ── Card grande "🎯 Plano anual" na página de cada secretaria (23/12/2026): fica no topo do mosaico de espaços,
+   ocupando a linha toda, com um subcard por ano. Usa as cores do mundo da secretaria (--uv-*) e, na Casa Lilás,
+   o lilás dela. Fundo claro e texto escuro em tudo (contraste AA). ── */
+.pa-card{--pa-a:var(--uv-a,#2e1065);--pa-b:var(--uv-b,#7c3aed);--pa-t:var(--uv-t1,#ece3ff);grid-column:1/-1;position:relative;display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px 18px 18px;border-radius:26px;border:1px solid color-mix(in srgb,var(--pa-b) 22%,transparent);background:radial-gradient(70% 120% at 100% 0%,color-mix(in srgb,var(--pa-t) 90%,#fff) 0%,transparent 70%),linear-gradient(135deg,#fff 0%,color-mix(in srgb,var(--pa-t) 55%,#fff) 100%);color:#1f2937;overflow:hidden;isolation:isolate;box-shadow:0 10px 28px rgba(15,23,42,.07);text-align:left}
+.pa-card::before{content:"";position:absolute;right:-60px;top:-70px;width:220px;height:220px;border-radius:50%;background:repeating-radial-gradient(circle,color-mix(in srgb,var(--pa-b) 14%,transparent) 0 10px,transparent 10px 22px);opacity:.7;z-index:-1;pointer-events:none}
+.pa-card-top{display:flex;align-items:center;gap:12px;min-width:0}
+.pa-card-ico{flex:0 0 52px;width:52px;height:52px;display:grid;place-items:center;font-size:28px;border-radius:18px;background:#fff;box-shadow:0 6px 16px rgba(15,23,42,.1),inset 0 0 0 2px color-mix(in srgb,var(--pa-b) 30%,transparent)}
+.pa-card-top h3{margin:0;font-size:clamp(19px,2.4vw,24px);font-weight:900;letter-spacing:-.01em;color:var(--pa-a)}
+.pa-card-top small{display:block;margin-top:2px;font-size:13px;line-height:1.35;color:#334155;overflow-wrap:anywhere}
+.pa-anos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));gap:10px}
+.pa-ano{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;min-height:128px;padding:18px 14px 12px;border-radius:20px;border:1px solid rgba(15,23,42,.1);background:#fff;color:#1f2937;font:inherit;text-align:left;overflow:hidden;box-shadow:0 4px 12px rgba(15,23,42,.05)}
+/* "folha de calendário": aba colorida no alto de cada ano */
+.pa-ano::before{content:"";position:absolute;left:0;right:0;top:0;height:7px;background:linear-gradient(90deg,var(--pa-b),var(--pa-a))}
+.pa-ano b{font-size:clamp(26px,3.4vw,34px);font-weight:900;line-height:1;letter-spacing:-.02em;color:var(--pa-a)}
+.pa-ano-st{display:inline-flex;align-items:center;max-width:100%;margin-top:4px;padding:2px 10px;border-radius:999px;font-size:12.5px;font-weight:800;background:color-mix(in srgb,var(--pa-t) 80%,#fff);color:var(--pa-a);overflow-wrap:anywhere}
+.pa-ano small{font-size:12.5px;line-height:1.35;color:#334155;overflow-wrap:anywhere}
+.pa-ano .pa-bar{width:100%;height:7px;margin:auto 0 0}
+.pa-ano-ir{align-self:flex-end;font-style:normal;font-size:12px;font-weight:900;color:var(--pa-a)}
+button.pa-ano{cursor:pointer;transition:transform .2s,box-shadow .2s}
+button.pa-ano:hover,button.pa-ano:focus-visible{transform:translateY(-3px);box-shadow:0 14px 28px rgba(15,23,42,.13);outline:none}
+button.pa-ano:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--pa-b) 45%,transparent),0 14px 28px rgba(15,23,42,.13)}
+.pa-ano.is-on{border-color:var(--pa-b);box-shadow:0 0 0 2px color-mix(in srgb,var(--pa-b) 40%,transparent),0 8px 20px rgba(15,23,42,.08)}
+.pa-ano.is-futuro .pa-ano-st{background:#fff4dc;color:#7a4500}
+.pa-ano.is-atual .pa-ano-st{background:#e3eefc;color:#0c4a80}
+.pa-ano.is-passado .pa-ano-st{background:#eef2f6;color:#334155}
+.pa-ano.is-vazio{background:repeating-linear-gradient(135deg,#fff 0 12px,#f8fafc 12px 24px);border-style:dashed;border-color:#b8c4d2;box-shadow:none}
+.pa-ano.is-vazio::before{background:#cbd5e1}
+.pa-ano.is-vazio b{color:#475569}
+.pa-ano.is-vazio .pa-ano-st{background:#eef2f6;color:#334155}
+.pa-card.is-carregando .pa-card-ico{animation:pa-gira 1.6s linear infinite}
+@keyframes pa-gira{to{transform:rotate(360deg)}}
+/* o alvo "respira" devagar no card (sem movimento quando o aparelho pede) */
+.pa-card:not(.is-carregando):not(.is-sem) .pa-card-ico{animation:pa-alvo 4s ease-in-out infinite}
+@keyframes pa-alvo{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.uv-ws-plano{margin-top:14px}
+/* faixa de anos no alto da página do plano */
+.pa-faixa-anos{--pa-a:#2e1065;--pa-b:#7c3aed;--pa-t:#ece3ff;margin-bottom:12px;padding:12px 14px;border-radius:20px;background:#fff;border:1px solid #e4dcf5}
+.pa-faixa-anos h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:0 0 10px;font-size:16px;font-weight:900;color:#1e1b4b}
+.pa-faixa-anos h2 small{font-size:12.5px;font-weight:700;color:#475569}
+.pa-faixa-anos .pa-ano{min-height:108px}
+@media (max-width:640px){
+  .pa-card{padding:14px 12px 14px;border-radius:22px;gap:10px}
+  .pa-card-ico{flex-basis:44px;width:44px;height:44px;font-size:24px;border-radius:15px}
+  .pa-anos{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .pa-ano{min-height:118px;padding:15px 11px 10px;border-radius:17px}
+  .pa-ano b{font-size:26px}
+  .pa-ano-st{font-size:11.5px;padding:2px 8px}
+  .pa-ano small{font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){.pa-card .pa-card-ico{animation:none!important}button.pa-ano{transition:none}}

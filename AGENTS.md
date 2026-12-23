@@ -505,6 +505,20 @@ O pessoal lança em campo, muitas vezes sem rede. Não quebrar isto:
   de uma linha (dica some no celular) e painel do pipa em faixa: título + "Ver no mapa" numa linha, fichas pequenas.
   Atenção: `#content :is([class*="row"]…)` põe max-width:100% — o popover usa `max-width:none!important`.
 
+## 🎯 Plano anual: card grande com os anos (Ricardo, 23/12/2026)
+
+- Em TODAS as secretarias o Plano anual é um card grande (`window.planoAnualCard(secId)`, js/plano-anual.js +
+  css/plano-anual.css) no topo do mosaico de espaços: Casa Lilás (js/mulher-home.js), página das secretarias
+  (js/universo.js, bloco Espaços) e escolha de áreas (`universoDecorarWorkspace`). Nada de botão pequeno no rodapé.
+- Dentro do card, um subcard por ano: os anos que têm plano + sempre o "ano que vem" e o seguinte (de outubro em diante
+  o ano que vem já é o próximo) → `anosDoPlano`. Ano sem plano = subcard tracejado "Ainda sem plano" (não clica).
+  Ano com plano: "começa em N dias" / "em andamento" / "encerrado", itens, executados, previstos do mês e barra.
+- Toque no ano → `openPlanoAnual({sec, ano})`: página do plano com abas por secretaria + faixa "📅 Anos do plano"; o
+  caminho do topo passa pela secretaria (`planoAnualTrilha` em js/nav-trail.js) e Voltar volta para ela. Pelo menu
+  (🎯 Plano anual, sem ano no nome) abre o plano do ano corrente ou o próximo que existir.
+- PEPE do Telegram: ano pedido sem plano responde claro (`textoAnoSemPlano`), nunca entrega outro ano em silêncio.
+  Testes: `tests/mulher-home.browser.cjs`, `tests/universo.browser.cjs`, `tests/telegram-plano.test.mjs`.
+
 ## Nada fica "sem secretaria" (regra permanente)
 
 - `window.groupHomeSecretary(grupo, registro)` (js/modulos.js) é a ÚNICA regra de "em qual

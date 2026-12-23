@@ -59,6 +59,15 @@ export function acharPlano(txt: string, planos: Rec[], secNome: (id: string) => 
   return comNome.length > 1 && anos.length > 1 ? comNome.sort((a, b) => b.ano - a.ano)[0] : null;
 }
 
+/** Ano pedido sem plano cadastrado (Ricardo, 23/12/2026: ano sem plano aparece de forma clara, no site e no PEPE).
+ *  null quando o ano tem plano (ou nenhum ano foi pedido). */
+export function textoAnoSemPlano(ano: number | null, planos: Rec[], secNome: (id: string) => string): string | null {
+  if (!ano || planos.some(p => Number(p.ano) === ano)) return null;
+  const anos = [...new Set(planos.map(p => Number(p.ano)))].sort((a, b) => a - b);
+  return `🎯 <b>Plano anual ${ano}</b>\nAinda não há plano de ${ano} cadastrado para as secretarias que o seu login vê no site.`
+    + (anos.length ? `\nJá existe${planos.length > 1 ? 'm' : ''}: ${planos.map(p => `${p.ano} · ${secNome(String(p.secretaria_id))}`).slice(0, 8).join('; ')}. Toque abaixo para abrir.` : '');
+}
+
 export function resumo(itens: Rec[]) {
   const n = {planejamento: 0, execucao: 0, executado: 0} as Record<StatusPlano, number>;
   for (const it of itens) n[statusDe(it.status)]++;

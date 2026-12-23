@@ -64,8 +64,11 @@ export function trailFor(route) {
   if (route.kind === 'secretaria') { const sec = secretaryById(route.id); return sec ? [{icon: '🏛️', label: sec.name, go: `openSecretaryWorkspace(${arg(sec.id)})`}] : []; }
   if (route.kind === 'page') {
     const page = PAGE_LABELS[route.id] || {icon: '•', label: route.id};
-    const owner = page.secretary ? window.secretaryByName?.(page.secretary) : null;
-    return [...(owner ? secretaryCrumbs(owner) : []), {icon: page.icon, label: page.label, go: `workspacePages[${arg(route.id)}]()`}];
+    // Plano anual aberto pelo card de uma secretaria: o caminho passa pela secretaria e mostra o ano.
+    const plano = route.id === 'plano-anual' ? window.planoAnualTrilha?.() : null;
+    const owner = plano?.secretaria ? secretaryById(plano.secretaria) : page.secretary ? window.secretaryByName?.(page.secretary) : null;
+    const label = plano?.ano ? `${page.label} ${plano.ano}` : page.label;
+    return [...(owner ? secretaryCrumbs(owner) : []), {icon: page.icon, label, go: `workspacePages[${arg(route.id)}]()`}];
   }
   if (route.kind === 'activity') {
     const group = (S().secs || []).find(g => String(g.id) === String(route.id));

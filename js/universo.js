@@ -183,7 +183,7 @@
           ${ultimos.length ? `<ol class="uv-lista">${ultimos.map(i => `<li><button type="button" onclick="revealRecord('items',${arg(i.id)})"><span class="uv-ponto${i.concluded == 1 ? ' is-ok' : ''}" aria-hidden="true"></span><span class="uv-li-txt"><b>${esc(i.description || 'Sem descrição')}</b><small>${esc(gnome(i.atividade_id))}${i.created_at ? ' · ' + dBR(String(i.created_at).slice(0, 10)) : ''}${i.concluded == 1 ? ' · ✅ concluído' : ''}</small></span></button></li>`).join('')}</ol>` : '<p class="uv-calma">Ainda não há lançamentos por aqui.</p>'}
         </section>`,
       espacos: () => `<section class="uv-espacos" id="uv-espacos"><header><h2>Espaços de ${esc(m.rotulo)}</h2><small>${plural(grupos.length, 'área de trabalho', 'áreas de trabalho')} · toque para entrar</small></header>
-        <div class="uv-mosaico">${grupos.map((g, k) => { const sp = espacoDe(g, m), its = (S().items || []).filter(i => i.atividade_id === g.id), ab = its.filter(i => i.concluded != 1).length;
+        <div class="uv-mosaico">${(window.planoAnualCard?.(secId) || `<section class="pa-card is-carregando" data-pa-sec="${esc(secId)}" aria-label="Plano anual"></section>`)}${grupos.map((g, k) => { const sp = espacoDe(g, m), its = (S().items || []).filter(i => i.atividade_id === g.id), ab = its.filter(i => i.concluded != 1).length;
           const big = k < 2 && grupos.length > 3 && ab > 0;
           return `<button type="button" class="uv-espaco is-t${k % 4 + 1}${big ? ' is-big' : ''}" onclick="openActivity(${arg(g.id)})"><span class="uv-esp-ico" aria-hidden="true">${sp.ico}</span><b>${esc(g.name)}</b><small>${esc(sp.txt)}</small><em>${its.length ? (ab ? `${ab} em andamento · ${its.length} no total` : `tudo em dia ✨ · ${its.length}`) : 'vazio por enquanto'}</em></button>`; }).join('') || '<p class="uv-calma">Nenhum espaço liberado para o seu usuário nesta secretaria.</p>'}</div>
       </section>`,
@@ -299,6 +299,8 @@
   window.universoDecorarWorkspace = function (sec) {
     const m = mundoDe(sec?.name), box = document.querySelector('#content .secretary-workspace'); if (!box) return;
     aplicarMundo(m, 'escolha'); box.classList.add('uv-ws');
+    // 🎯 Plano anual da secretaria logo abaixo das áreas, com um subcard por ano (js/plano-anual.js)
+    const grade = box.querySelector('.secretary-workspace-grid'); if (grade && sec?.id && !box.querySelector('.pa-card')) grade.insertAdjacentHTML('afterend', `<div class="uv-ws-plano">${window.planoAnualCard?.(sec.id) || `<section class="pa-card is-carregando" data-pa-sec="${esc(sec.id)}" aria-label="Plano anual"></section>`}</div>`);
     const h = box.querySelector('header'); if (h && !h.querySelector('.uv-art')) { h.insertAdjacentHTML('beforeend', `<div class="uv-ws-art">${art(m.art)}</div>`); const k = h.querySelector('.workspace-kicker'); if (k) k.textContent = `${m.emoji} ${m.rotulo}`; }
   };
   window.universoDecorarSidebar = function (host) {

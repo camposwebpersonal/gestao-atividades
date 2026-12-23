@@ -1,6 +1,6 @@
 // PEPE: plano anual pelo Telegram (entender o pedido e montar o texto) e pedidos de faturas/boletos como anexos.
 import assert from 'node:assert/strict';
-import {pedePlano, lerPedidoPlano, acharPlano, filtrarPlano, resumo, textoPlano, statusDeCod, atrasado} from '../supabase/functions/telegram-bot/plano.ts';
+import {pedePlano, lerPedidoPlano, acharPlano, textoAnoSemPlano, filtrarPlano, resumo, textoPlano, statusDeCod, atrasado} from '../supabase/functions/telegram-bot/plano.ts';
 import {pedeAnexo, lerPedidoAnexo, textoEscolha} from '../supabase/functions/telegram-bot/anexos.ts';
 
 for (const t of ['plano anual', 'Plano da mulher', 'plano 2027 executados', 'pdf completo do plano', 'plano de março', 'planejamento anual', 'plano']) assert.equal(pedePlano(t), true, t);
@@ -18,6 +18,11 @@ assert.equal(lerPedidoPlano('relatório completo do plano em pdf', 12).fmt, 'd')
 assert.equal(lerPedidoPlano('plano atrasados', 12).atrasados, true);
 assert.equal(lerPedidoPlano('plano 2027', 12).ano, 2027);
 assert.equal(statusDeCod('ok'), 'executado');
+// ano sem plano: resposta clara, nunca o plano de outro ano em silêncio
+{ const pls = [{id: 'm27', ano: 2027, secretaria_id: 'sm'}], nome = () => 'Secretaria da Mulher';
+  assert.equal(textoAnoSemPlano(2027, pls, nome), null);
+  assert.equal(textoAnoSemPlano(null, pls, nome), null);
+  assert.match(textoAnoSemPlano(2028, pls, nome), /Plano anual 2028.*Ainda não há plano de 2028.*2027 · Secretaria da Mulher/s); }
 assert.equal(statusDeCod('*'), null);
 
 const planos = [{id: 'a', ano: 2027, secretaria_id: 's1'}, {id: 'b', ano: 2027, secretaria_id: 's2'}];

@@ -72,6 +72,11 @@ const day = n => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA');
   assert.equal(home.mundo, 'agricultura'); assert.equal(home.hero, false); assert.equal(home.atencao, false); assert.equal(home.ultimos, 0);
   assert.match(home.faixa, /SECRETARIA DE AGRICULTURA/); assert.match(home.faixa, /1 atrasado/);
   assert.ok(home.espacos.includes('SOLICITAÇÃO DE ÁGUA DE PIPA - AGRICULTURA')); assert.ok(home.gestos.some(g => /Novo lançamento/.test(g)));
+  // 🎯 Plano anual: card grande no topo dos espaços, mesmo sem plano (cada ano diz "Ainda sem plano")
+  await page.waitForSelector('.uv-mosaico > .pa-card .pa-ano');
+  assert.equal(await page.evaluate(() => document.querySelector('.uv-mosaico').firstElementChild.classList.contains('pa-card')), true);
+  assert.match(await page.textContent('.pa-card'), /Plano anual[\s\S]*ainda não tem plano anual[\s\S]*Ainda sem plano/);
+  assert.equal(await page.locator('.pa-card .pa-ano.is-vazio').count(), 2);
   assert.deepEqual(await audit('.uv-home'), []); assert.deepEqual(await over('.uv-home'), []);
   await page.screenshot({path: `/tmp/uv-home-${W}.png`, fullPage: true});
   // atrasados sem o bloco "Precisa de atenção": abre a lista numa janela
