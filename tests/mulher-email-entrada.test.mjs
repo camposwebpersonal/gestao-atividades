@@ -48,4 +48,11 @@ assert.match(t.relato, /Só no e-mail .*termo\.docx/);
 const gs = readFileSync(new URL('../tools/mulher-email-entrada.gs', import.meta.url), 'utf8');
 assert.doesNotMatch(gs, /\.(reply|forward|markRead|markUnread|moveToTrash|moveToArchive|addLabel|star|sendEmail|createDraft)\s*\(/, 'o script não pode mexer nos e-mails');
 assert.match(gs, /everyMinutes\(1\)/);
+// ✔ Conferido (23/12/2026): o updateDoc junta o extra_fields com o que já está no banco, então apagar a chave não adianta;
+// o selo só sai gravando false
+const sm = readFileSync(new URL('../js/secretaria-mulher.js', import.meta.url), 'utf8');
+const conf = sm.slice(sm.indexOf('window.mulherConferido'), sm.indexOf('window.mulherJuntar ='));
+assert.doesNotMatch(conf, /delete\s+\w+\._urgente_conferir/, 'Conferido não pode só apagar a chave');
+assert.match(conf, /_urgente_conferir: false/);
+assert.match(sm, /ef\(m\)\._urgente_conferir === true/, 'urgente só com true');
 console.log('mulher-email-entrada: ok');

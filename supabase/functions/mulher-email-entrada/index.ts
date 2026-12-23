@@ -24,6 +24,8 @@ const sha = async (data: Uint8Array | string) => hex(await crypto.subtle.digest(
 const b64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 // deno-lint-ignore no-explicit-any
 type Rec = Record<string, any>;
+// o site grava extra_fields como texto JSON (jsonb do tipo string): lê dos dois jeitos
+const efObj = (v: unknown): Rec => { let e = v; for (let i = 0; i < 2 && typeof e === 'string'; i++) { try { e = JSON.parse(e); } catch { e = {}; } } return e && typeof e === 'object' ? e as Rec : {}; };
 
 async function config() {
   const {data} = await db.from('mulher_email_config').select('*').eq('id', 1).maybeSingle();
@@ -72,7 +74,7 @@ async function receber(body: Rec, teste: boolean) {
   let item_id: string | null = null, por: string | null = null;
   if (c.relevante) {
     const {data: fichas} = await db.from('items').select('id,description,extra_fields').eq('atividade_id', GRUPO);
-    const f = acharFicha(e, (fichas || []).map((r: Rec) => ({id: r.id, description: r.description, cpf: r.extra_fields?.CPF, auto: !!r.extra_fields?._email_auto && !!r.extra_fields?._urgente_conferir})));
+    const f = acharFicha(e, (fichas || []).map((r: Rec) => ({id: r.id, description: r.description, cpf: efObj(r.extra_fields).CPF, auto: efObj(r.extra_fields)._email_auto === true && efObj(r.extra_fields)._urgente_conferir === true})));
     if (f && !c.crianca) { item_id = f.id; por = f.por; }
   }
   const t = textos(e, c, ok, fora);

@@ -243,9 +243,9 @@
     const m = (S().items || []).find(i => i.id === id); if (!m) return;
     const auto = fichaAuto(m);
     try {
-      for (const o of ocorrencias(m).filter(urgOc)) { const e = {...ef(o)}; delete e._urgente_conferir; await window.updateDoc(window.doc(window.db, 'subitems', o.id), {extra_fields: e}); }
-      const e = {...ef(m)}; delete e._urgente_conferir; delete e._email_auto;
-      await window.updateDoc(window.doc(window.db, 'items', id), {extra_fields: e});
+      // false, e não "delete": o updateDoc junta o extra_fields com o que já está no banco, então uma chave apagada voltaria
+      for (const o of ocorrencias(m).filter(urgOc)) await window.updateDoc(window.doc(window.db, 'subitems', o.id), {extra_fields: {...ef(o), _urgente_conferir: false}});
+      await window.updateDoc(window.doc(window.db, 'items', id), {extra_fields: {...ef(m), _urgente_conferir: false, _email_auto: false}});
       await window.loadData(); window.toast('✔ Conferido. O selo de urgente saiu.', 'success');
       if (auto && /^A CONFERIR/i.test(String(m.description || ''))) { window.toast('Agora coloque o nome e os dados dela.', 'info'); window.mulherFicha(gid, id); }
       else window.mulherVer(gid, id);
