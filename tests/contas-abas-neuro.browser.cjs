@@ -68,7 +68,9 @@ const conta = (id, local, mes, valor, pago, venc) => row({id, atividade_id: 'ccx
   await page.waitForSelector('.ccv-row');
   assert.match(await txt('.cc-venc-panel .ccn-hero'), /2 contas vencidas · R\$ 456\.212,32.*Comece pela mais antiga \(HOSPITAL MARIA ALICE GOMES LAFAYETTE, há 40 dias\)/);
   assert.deepEqual(await page.$$eval('.ccv-group h3', h => h.map(x => x.textContent.replace(/^\S+\s/, ''))), ['Vencidas', 'Vencem esta semana', 'Próximos 30 dias']);
-  assert.match(await txt('.ccv-group.is-late .ccv-row'), /HOSPITAL.*UNIDADES DE SAÚDE · Luz.*há 40 dias.*R\$ 455\.662,94.*Marcar paga/);
+  // dentro de cada grupo de urgência: SECRETARIA › LOCAL › contas (nunca misturar)
+  assert.match(await txt('.ccv-group.is-late'), /SECRETARIA:[\s\S]*📍[\s\S]*HOSPITAL[\s\S]*UNIDADES DE SAÚDE · Luz[\s\S]*há 40 dias[\s\S]*R\$ 455\.662,94[\s\S]*Marcar paga/);
+  assert.ok(await page.locator('.ccv-group.is-late .ccv-sub-sec').count() >= 1, 'faixa da secretaria nos vencimentos');
   assert.match(await txt('.ccv-group.is-week'), /CRECHE BARTOLOMEU.*em 3 dias/);
   await sweep('vencimentos');
   assert.match(await txt('.ccn-pdf'), /PDF dos vencimentos/);
