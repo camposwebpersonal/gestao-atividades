@@ -14,13 +14,14 @@ import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, lerFormato, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
-import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite, pdfSegurosDoSite, pdfLeiteDoSite, pdfFichasDoSite, pdfCompletoDoSite, pdfVeiculoDoSite} from './site.ts';
+import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite, pdfSegurosDoSite, pdfLeiteDoSite, pdfFichasDoSite, pdfCompletoDoSite, pdfVeiculoDoSite, pdfAcoesDoSite} from './site.ts';
 import {pedePlano, lerPedidoPlano, acharPlano, textoAnoSemPlano, filtrarPlano, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
 import {FL, interpretar, fichaPeloNome, ehContasDePredios, montarFichas, contasDosLocais} from './fichas.ts';
 import {perguntaDeTela, textoTela} from './telas.ts';
 import {pedeVeiculo, lerPedidoVeiculo, ehGrupoVeiculo, saidasVeiculo, filtrosVeiculo, textoVeiculo, cbVeiculo, lerCbVeiculo, type PedidoVeiculo} from './veiculo.ts';
+import {pedeAcoes, lerPedidoAcoes, ehGrupoAcoes, eventosAcoes, filtrosAcoes, textoAcoes, cbAcoes, lerCbAcoes, type PedidoAcoes} from './acoes.ts';
 import {buscar, textoBusca, textoNaoAchei} from './busca.ts';
 import {ehPedidoGrafico, montarGrafico, legendaGrafico, nomeArquivoGrafico, type Forma} from './grafico.ts';
 import {gerarPdfGrafico} from './grafico-pdf.ts';
@@ -451,6 +452,37 @@ async function veiculoMulher(chat: string, msgId: number | null, dest: Rec, pedi
   }
 }
 
+// 🌺 Ações e eventos com a Secretaria da Mulher de Pernambuco (Ricardo, 23/12/2026): a agenda (data, hora, local, bairro,
+// finalidade, público-alvo, parceiros). Só para o login ligado que tem o grupo no site; o PDF é o do site (uma tabela por bairro).
+async function acoesMulher(chat: string, msgId: number | null, dest: Rec, pedido: PedidoAcoes) {
+  if (!dest.user_id) return send(chat, '🔐 A agenda de ações e eventos da Secretaria da Mulher aparece aqui quando este Telegram está ligado ao seu login do site e esse login tem acesso à Secretaria da Mulher.', {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]});
+  const meusG = await meus(dest), daMulher = meusG.filter(g => g.mulher);
+  const {data: ativs} = daMulher.length ? await db.from('atividades').select('id,name,extra_fields').in('id', daMulher.map(g => g.id)) : {data: []};
+  const grupo = (ativs || []).find(ehGrupoAcoes);
+  if (!grupo) return send(chat, '🔒 A agenda de ações e eventos fica na Secretaria da Mulher, e o seu login não tem acesso a esse espaço no site. Peça acesso a quem administra o sistema.', MENU_KB);
+  const {data: itens} = await db.from('items').select('*').eq('atividade_id', grupo.id).limit(2000);
+  const regs = eventosAcoes(itens || [], pedido);
+  const titulo = cut(`Ações e eventos da Mulher · ${filtrosAcoes(pedido).join(' · ')}`, 200);
+  const log = (fmt: string, linhas: number, status: string, detalhe: string | null) => db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo, periodo: pedido.per, formato: fmt, linhas, status, detalhe});
+  const kb = {inline_keyboard: [
+    [btn('📄 PDF', cbAcoes(pedido.aba, true, pedido.per)), btn('🌺 Próximos', cbAcoes('prox', false, pedido.per))],
+    [btn('✅ Já aconteceram', cbAcoes('feitos', false, pedido.per)), btn('🗓️ Todos', cbAcoes('tudo', false, pedido.per))],
+    [btn('📅 Este mês', cbAcoes(pedido.aba, false, 'mes')), btn('📅 Todas as datas', cbAcoes(pedido.aba, false, 'tudo'))],
+  ]};
+  if (!pedido.pdf) { await show(chat, msgId, textoAcoes(regs, pedido), kb); await log('t', regs.length, 'enviado', null); return; }
+  try {
+    await tg('sendChatAction', {chat_id: chat, action: 'upload_document'});
+    const mod = await codigoDoSite(SITE);
+    const pdf = mod ? await pdfAcoesDoSite(mod, jsPDF, await brasao(), regs, {filtros: filtrosAcoes(pedido), nome: 'ACOES-E-EVENTOS-MULHER-PE'}) : null;
+    if (!pdf) { await send(chat, '⚠️ Não consegui montar o PDF agora. Vai em texto, e você pode pedir o PDF de novo daqui a pouco.\n\n' + textoAcoes(regs, pedido), kb); await log('p', regs.length, 'erro', 'PDF do site indisponível'); return; }
+    await enviarPdf(chat, pdf.bytes, pdf.nome || 'ACOES-E-EVENTOS-MULHER.pdf', `🌺 <b>Secretaria da Mulher de Pernambuco · Ações e eventos</b>\n🔎 ${esc(filtrosAcoes(pedido).join(' · '))}\n${regs.length} evento(s)`, kb);
+    await log('p', regs.length, 'enviado', null);
+  } catch (e) {
+    await send(chat, '⚠️ Não consegui mandar o PDF agora: ' + esc(String((e as Error)?.message || e).slice(0, 160)), kb);
+    await log('p', regs.length, 'erro', String((e as Error)?.message || e).slice(0, 300));
+  }
+}
+
 async function planoAnual(chat: string, msgId: number | null, dest: Rec, txt: string, pedido: PedidoPlano, planoId?: string) {
   if (!dest.user_id) return send(chat, '🔐 O plano anual aparece aqui quando este Telegram está ligado ao seu login do site, para eu mostrar só as secretarias que você vê lá.', {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]});
   const user = String(dest.user_id);
@@ -676,6 +708,7 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
       return passoPeriodo(chat, msgId, dest, st);
     }
     if (d === 'vinc') return destFixo ? send(chat, NO_SITE_LOGADO, MENU_KB) : vincular(chat, dest, st);
+    if (d.startsWith('ae:')) { const p = lerCbAcoes(d); if (p) return acoesMulher(chat, p.pdf ? null : msgId, dest, p); return; }
     if (d.startsWith('vm:')) { const p = lerCbVeiculo(d); if (p) return veiculoMulher(chat, p.pdf ? null : msgId, dest, p); return; }
     if (d === 'pa') return planoAnual(chat, msgId, dest, '', {status: null, mes: null, atrasados: false, fmt: 't', ano: null});
     if (d.startsWith('pa:')) {
@@ -782,6 +815,8 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
   // "onde fica a auditoria?", "como uso o controle de extintores?": o mapa das telas (o mesmo do Pepe do site).
   const tela = !st.await && !esperaLancar ? perguntaDeTela(txt) : null;
   if (tela) return send(chat, textoTela(tela), MENU_KB);
+  // "próximos eventos da mulher", "ações e eventos da mulher em pdf": a agenda de Ações e eventos (a mesma do site).
+  if (!st.await && !esperaLancar && txt && !txt.startsWith('/') && pedeAcoes(txt) && !pedeVeiculo(txt) && !ehPedidoDeLancamento(txt)) return acoesMulher(chat, null, dest, lerPedidoAcoes(txt));
   // "visitas domiciliares do veículo da mulher", "viagens da secmulher em pdf": o diário de bordo do veículo (o mesmo do site).
   if (!st.await && !esperaLancar && txt && !txt.startsWith('/') && pedeVeiculo(txt) && !ehPedidoDeLancamento(txt)) return veiculoMulher(chat, null, dest, lerPedidoVeiculo(txt));
   // "quero todas as informações cadastradas do mercado público": a ficha do local dito pelo nome (js/fichas-locais.js).

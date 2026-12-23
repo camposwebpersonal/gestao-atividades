@@ -38,7 +38,7 @@
 <script src="js/vendor/qrcode.js?v=2b135d3d"></script>
 <script src="js/blocos.js?v=201e8162"></script>
 <script src="js/universo.js?v=222fa522"></script>
-<script src="js/mulher-home.js?v=bfbadd59"></script>
+<script src="js/mulher-home.js?v=2cc31f50"></script>
 <script src="js/secretaria-mulher.js?v=8b6734f7"></script>
 <script src="js/mulher-atendimentos.js?v=f9b4a78d"></script>
 <script src="js/link-conferencia.js?v=f5d8f1cf"></script>
@@ -489,6 +489,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/plano-anual.css?v=739ae5ca">
 <link rel="stylesheet" href="css/sala-lilas.css?v=c79e8b5f">
 <link rel="stylesheet" href="css/veiculo-mulher.css?v=82e3923e">
+<link rel="stylesheet" href="css/acoes-mulher.css?v=e30df8fa">
 <link rel="stylesheet" href="css/bulk-compact.css?v=1f397407">
 <link rel="stylesheet" href="css/image-viewer.css?v=b3b2bf04">
 <link rel="stylesheet" href="css/universo.css?v=81424f98">
@@ -615,6 +616,7 @@ import './js/whatsapp-avisos.js?v=fbf89439';
 import './js/plano-anual.js?v=cd2b5af9';
 import './js/sala-lilas.js?v=c3bfec4c';
 import './js/veiculo-mulher.js?v=766e6846';
+import './js/acoes-mulher.js?v=1126cfba';
 import './js/telegram-vincular.js?v=b79eb098';
 import {recordSecretary,secretaryIsFixed} from './js/record-context.js';
 import './js/field-labels.js?v=b924ccca';
@@ -1803,6 +1805,7 @@ window.openActivity=function(secId){
   if(window.isLeiteGroup?.(sec)){window.renderControleLeite(secId);return;}
   if(window.isSalaLilasGroup?.(sec)){window.renderSalaLilas(secId);return;}
   if(window.isVeiculoMulherGroup?.(sec)){if(window.__vmClassico===secId)window.__vmClassico=null;else{window.renderVeiculoMulher(secId);return;}}
+  if(window.isAcoesMulherGroup?.(sec)){if(window.__aeClassico===secId)window.__aeClassico=null;else{window.renderAcoesMulher(secId);return;}}
   if(window.isMulherGroup?.(sec)){window.renderMulher(secId);return;}
   if(sec.controle_contas){renderControleContas(secId);return;}
   if(sec.controle_estoque){renderControleEstoque(secId);return;}
@@ -5323,10 +5326,10 @@ window.importarContatosExpocose52=async function(){
 </script>
 <script src="js/pdf-guardado.js?v=d9253832" defer></script>
 <script src="js/pdf-viewer.js?v=a1c0bb69" defer></script>
-<script src="js/pepe-telas.js?v=9581f64d" defer></script>
-<script src="js/ajuda-robo.js?v=049c873b" defer></script>
-<script type="module" src="js/ajuda-relatorio.js?v=68ec2b5c"></script>
-<script type="module" src="js/pepe-bot.js?v=1eca74f4"></script>
+<script src="js/pepe-telas.js?v=dd5f3092" defer></script>
+<script src="js/ajuda-robo.js?v=901ff3d6" defer></script>
+<script type="module" src="js/ajuda-relatorio.js?v=2c63faa8"></script>
+<script type="module" src="js/pepe-bot.js?v=9bf412b2"></script>
 <script src="js/offline-aviso.js?v=55cea2e1" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>
 <script src="js/site-facil.js?v=ae600d24"></script>

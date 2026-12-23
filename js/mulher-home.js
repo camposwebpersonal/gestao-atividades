@@ -44,7 +44,7 @@
     [/curso/, '🎓', 'Autonomia e geração de renda', 'mint'],
     [/palestra|roda/, '💬', 'Rodas de conversa e prevenção', 'peach'],
     [/veicul/, '🚐', 'Agenda e uso do veículo', 'lilac'],
-    [/pernambuco|acoes|ações/, '🌺', 'Ações com a Secretaria estadual', 'rose'],
+    [/pernambuco|acoes|ações/, '🌺', 'Agenda de ações e eventos com o Estado', 'rose'],
     [/campo/, '📷', 'Registros de campo com foto', 'sky'],
   ];
   const espacoDe = g => { const t = norm(g.name) + (flag(g, 'mulher_cadastro') ? ' mulher_cadastro' : ''); return ESPACOS.find(([re]) => re.test(t)) || [null, '💜', 'Lançamentos desta área', 'lilac']; };

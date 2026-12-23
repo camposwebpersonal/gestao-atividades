@@ -192,7 +192,9 @@
     agua: () => call('renderWaterCollectionPoints'),
     salalilas: () => abrirGrupo(g => !!W.isSalaLilasGroup?.(g)),
     veiculomulher: () => abrirGrupo(g => !!W.isVeiculoMulherGroup?.(g)),
-    veiculomulherPdf: () => !!W.vmAbrir?.({pdf: true})
+    veiculomulherPdf: () => !!W.vmAbrir?.({pdf: true}),
+    acoesmulher: () => abrirGrupo(g => !!W.isAcoesMulherGroup?.(g)),
+    acoesmulherPdf: () => !!W.aeAbrir?.({aba: 'tudo', pdf: true})
   });
   const searchSel = () => (mobile() ? '.global-search-mobile' : '#global-search-wrap');
   const menuSel = () => (mobile() ? '#sidebar-toggle' : '#sidebar-modules');
@@ -398,6 +400,13 @@
         'Cada saída vira um card com a data na frente. Use as abas (Tudo, Visitas, Viagens, Cedência), o <b>📅 Período</b> e a busca; o <b>📄 PDF</b> do topo sai com o timbre e os filtros aplicados.',
         'Aqui no chat ou no Telegram, peça: <i>visitas domiciliares do veículo da mulher</i>, <i>viagens da secmulher de dezembro</i> ou <i>diário de bordo em pdf</i>.'],
       a: [{l: '🚐 Abrir o diário de bordo', go: GO.veiculomulher}, {l: '📄 PDF do diário de bordo', go: GO.veiculomulherPdf}]},
+    {id: 'acoesmulher', cat: 'Telas especiais', ic: '🌺', t: 'Ações e eventos da Secretaria da Mulher de Pernambuco: agenda com data, hora, local, bairro, finalidade, público-alvo e parceiros',
+      k: 'acoes acao eventos evento agenda convite convites solenidade mulher pernambuco estado estadual secmulher pe local data hora finalidade publico alvo parceiros parceria bairro distrito proximo proximos calendario lembrete mapa',
+      pode: () => !!grupoCom(g => !!W.isAcoesMulherGroup?.(g)),
+      p: ['Abra a <b>Secretaria da Mulher</b> e toque em <b>🌺 SECRETARIA DA MULHER DE PERNAMBUCO - AÇÕES E EVENTOS</b>: abre a agenda.', 'Toque em <b>＋ Novo evento</b> e preencha título, data, hora, local, <b>bairro</b> (ou distrito; fora de Sertânia, a cidade, como Recife), finalidade, público-alvo e parceiros. Título e bairro são obrigatórios; os parceiros que já apareceram viram botões para tocar.',
+        'O próximo evento fica em destaque com a contagem regressiva, <b>🗺️ Ver no mapa</b> e <b>📅 Pôr na minha agenda</b> (o celular salva com lembrete um dia antes). Abaixo, a linha do tempo por mês; os que já passaram ficam em <b>✅ Já aconteceram</b>. As pílulas <b>📍 Por bairro</b> filtram por bairro ou distrito.',
+        'O <b>📄 PDF</b> do topo sai com o timbre, os filtros aplicados e uma tabela por bairro. Aqui no chat ou no Telegram, peça: <i>próximos eventos da mulher</i> ou <i>ações e eventos da mulher em pdf</i>.'],
+      a: [{l: '🌺 Abrir a agenda de eventos', go: GO.acoesmulher}, {l: '📄 PDF da agenda', go: GO.acoesmulherPdf}]},
     {id: 'extintores', cat: 'Telas especiais', ic: '🧯', t: 'Controle de Extintores: validade, recarga e relatório',
       k: 'extintor extintores validade recarga vencido vencidos vencer inspecao localizacao abc co2 bombeiro',
       pode: () => modVis('extintores'),
