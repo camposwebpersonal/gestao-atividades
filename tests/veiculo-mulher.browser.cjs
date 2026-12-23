@@ -139,7 +139,9 @@ const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e ===
   const sec = await page.evaluate(() => window.vmVisitasDaFicha('vmcad', window.S.items.find(i => i.id === 'vmw1')));
   assert.match(sec.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), /Visitas domiciliares 1 .*Próxima visita em .*faltam 15 dias/);
   const agenda = await page.evaluate(() => window.vmAgendaVisitas('vmcad'));
-  assert.equal(agenda.length, 1); assert.equal(agenda[0].d, 15); assert.equal(agenda[0].o.item_id, 'vmw1');
+  assert.equal(agenda.length, 0, 'a agenda da Casa Lilás mostra só os próximos 14 dias (a visita é daqui a 15)');
+  const perto = await page.evaluate(() => { const v = window.S.subitems.find(s => s.description === 'FICHA FICTÍCIA DE TESTE'); const e = typeof v.extra_fields === 'string' ? JSON.parse(v.extra_fields) : v.extra_fields; const d = new Date(); d.setDate(d.getDate() + 3); const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; const old = e['Data da próxima visita']; e['Data da próxima visita'] = iso; v.extra_fields = e; const a = window.vmAgendaVisitas('vmcad'); e['Data da próxima visita'] = old; return a.map(x => [x.d, x.o.item_id]); });
+  assert.deepEqual(perto, [[3, 'vmw1']], 'visita em 3 dias entra na agenda da Casa Lilás');
   // 🗺️ roteiro da semana: botão no painel; a ficha com visita só daqui a 15 dias fica fora desta semana
   assert.ok(await page.$('.vm-agenda .vm-roteiro-btn'), 'botão do roteiro da semana');
   assert.equal(await page.evaluate(() => typeof window.vmRoteiro), 'function');
