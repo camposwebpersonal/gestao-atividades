@@ -4,6 +4,8 @@
 // Secretaria = campo "Unidade Vinculada" do local; sem ele, o nome da categoria (ex.: UNIDADES DE SAÚDE).
 // Respeita a busca e o filtro Pago/Pendente do topo; Ano, Tipo e Secretaria escolhidos na própria aba.
 (function () {
+  const ORD_TR = ['Luz', 'Água', 'Aluguel', 'Internet', 'Telefone', 'Apólice', 'Seguro', 'Multa', 'Outros'];
+  const ordTiposR = xs => [...xs].sort((a, b) => (ORD_TR.indexOf(a) + 1 || 99) - (ORD_TR.indexOf(b) + 1 || 99) || String(a).localeCompare(String(b), 'pt-BR'));
   const S = () => window.S || {};
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const norm = v => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
@@ -130,7 +132,7 @@
       <tbody>${d.resumoTipos.map(x => `<tr><td><b>${esc(x.tipo)}</b></td><td class="num">${x.locais}</td><td class="num">${x.qtd}</td><td class="num"><b>${money(x.total)}</b></td><td class="num ok">${money(x.pago)}</td>${pendTd(x.total - x.pago)}</tr>`).join('')}</tbody>
       <tfoot><tr><td>TOTAL</td><td class="num">${d.tot.locais}</td><td class="num">${d.tot.qtd}</td><td class="num">${money(d.tot.total)}</td><td class="num">${money(d.tot.pago)}</td><td class="num">${pend > 0.004 ? money(pend) : '—'}</td></tr></tfoot></table></div></div>
       <div class="ccr-resumo-col"><h3>🏛️ Resumo por secretaria <small>toque para ir até ela</small></h3><div class="ccr-table-wrap"><table class="ccr-table ccr-rt"><thead><tr><th>Secretaria</th><th>Tipos</th><th class="num">Locais</th><th class="num">Total</th><th class="num">A pagar</th></tr></thead>
-      <tbody>${d.list.filter(g => g.com.length).map((g, i) => `<tr class="cmp-click" tabindex="0" onclick="document.getElementById('ccr-sec-${i}')?.scrollIntoView({behavior:'smooth',block:'start'})"><td><b>${esc(g.name)}</b></td><td class="ccr-tipos">${esc([...new Set(g.com.flatMap(l => l.tipos))].join(', '))}</td><td class="num">${g.com.length}</td><td class="num"><b>${money(g.total)}</b></td>${pendTd(g.total - g.pago)}</tr>`).join('')}</tbody></table></div></div></section>` : '';
+      <tbody>${d.list.filter(g => g.com.length).map((g, i) => `<tr class="cmp-click" tabindex="0" onclick="document.getElementById('ccr-sec-${i}')?.scrollIntoView({behavior:'smooth',block:'start'})"><td><b>${esc(g.name)}</b></td><td class="ccr-tipos">${esc(ordTiposR([...new Set(g.com.flatMap(l => l.tipos))]).join(', '))}</td><td class="num">${g.com.length}</td><td class="num"><b>${money(g.total)}</b></td>${pendTd(g.total - g.pago)}</tr>`).join('')}</tbody></table></div></div></section>` : '';
     const body = d.list.filter(g => g.com.length || g.sem.length).map(g => `<section class="ccr-sec" id="ccr-sec-${d.list.filter(x => x.com.length).indexOf(g)}">
       <header class="ccr-sec-head"><div><small>${secLabel(g.name)} · ${esc(escopoSec(d))}</small><h3>${secIcon(g.name)} ${esc(g.name)}</h3><span>${esc([...g.cats].filter(c => norm(c) !== norm(g.name)).join(' · '))}</span></div><div class="ccr-sec-tot"><b>${money(g.total)}</b><small>${g.com.length} local(is) · ${g.qtd} lançamento(s)</small></div></header>
       ${g.com.length ? `<div class="ccr-table-wrap"><table class="ccr-table"><thead><tr>${head.map((h, i) => `<th class="${i === valorIdx ? 'num' : ''}">${h}</th>`).join('')}</tr></thead>
@@ -352,7 +354,7 @@
         didDrawPage: () => { if (doc.internal.getCurrentPageInfo().pageNumber > 1) header(); }});
       const yA = doc.lastAutoTable.finalY, pA = doc.internal.getCurrentPageInfo().pageNumber;
       const comG = d.list.filter(g => g.com.length);
-      const rs = [...comG.map(g => [g.name, [...new Set(g.com.flatMap(l => l.tipos))].join(', '), String(g.com.length), money(g.total), pdV(g.total - g.pago)]), Object.assign(['TOTAL', '', String(d.tot.locais), money(d.tot.total), pdV(pend)], {__tot: 1})];
+      const rs = [...comG.map(g => [g.name, ordTiposR([...new Set(g.com.flatMap(l => l.tipos))]).join(', '), String(g.com.length), money(g.total), pdV(g.total - g.pago)]), Object.assign(['TOTAL', '', String(d.tot.locais), money(d.tot.total), pdV(pend)], {__tot: 1})];
       if (pA > 1) doc.setPage(1);
       doc.autoTable({startY: y0, margin: {left: mx + half + 6, right: mx, top: 24, bottom: 14}, theme: 'grid', head: [[{content: `RESUMO POR SECRETARIA · ${anoTxt(d)}`, colSpan: 5, styles: {halign: 'left', fillColor: [12, 61, 49], textColor: [255, 255, 255], fontSize: 8}}], ['Secretaria', 'Tipos de conta', 'Locais', 'Total', 'A pagar']], body: rs,
         styles: est, headStyles: hs, columnStyles: {0: {fontStyle: 'bold'}, 1: {fontSize: 6.8}, 2: {halign: 'center', cellWidth: 13}, 3: {halign: 'right', fontStyle: 'bold'}, 4: {halign: 'right'}}, didParseCell: foot,
