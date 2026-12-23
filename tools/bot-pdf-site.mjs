@@ -44,7 +44,7 @@ if (!esbuild) { console.error('esbuild não encontrado (npm i esbuild, ou ESBUIL
 
 // Janela e documento de mentira: o código do site roda igual, sem navegador. Nada vaza para o globalThis do bot.
 const SHIM = `globalThis.__SITE_WIN__ ||= {}; globalThis.__SITE_DOC__ ||= {querySelector: s => s === '.nav-trail' ? {textContent: globalThis.__SITE_WIN__.__navTrail || ''} : null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {}};`;
-const ENTRY = `import './__shim';\n${SCRIPTS.map(f => `import './${f}';`).join('\n')}\nimport './js/pdf-records.js';\nimport './js/field-labels.js';\nexport {generateDemandPdf} from './js/demand-pdf.js';\nexport {gerarPlanoAnualPdf} from './js/plano-anual-pdf.js';\nexport {gerarVeiculoMulherPdf} from './js/veiculo-mulher-pdf.js';\nexport {gerarAcoesMulherPdf} from './js/acoes-mulher-pdf.js';\nexport {gerarPdfAtividade} from './js/atividade-pdf.js';\nexport const W = globalThis.__SITE_WIN__;\n`;
+const ENTRY = `import './__shim';\n${SCRIPTS.map(f => `import './${f}';`).join('\n')}\nimport './js/pdf-records.js';\nimport './js/field-labels.js';\nexport {generateDemandPdf} from './js/demand-pdf.js';\nexport {gerarPlanoAnualPdf} from './js/plano-anual-pdf.js';\nexport {gerarVeiculoMulherPdf, gerarRoteiroVisitasPdf} from './js/veiculo-mulher-pdf.js';\nexport {gerarAcoesMulherPdf} from './js/acoes-mulher-pdf.js';\nexport {gerarPdfAtividade} from './js/atividade-pdf.js';\nexport const W = globalThis.__SITE_WIN__;\n`;
 
 const r = await esbuild.build({
   stdin: {contents: ENTRY, resolveDir: ROOT, sourcefile: 'bot-entry.js', loader: 'js'},

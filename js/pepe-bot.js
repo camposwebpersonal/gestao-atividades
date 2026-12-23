@@ -3,7 +3,7 @@
 // O site manda a frase (ou o toque num botão) para a função telegram-bot com o login de quem está no site; a função roda
 // o mesmo código do Telegram e devolve as mensagens: texto, botões, PDFs (gráficos, relatórios, plano anual) e fotos.
 // As regras de "o que a pessoa quer" são as mesmas dos dois lados (js/bot-periodo.js, gerado do código do bot).
-import {ehPedidoGrafico, pedePlano, pedeVeiculo, pedeAcoes, ehPedidoDeLancamento, ehPergunta, pedeUsuarios, pedeAnexo, pedeEspaco, norm} from './bot-periodo.js?v=c5213dfb';
+import {ehPedidoGrafico, pedePlano, pedeVeiculo, pedeAcoes, ehPedidoDeLancamento, ehPergunta, pedeUsuarios, pedeAnexo, pedeEspaco, norm} from './bot-periodo.js?v=efa5ca94';
 
 const W = window, D = document;
 const URL_BOT = 'https://xwlmpxypjheuhbxyfplo.supabase.co/functions/v1/telegram-bot';

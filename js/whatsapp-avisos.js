@@ -6,7 +6,7 @@ import {supabase} from '../supabase_compat.js?v=1c60d3c0';
 
 const BOT_PHONE = '34684728023'; // número do bot na página oficial da CallMeBot (pode mudar)
 const BOT_PAGE = 'https://www.callmebot.com/blog/free-api-whatsapp-messages/';
-const COLS = 'id,nome,telefone,escopo,escopo_id,eventos,ativo,apikey_ok,telegram_code,telegram_ok,modo,resumo_diario,resumo_semanal,resumo_mensal,secretaria_ids,grupo_ids,user_id,created_at,updated_at';
+const COLS = 'id,nome,telefone,escopo,escopo_id,eventos,ativo,apikey_ok,telegram_code,telegram_ok,modo,resumo_diario,resumo_semanal,resumo_mensal,roteiro_visitas,secretaria_ids,grupo_ids,user_id,created_at,updated_at';
 const CFG_PADRAO = {diario_ativo: true, diario_hora: '18:00', semanal_ativo: true, semanal_dia: 5, semanal_hora: '17:00', mensal_ativo: true, mensal_hora: '17:00', enviar_sem_movimento: true};
 const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 const TIPOS = [['diario', '☀️ Diário'], ['semanal', '📅 Semanal'], ['mensal', '🗓️ Mensal']];
@@ -151,6 +151,7 @@ function render() {
       </section>`}
     </div>
     ${resumosCard()}
+    ${isTg() ? roteiroCard() : ''}
     <section class="wa-card"><h2>Prévia da mensagem <small>(com o último lançamento)</small></h2>
       <div class="wa-phone-frame"><div class="wa-bubble"><div id="wa-preview-text">${state.preview ? whatsappHtml(state.preview) : 'Montando a prévia…'}</div><span class="wa-time">agora ✓✓</span></div></div>
       <p class="wa-note">Vários lançamentos seguidos no mesmo grupo (ex.: planilha em lote) viram <b>uma única mensagem-resumo</b>, e edições que não mudam nada visível (ordem, fotos) não geram aviso.</p></section>
@@ -158,6 +159,37 @@ function render() {
       ${state.log.length ? `<ul class="wa-log">${state.log.map(x => { const [cls, label] = LOG_STATUS[x.status] || ['', x.status]; return `<li><details><summary><span class="wa-chip ${cls}">${label}</span><span class="wa-log-title">${esc(x.titulo || '')}</span><small>${esc(x.nome || '')} · ${fmtWhen(x.created_at)}</small></summary>${x.detalhe ? `<p class="wa-note">${esc(x.detalhe)}</p>` : ''}<div class="wa-bubble small">${whatsappHtml(x.mensagem || '')}</div></details></li>`; }).join('')}</ul>` : '<p class="wa-empty">Ainda não houve avisos.</p>'}
     </section></section>`;
   bindResumos();
+  bindRoteiro();
+}
+
+// 🗺️ Roteiro de visitas da semana da Secretaria da Mulher (Ricardo, 23/12/2026): toda segunda às 7h o Pepe manda pelo
+// Telegram o PDF sigiloso com as mulheres acompanhadas a visitar na semana. Aqui se escolhe quem recebe (liga/desliga).
+// O bot confere de novo o acesso: só manda para quem tem login ligado com acesso à Secretaria da Mulher.
+function roteiroCard() {
+  const podem = state.recipients.filter(r => r.user_id), quem = podem.filter(r => r.roteiro_visitas && r.ativo);
+  return `<section class="wa-card wa-roteiro" id="wa-roteiro"><h2>🗺️ Roteiro semanal de visitas · Secretaria da Mulher <small>(${quem.length ? 'ligado' : 'desligado'})</small></h2>
+    <p class="wa-note">Toda <b>segunda-feira às 7h</b> (Recife) o Pepe manda pelo Telegram um <b>PDF sigiloso</b> com o roteiro das visitas da semana às mulheres acompanhadas: nome, endereço, contato, nº do processo da medida protetiva e a data da visita marcada. São duas listas de até 10 mulheres, <b>zona urbana</b> e <b>zona rural</b> (distritos e sítios), por bairro ou distrito, vencidas primeiro. A qualquer hora também dá para pedir ao Pepe: “roteiro de visitas da semana”.</p>
+    ${podem.length ? `<form id="wa-rt-form"><div class="wa-pick-row">${podem.map(r => `<label class="wa-pick"><input type="checkbox" name="rt" value="${esc(r.id)}" ${r.roteiro_visitas ? 'checked' : ''}><span>${esc(r.nome)}${r.ativo ? '' : ' (pausado)'}${r.telegram_ok ? '' : ' · ainda sem Telegram'}</span></label>`).join('')}</div>
+      <div class="wa-form-actions"><button type="submit" class="wa-btn primary">💾 Salvar quem recebe</button></div></form>
+      <p class="wa-note">🔒 Só recebe quem estiver marcado aqui <b>e</b> tiver o login do site com acesso à Secretaria da Mulher. Para desligar, desmarque todos e salve.</p>`
+      : '<p class="wa-empty">Ninguém pode receber ainda: em ✏️ Editar, ligue o destinatário ao login do site dele.</p>'}
+  </section>`;
+}
+function bindRoteiro() {
+  const f = document.getElementById('wa-rt-form'); if (!f) return;
+  f.onsubmit = async ev => {
+    ev.preventDefault();
+    const on = new Set([...f.querySelectorAll('[name=rt]:checked')].map(x => x.value));
+    const muda = state.recipients.filter(r => r.user_id && !!r.roteiro_visitas !== on.has(String(r.id)));
+    if (!muda.length) { toast('Nada mudou.', 'info'); return; }
+    for (const r of muda) {
+      const {error} = await supabase.from('whatsapp_recipients').update({roteiro_visitas: on.has(String(r.id)), updated_at: new Date().toISOString()}).eq('id', r.id);
+      if (error) { toast('Não consegui salvar: ' + error.message, 'error'); return; }
+      r.roteiro_visitas = on.has(String(r.id));
+    }
+    toast(on.size ? `🗺️ Roteiro semanal ligado para ${on.size} pessoa(s).` : 'Roteiro semanal desligado.', 'success');
+    render();
+  };
 }
 
 function resumosCard() {

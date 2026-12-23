@@ -193,6 +193,7 @@
     salalilas: () => abrirGrupo(g => !!W.isSalaLilasGroup?.(g)),
     veiculomulher: () => abrirGrupo(g => !!W.isVeiculoMulherGroup?.(g)),
     veiculomulherPdf: () => !!W.vmAbrir?.({pdf: true}),
+    veiculomulherRoteiro: () => !!W.vmAbrir?.({tipo: 'visita', roteiro: true}),
     acoesmulher: () => abrirGrupo(g => !!W.isAcoesMulherGroup?.(g)),
     acoesmulherPdf: () => !!W.aeAbrir?.({aba: 'tudo', pdf: true})
   });
@@ -393,14 +394,15 @@
         'No Telegram, peça ao PEPE: <i>sala lilás</i> ou <i>notificações da sala lilás</i>.'],
       a: [{l: '🟣 Abrir a Sala Lilás', go: GO.salalilas}]},
     {id: 'veiculomulher', cat: 'Telas especiais', ic: '🚐', t: 'Veículo da Secretaria da Mulher: visitas domiciliares, viagens e cedência (diário de bordo)',
-      k: 'veiculo carro secmulher mulher diario de bordo visita visitas domiciliar domiciliares viagem viagens cedencia cedencias emprestimo emprestado motorista cnh habilitacao km quilometragem hodometro rodados inicial final proxima vencida agenda bairro distrito evento ficha',
+      k: 'veiculo carro secmulher mulher diario de bordo visita visitas domiciliar domiciliares viagem viagens cedencia cedencias emprestimo emprestado motorista cnh habilitacao km quilometragem hodometro rodados inicial final proxima vencida agenda bairro distrito evento ficha roteiro semana segunda zona rural urbana medida protetiva processo',
       // Só para quem tem acesso ao grupo VEÍCULO SECMULHER (as visitas trazem dados das mulheres atendidas).
       pode: () => !!grupoCom(g => !!W.isVeiculoMulherGroup?.(g)),
       p: ['Abra a <b>Secretaria da Mulher</b> e toque em <b>🚐 VEÍCULO SECMULHER</b>: abre o diário de bordo do carro.', 'Toque numa das portas: <b>🏠 Registrar visita domiciliar</b>, <b>🛣️ Registrar viagem</b> ou <b>🤝 Registrar cedência</b>. O km inicial já vem com o último km registrado, e o km rodado aparece sozinho quando você digita o km final. Motorista que já dirigiu completa a CNH e o contato.',
         'Cada saída vira um card com a data na frente. Use as abas (Tudo, Visitas, Viagens, Cedência), o <b>📅 Período</b>, os chips <b>📍 Por bairro ou distrito</b> e a busca; o <b>📄 PDF</b> do topo sai com o timbre, os filtros aplicados e o resumo por bairro.',
         'Na visita, digite o nome e escolha a <b>ficha da mulher</b>: a visita aparece na ficha dela. Marque a <b>Data da próxima visita</b> (+7, +15 ou +30 dias): a ficha, o painel <b>📅 Próximas visitas</b> e a agenda da Casa Lilás mostram quantos dias faltam, em âmbar perto da data e em vermelho quando vence.',
-        'Aqui no chat ou no Telegram, peça: <i>visitas domiciliares do veículo da mulher</i>, <i>quais mulheres têm visita vencida</i>, <i>viagens da secmulher de dezembro</i> ou <i>diário de bordo em pdf</i>.'],
-      a: [{l: '🚐 Abrir o diário de bordo', go: GO.veiculomulher}, {l: '📄 PDF do diário de bordo', go: GO.veiculomulherPdf}]},
+        'O botão <b>🗺️ Roteiro da semana (PDF)</b> monta o roteiro das visitas de segunda a domingo: duas listas de até 10 mulheres acompanhadas, <b>zona urbana</b> e <b>zona rural</b> (distritos e sítios), por bairro ou distrito, com nome, endereço, contato, nº do processo da medida protetiva e a data marcada. Toda <b>segunda às 7h</b> o Pepe manda esse PDF pelo Telegram para quem foi marcado no painel <b>🔔 Avisos</b> › 🗺️ Roteiro semanal (e tem acesso à Secretaria da Mulher).',
+        'Aqui no chat ou no Telegram, peça: <i>roteiro de visitas da semana</i>, <i>visitas domiciliares do veículo da mulher</i>, <i>quais mulheres têm visita vencida</i>, <i>viagens da secmulher de dezembro</i> ou <i>diário de bordo em pdf</i>.'],
+      a: [{l: '🚐 Abrir o diário de bordo', go: GO.veiculomulher}, {l: '📄 PDF do diário de bordo', go: GO.veiculomulherPdf}, {l: '🗺️ Roteiro da semana', go: GO.veiculomulherRoteiro}]},
     {id: 'acoesmulher', cat: 'Telas especiais', ic: '🌺', t: 'Ações e eventos da Secretaria da Mulher de Pernambuco: agenda com data, hora, local, bairro, finalidade, público-alvo e parceiros',
       k: 'acoes acao eventos evento agenda convite convites solenidade mulher pernambuco estado estadual secmulher pe local data hora finalidade publico alvo parceiros parceria bairro distrito proximo proximos calendario lembrete mapa',
       pode: () => !!grupoCom(g => !!W.isAcoesMulherGroup?.(g)),

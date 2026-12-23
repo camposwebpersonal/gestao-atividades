@@ -409,6 +409,8 @@ export function pedePlano(txt        ) {
 export function pedeVeiculo(txt        ) {
   const t = ' ' + norm(txt) + ' ';
   if (/ (veiculo|carro|automovel) (da |de |do )?(secretaria (da |de )?)?mulher | veiculo secmulher | secmulher | diario de bordo /.test(t)) return true;
+  // 🗺️ roteiro semanal de visitas às mulheres acompanhadas (Ricardo, 23/12/2026)
+  if (/ roteiros? (de |das |da )?visitas? | visitas? (da|desta|dessa|nesta|na) semana /.test(t) && !/ (pocos?|pipas?|obras?|escolas?) /.test(t)) return true;
   if (/ (visitas? (vencid[ao]s?|atrasad[ao]s?|marcad[ao]s?)|proxim[ao]s? visitas?|agenda (de|das) visitas) /.test(t) && / (mulher(es)?|domiciliar(es)?|acompanhad[ao]s?|acolhid[ao]s?) /.test(t)) return true;
   return / (visitas? domiciliar(es)?|viagens?|cedencias?|km rodados?|quilometragem|quilometros rodados) /.test(t) && / mulher(es)? /.test(t);
 }

@@ -183,6 +183,12 @@ export async function pdfVeiculoDoSite(mod: Rec, JsPDF: any, logo: Logo | null, 
   return gerarNoSite(mod, JsPDF, logo, {}, '', () => mod.gerarVeiculoMulherPdf(limpos, opts));
 }
 
+/** 🗺️ Roteiro de visitas da semana da Secretaria da Mulher → o mesmo PDF do site (gerarRoteiroVisitasPdf). */
+export async function pdfRoteiroDoSite(mod: Rec, JsPDF: any, logo: Logo | null, rt: Rec, opts: Rec) {
+  if (typeof mod.gerarRoteiroVisitasPdf !== 'function') return null;
+  return gerarNoSite(mod, JsPDF, logo, {}, '', () => mod.gerarRoteiroVisitasPdf(rt, opts));
+}
+
 /** Ações e eventos da Secretaria da Mulher de PE → o mesmo PDF do site (js/acoes-mulher-pdf.js). Dados já filtrados pelo acesso. */
 export async function pdfAcoesDoSite(mod: Rec, JsPDF: any, logo: Logo | null, regs: Rec[], opts: Rec) {
   if (typeof mod.gerarAcoesMulherPdf !== 'function') return null;

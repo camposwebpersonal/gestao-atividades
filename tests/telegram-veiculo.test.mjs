@@ -1,9 +1,9 @@
 // PEPE: diário de bordo do veículo da Secretaria da Mulher (visitas domiciliares, viagens, cedência) pelo Telegram e pelo
 // Pepe do site: entender o pedido, separar as saídas por tipo e período, km rodados e o texto. Os dados são de mentira.
 import assert from 'node:assert/strict';
-import {pedeVeiculo, lerPedidoVeiculo, ehGrupoVeiculo, saidasVeiculo, filtrosVeiculo, textoVeiculo, cbVeiculo, lerCbVeiculo, textoAgendaVisitas} from '../supabase/functions/telegram-bot/veiculo.ts';
+import {pedeVeiculo, lerPedidoVeiculo, ehGrupoVeiculo, saidasVeiculo, filtrosVeiculo, textoVeiculo, cbVeiculo, lerCbVeiculo, textoAgendaVisitas, roteiroVeiculo, textoRoteiro, filtrosRoteiro} from '../supabase/functions/telegram-bot/veiculo.ts';
 import {perguntaDeTela} from '../supabase/functions/telegram-bot/telas.ts';
-import {kmNum, kmRodados, resumoVm, fraseVm, dataVm, tipoVm} from '../js/veiculo-mulher-dados.js';
+import {kmNum, kmRodados, resumoVm, fraseVm, dataVm, tipoVm, roteiroVisitasVm, semanaVm, zonaVm} from '../js/veiculo-mulher-dados.js';
 import {pedeVeiculo as pedeVeiculoSite} from '../js/bot-periodo.js';
 
 const NOW = Date.parse('2026-12-23T15:00:00Z');
@@ -68,4 +68,28 @@ assert.match(tAg, /⚠️ <b>PESSOA A<\/b> · Visita vencida há 3 dias \(era 20
 assert.doesNotMatch(tAg, /PESSOA C/, 'acompanhamento encerrado sai da agenda');
 assert.deepEqual(lerCbVeiculo('vm:ag'), {tipo: 'visita', per: 'tudo', pdf: false, agenda: true});
 assert.equal(perguntaDeTela('onde fica o diário de bordo do veículo da mulher?')?.id, 'veiculomulher');
+// 🗺️ roteiro de visitas da semana (segunda a domingo), duas listas de até 10: zona urbana e zona rural
+for (const t of ['roteiro de visitas da semana', 'roteiro das visitas', 'visitas da semana das mulheres']) { assert.equal(pedeVeiculo(t), true, t); assert.equal(pedeVeiculoSite(t), true, 'site: ' + t); assert.equal(lerPedidoVeiculo(t, NOW).roteiro, true, t); }
+assert.equal(pedeVeiculo('roteiro de visitas aos poços'), false);
+assert.deepEqual(lerCbVeiculo('vm:rt'), {tipo: 'visita', per: 'tudo', pdf: true, roteiro: true});
+assert.deepEqual(semanaVm('2026-12-23'), {de: '2026-12-21', ate: '2026-12-27'});
+assert.deepEqual(semanaVm('2026-12-28'), {de: '2026-12-28', ate: '2027-01-03'});
+assert.equal(zonaVm('', 'Distrito de Caroalina'), 'rural'); assert.equal(zonaVm('', 'Sítio Caldeirão'), 'rural'); assert.equal(zonaVm('', 'Cruzeiro do Nordeste'), 'rural');
+assert.equal(zonaVm('Urbana', 'Distrito de Henrique Dias'), 'urbana', 'o campo Zona da ficha manda'); assert.equal(zonaVm('', 'Centro'), 'urbana');
+{
+  const vz = (id, data, prox, mid, bairro = '') => ({id: 'rv' + id, _tipo: 'visita', created_at: data, extra_fields: {_vm_tipo: 'visita', 'Data da visita': data, 'Data da próxima visita': prox, _mulher_id: mid, Nome: 'SEM FICHA ' + id, 'Bairro / localidade': bairro}});
+  const fz = (id, zona, bairro, extra = {}) => ({id, description: 'PESSOA ' + id.toUpperCase(), extra_fields: {Zona: zona, 'Bairro / localidade': bairro, Telefone: '(87) 90000-0000', 'Endereço': 'Rua de teste', 'Nº do processo': 'PROC-' + id, ...extra}});
+  const fichas = [fz('a', 'Urbana', 'Centro'), fz('b', 'Rural', 'Distrito de Caroalina'), fz('c', '', 'Cruzeiro do Nordeste'), fz('e', 'Urbana', 'Centro', {'Situação do acompanhamento': 'Encerrado'}), fz('g', 'Urbana', 'COHAB')];
+  const vis = [vz(1, '2026-12-10', '2026-12-20', 'a'), vz(2, '2026-12-15', '2026-12-26', 'b'), vz(3, '2026-12-01', '2027-01-10', 'c'), vz(4, '2026-12-01', '2026-12-22', 'e'), vz(5, '2026-12-01', '2026-12-24', '', 'Sítio Caldeirão')];
+  const rt = roteiroVeiculo(vis, fichas, '2026-12-23');
+  assert.deepEqual(rt.urbana.map(l => [l.nome, l.marcada]), [['PESSOA A', true], ['PESSOA G', false]], 'vencida primeiro; sem data completa o roteiro; encerrada fica fora');
+  assert.deepEqual(rt.rural.map(l => l.nome), ['SEM FICHA 5', 'PESSOA B'], 'C tem visita só em janeiro');
+  assert.equal(rt.urbana[0].processo, 'PROC-a'); assert.equal(rt.urbana[0].estado, 'vencida');
+  const muitas = Array.from({length: 14}, (_, i) => fz('u' + i, 'Urbana', 'Bairro ' + (i % 3)));
+  const rt2 = roteiroVisitasVm(muitas.map((f, i) => vz('m' + i, '2026-12-01', '2026-12-2' + (i % 7), f.id)), muitas, '2026-12-23');
+  assert.equal(rt2.urbana.length, 10); assert.equal(rt2.foraUrbana, 4); assert.equal(rt2.rural.length, 0);
+  const tx = textoRoteiro(rt);
+  assert.match(tx, /Roteiro de visitas da semana/); assert.match(tx, /21\/12\/2026 a 27\/12\/2026/); assert.doesNotMatch(tx, /PROC-|Rua de teste/, 'no texto vão só nomes, bairro e data');
+  assert.match(filtrosRoteiro(rt).join(' '), /Semana: 21\/12\/2026 a 27\/12\/2026/);
+}
 console.log('telegram-veiculo: ok');

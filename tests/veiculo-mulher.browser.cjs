@@ -140,6 +140,9 @@ const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e ===
   assert.match(sec.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), /Visitas domiciliares 1 .*Próxima visita em .*faltam 15 dias/);
   const agenda = await page.evaluate(() => window.vmAgendaVisitas('vmcad'));
   assert.equal(agenda.length, 1); assert.equal(agenda[0].d, 15); assert.equal(agenda[0].o.item_id, 'vmw1');
+  // 🗺️ roteiro da semana: botão no painel; a ficha com visita só daqui a 15 dias fica fora desta semana
+  assert.ok(await page.$('.vm-agenda .vm-roteiro-btn'), 'botão do roteiro da semana');
+  assert.equal(await page.evaluate(() => typeof window.vmRoteiro), 'function');
 
   // modo clássico uma vez; ao abrir de novo, volta o diário de bordo
   await page.evaluate(() => window.vmClassico('vm'));

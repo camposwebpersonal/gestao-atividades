@@ -14,13 +14,13 @@ import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, lerFormato, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
-import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite, pdfSegurosDoSite, pdfLeiteDoSite, pdfFichasDoSite, pdfCompletoDoSite, pdfVeiculoDoSite, pdfAcoesDoSite} from './site.ts';
+import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite, pdfSegurosDoSite, pdfLeiteDoSite, pdfFichasDoSite, pdfCompletoDoSite, pdfVeiculoDoSite, pdfAcoesDoSite, pdfRoteiroDoSite} from './site.ts';
 import {pedePlano, lerPedidoPlano, acharPlano, textoAnoSemPlano, filtrarPlano, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
 import {FL, interpretar, fichaPeloNome, ehContasDePredios, montarFichas, contasDosLocais} from './fichas.ts';
 import {perguntaDeTela, textoTela} from './telas.ts';
-import {pedeVeiculo, lerPedidoVeiculo, ehGrupoVeiculo, saidasVeiculo, filtrosVeiculo, textoVeiculo, cbVeiculo, cbAgendaVeiculo, lerCbVeiculo, textoAgendaVisitas, type PedidoVeiculo} from './veiculo.ts';
+import {pedeVeiculo, lerPedidoVeiculo, ehGrupoVeiculo, saidasVeiculo, filtrosVeiculo, textoVeiculo, cbVeiculo, cbAgendaVeiculo, cbRoteiroVeiculo, lerCbVeiculo, textoAgendaVisitas, roteiroVeiculo, filtrosRoteiro, textoRoteiro, type PedidoVeiculo} from './veiculo.ts';
 import {pedeAcoes, lerPedidoAcoes, ehGrupoAcoes, eventosAcoes, filtrosAcoes, textoAcoes, cbAcoes, lerCbAcoes, type PedidoAcoes} from './acoes.ts';
 import {buscar, textoBusca, textoNaoAchei} from './busca.ts';
 import {ehPedidoGrafico, montarGrafico, legendaGrafico, nomeArquivoGrafico, type Forma} from './grafico.ts';
@@ -426,13 +426,14 @@ async function veiculoMulher(chat: string, msgId: number | null, dest: Rec, pedi
     db.from('subitems').select('*').eq('atividade_id', grupo.id).limit(5000),
   ]);
   const regs = saidasVeiculo(itens || [], subs || [], pedido);
+  if (pedido.roteiro) return roteiroDaSemana(chat, dest, daMulher, regs);
   if (pedido.agenda) {
     // quem já teve o acompanhamento encerrado na ficha (MULHERES CADASTRADAS) sai da agenda
     const {data: cads} = await db.from('atividades').select('id,extra_fields').in('id', daMulher.map(g => g.id));
     const cad = (cads || []).find(g => { try { const e = typeof g.extra_fields === 'string' ? JSON.parse(g.extra_fields) : g.extra_fields; return Number(e?.mulher_cadastro) === 1; } catch (_) { return false; } });
     const {data: fichas} = cad ? await db.from('items').select('id,extra_fields').eq('atividade_id', cad.id).limit(5000) : {data: []};
     const enc = new Set((fichas || []).filter(f => { try { const e = typeof f.extra_fields === 'string' ? JSON.parse(f.extra_fields) : f.extra_fields; return e?.['Situação do acompanhamento'] === 'Encerrado'; } catch (_) { return false; } }).map(f => String(f.id)));
-    await show(chat, msgId, textoAgendaVisitas(regs, hojeRecife(), enc), {inline_keyboard: [[btn('🏠 Visitas registradas', cbVeiculo('visita', false, 'tudo')), btn('🚐 Diário de bordo', cbVeiculo(null, false, 'tudo'))]]});
+    await show(chat, msgId, textoAgendaVisitas(regs, hojeRecife(), enc), {inline_keyboard: [[btn('🗺️ Roteiro da semana', cbRoteiroVeiculo)], [btn('🏠 Visitas registradas', cbVeiculo('visita', false, 'tudo')), btn('🚐 Diário de bordo', cbVeiculo(null, false, 'tudo'))]]});
     await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo: 'Próximas visitas domiciliares', periodo: 'tudo', formato: 't', linhas: regs.length, status: 'enviado', detalhe: null});
     return;
   }
@@ -441,7 +442,7 @@ async function veiculoMulher(chat: string, msgId: number | null, dest: Rec, pedi
   const kb = {inline_keyboard: [
     [btn('📄 PDF', cbVeiculo(pedido.tipo, true, pedido.per)), btn('🧭 Tudo', cbVeiculo(null, false, pedido.per))],
     [btn('🏠 Visitas', cbVeiculo('visita', false, pedido.per)), btn('🛣️ Viagens', cbVeiculo('viagem', false, pedido.per)), btn('🤝 Cedência', cbVeiculo('cedencia', false, pedido.per))],
-    [btn('⏰ Próximas visitas', cbAgendaVeiculo)],
+    [btn('⏰ Próximas visitas', cbAgendaVeiculo), btn('🗺️ Roteiro da semana', cbRoteiroVeiculo)],
     [btn('📅 Este mês', cbVeiculo(pedido.tipo, false, 'mes')), btn('📅 Mês passado', cbVeiculo(pedido.tipo, false, 'mesp')), btn('📅 Todas', cbVeiculo(pedido.tipo, false, 'tudo'))],
   ]};
   if (!pedido.pdf) { await show(chat, msgId, textoVeiculo(regs, pedido), kb); await log('t', regs.length, 'enviado', null); return; }
@@ -462,6 +463,68 @@ async function veiculoMulher(chat: string, msgId: number | null, dest: Rec, pedi
     await log('p', regs.length, 'erro', String((e as Error)?.message || e).slice(0, 300));
   }
 }
+
+// 🗺️ Roteiro de visitas da semana (Ricardo, 23/12/2026): PDF com duas listas de até 10 mulheres (zona urbana e zona rural),
+// por bairro ou distrito, com nome, endereço, contato, nº do processo da medida protetiva e a data da visita marcada.
+// Na hora ("roteiro de visitas da semana") e toda segunda pela manhã (?roteiro=1, cron roteiro-visitas-mulher), só para
+// quem tem acesso à Secretaria da Mulher no site e está no painel Avisos do Telegram com o roteiro ligado.
+const efJ = (e: unknown): Rec => { if (!e) return {}; if (typeof e === 'string') { try { return JSON.parse(e) || {}; } catch (_) { return {}; } } return e as Rec; };
+async function fichasDaMulher(daMulher: Grupo[]) {
+  const {data: cads} = daMulher.length ? await db.from('atividades').select('id,extra_fields').in('id', daMulher.map(g => g.id)) : {data: []};
+  const cad = (cads || []).find(g => Number(efJ(g.extra_fields)?.mulher_cadastro) === 1);
+  if (!cad) return null;
+  const {data: fichas} = await db.from('items').select('id,description,extra_fields').eq('atividade_id', cad.id).limit(5000);
+  return fichas || [];
+}
+async function roteiroDaSemana(chat: string, dest: Rec, daMulher: Grupo[], visitas: Rec[], automatico = false) {
+  const fichas = await fichasDaMulher(daMulher);
+  if (!fichas) { if (!automatico) await send(chat, '🔒 O roteiro usa as fichas das mulheres (MULHERES CADASTRADAS), e o seu login não vê esse espaço no site. Peça acesso a quem administra o sistema.', MENU_KB); return false; }
+  const rt = roteiroVeiculo(visitas, fichas, hojeRecife());
+  const titulo = cut(`Roteiro de visitas da semana · ${filtrosRoteiro(rt)[0]}`, 200);
+  const log = (fmt: string, status: string, detalhe: string | null) => db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo: (automatico ? '⏰ ' : '') + titulo, periodo: 'semana', formato: fmt, linhas: rt.total, status, detalhe});
+  const kb = {inline_keyboard: [[btn('⏰ Próximas visitas', cbAgendaVeiculo), btn('🏠 Visitas', cbVeiculo('visita', false, 'tudo'))]]};
+  try {
+    if (!automatico) await tg('sendChatAction', {chat_id: chat, action: 'upload_document'});
+    const mod = await codigoDoSite(SITE);
+    const pdf = mod ? await pdfRoteiroDoSite(mod, jsPDF, await brasao(), rt, {filtros: filtrosRoteiro(rt), nome: 'ROTEIRO-DE-VISITAS-SECRETARIA-DA-MULHER'}) : null;
+    if (!pdf) { await send(chat, '⚠️ Não consegui montar o PDF do roteiro agora. Vai a lista em texto.\n\n' + textoRoteiro(rt), kb); await log('t', 'erro', 'PDF do site indisponível'); return true; }
+    const cap = (automatico ? '☀️ Bom dia! Segue o roteiro desta semana.\n' : '') + textoRoteiro(rt, true) + '\n🔒 Documento sigiloso: não repasse.';
+    await enviarPdf(chat, pdf.bytes, pdf.nome || 'ROTEIRO-DE-VISITAS.pdf', cut(cap, 1000), kb);
+    await log('p', 'enviado', null);
+    return true;
+  } catch (e) {
+    await log('p', 'erro', String((e as Error)?.message || e).slice(0, 300));
+    if (!automatico) await send(chat, '⚠️ Não consegui mandar o roteiro agora: ' + esc(String((e as Error)?.message || e).slice(0, 160)), kb);
+    return false;
+  }
+}
+/** Toda segunda (cron): manda o roteiro para cada pessoa do painel com o roteiro ligado, uma vez por semana. */
+async function roteiroSemanal() {
+  if (!TG_TOKEN) return {ok: false};
+  const q = db.from('whatsapp_recipients').select('*').eq('ativo', true).eq('telegram_ok', true).eq('roteiro_visitas', true).not('telegram_chat_id', 'is', null).not('user_id', 'is', null);
+  const {data: rs} = await q;
+  const semana = hojeRecife();
+  const res: Rec[] = [];
+  for (const dest of rs || []) {
+    const chave = `roteiro:${dest.id}:${semana.slice(0, 4)}-${semanaDoAno(semana)}`;
+    const {data: ja} = await db.from('pms_bot_alertas').select('chave').eq('chave', chave).maybeSingle();
+    if (ja) { res.push({id: dest.id, ja: true}); continue; }
+    const daMulher = (await meus(dest)).filter(g => g.mulher);
+    const {data: ativs} = daMulher.length ? await db.from('atividades').select('id,name,extra_fields').in('id', daMulher.map(g => g.id)) : {data: []};
+    const grupo = (ativs || []).find(ehGrupoVeiculo);
+    if (!grupo) { res.push({id: dest.id, sem_acesso: true}); continue; }
+    const [{data: itens}, {data: subs}] = await Promise.all([
+      db.from('items').select('id,description,extra_fields').eq('atividade_id', grupo.id).limit(50),
+      db.from('subitems').select('*').eq('atividade_id', grupo.id).limit(5000),
+    ]);
+    const visitas = saidasVeiculo(itens || [], subs || [], {tipo: 'visita', per: 'tudo', pdf: true});
+    const ok = await roteiroDaSemana(String(dest.telegram_chat_id), dest, daMulher, visitas, true);
+    if (ok) await db.from('pms_bot_alertas').upsert({chave, nivel: 1, enviado_em: new Date().toISOString()});
+    res.push({id: dest.id, enviado: ok});
+  }
+  return {ok: true, enviados: res.filter(r => r.enviado).length, res};
+}
+const semanaDoAno = (iso: string) => { const d = new Date(iso + 'T12:00:00Z'); const dow = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - dow + 3); const a = new Date(Date.UTC(d.getUTCFullYear(), 0, 4)); return String(1 + Math.round(((d.getTime() - a.getTime()) / 864e5 - 3 + ((a.getUTCDay() + 6) % 7)) / 7)).padStart(2, '0'); };
 
 // 🌺 Ações e eventos com a Secretaria da Mulher de Pernambuco (Ricardo, 23/12/2026): a agenda (data, hora, local, bairro,
 // finalidade, público-alvo, parceiros). Só para o login ligado que tem o grupo no site; o PDF é o do site (uma tabela por bairro).
@@ -1039,6 +1102,7 @@ Deno.serve(async req => {
   if (url.searchParams.get('setup') === '1') return json(await configurar());
   if (url.searchParams.get('pdf')) return abrirPdf(url);
   if (url.searchParams.get('armazenamento') === '1') return json(await alertaArmazenamento());
+  if (url.searchParams.get('roteiro') === '1') return json(await roteiroSemanal());
   let body: Rec = {};
   try { body = await req.json(); } catch { /* sem corpo */ }
   if (req.headers.get('x-pms-site') !== null) return noSite(req, body);

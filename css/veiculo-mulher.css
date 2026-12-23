@@ -109,6 +109,9 @@
 .vm-agenda-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px}
 .vm-agenda-top>b{font-size:14px;font-weight:900;color:#2e1065}
 .vm-agenda-top span{display:flex;flex-wrap:wrap;gap:4px}
+.vm-roteiro-btn{order:3;margin-left:auto;min-height:38px;padding:6px 12px;border-radius:999px;border:1px solid #c4b5fd;background:#f5f3ff;color:#4c1d95;font:inherit;font-size:13px;font-weight:900;cursor:pointer}
+.vm-roteiro-btn:hover,.vm-roteiro-btn:focus-visible{background:#ede9fe;color:#3b0764}
+.vm-agenda.is-vazia{gap:6px}
 .vm-agenda-top i{font-style:normal;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800}
 .vm-agenda-top .is-vencida,.vm-visita-sit.is-vencida{background:#fee2e2;color:#991b1b}
 .vm-agenda-top .is-alerta,.vm-visita-sit.is-alerta{background:#fef9c3;color:#854d0e}

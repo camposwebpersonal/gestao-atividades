@@ -174,3 +174,87 @@ export function agendaVisitasVm(visitas, hoje) {
   return [...m.entries()].map(([k, vs]) => { const s = situacaoVisita(vs, hoje); return {chave: k, mulherId: efVm(s.ultima)._mulher_id || '', nome: tituloVm(s.ultima, 'visita'), ...s}; })
     .sort((a, b) => ordem[a.estado] - ordem[b.estado] || (a.dias ?? 1e9) - (b.dias ?? 1e9) || a.nome.localeCompare(b.nome, 'pt-BR'));
 }
+
+// ── 🗺️ ROTEIRO DE VISITAS DA SEMANA (Ricardo, 23/12/2026): toda segunda o PEPE manda o PDF; também na hora, no site e no
+// Telegram ("roteiro de visitas da semana"). Duas listas de no máximo 10 mulheres: zona rural (distritos, sítios) e zona
+// urbana, cada uma por bairro ou distrito. Entram as mulheres acompanhadas (ficha não encerrada) com a próxima visita
+// marcada até o domingo da semana, vencidas primeiro; se sobrar vaga, quem segue acompanhada sem data marcada
+// (medida protetiva primeiro), para a equipe completar o roteiro.
+export const ROTEIRO_MAX = 10;
+const DISTRITOS_RX = /\b(distrito|sitio|sitios|povoado|fazenda|zona rural|assentamento|albuquerque ne|algodoes|caroalina|carualina|cruzeiro do nordeste|henrique dias|moderna|rio da barra)\b/;
+/** Zona da mulher: o campo Zona da ficha manda; sem ele, o bairro (distrito, sítio, povoado → rural). */
+export const zonaVm = (zona, bairro) => /rural/i.test(String(zona || '')) ? 'rural' : /urbana/i.test(String(zona || '')) ? 'urbana' : DISTRITOS_RX.test(norm(bairro)) ? 'rural' : 'urbana';
+const isoUTC = ms => new Date(ms).toISOString().slice(0, 10);
+/** Semana de hoje (AAAA-MM-DD): de segunda a domingo. */
+export function semanaVm(hoje) {
+  const a = diaUTC(hoje); if (a == null) return {de: '', ate: ''};
+  const dow = (new Date(a).getUTCDay() + 6) % 7; // segunda = 0
+  return {de: isoUTC(a - dow * 864e5), ate: isoUTC(a + (6 - dow) * 864e5)};
+}
+const efF = f => { const e = f?.extra_fields; if (!e) return {}; if (typeof e === 'string') { try { return JSON.parse(e) || {}; } catch (_) { return {}; } } return e; };
+/**
+ * Monta o roteiro. visitas: saídas do tipo visita (com extra_fields) · fichas: itens do grupo MULHERES CADASTRADAS.
+ * Devolve {semana, rural: [...], urbana: [...], foraRural, foraUrbana, total}; cada linha:
+ * {nome, endereco, bairro, contato, processo, data, dias, estado, marcada, zona, mulherId}.
+ */
+export function roteiroVisitasVm(visitas, fichas, hoje, opts = {}) {
+  const max = opts.max || ROTEIRO_MAX, semana = semanaVm(hoje);
+  const porFicha = new Map();
+  (fichas || []).forEach(f => porFicha.set(String(f.id), f));
+  const ag = agendaVisitasVm(visitas || [], hoje);
+  const comVisita = new Set(ag.map(a => String(a.mulherId || '')).filter(Boolean));
+  const linhas = [];
+  const daFicha = (f, extra = {}) => {
+    const e = efF(f);
+    const bairro = String(e['Bairro / localidade'] || '').trim();
+    return {nome: String(f.description || '').trim(), endereco: [e['Endereço'], e['Ponto de referência'] && 'Ref.: ' + e['Ponto de referência']].filter(Boolean).join(' · '),
+      bairro, contato: String(e['Telefone'] || '').trim(), processo: String(e['Nº do processo'] || '').trim(),
+      zona: zonaVm(e['Zona'], bairro), mulherId: String(f.id), medida: String(e['Medida protetiva'] || ''), ...extra};
+  };
+  const encerrada = f => efF(f)['Situação do acompanhamento'] === 'Encerrado';
+  ag.forEach(a => {
+    if (!a.proxima || a.proxima > semana.ate) return;
+    const f = a.mulherId ? porFicha.get(String(a.mulherId)) : null;
+    if (f && encerrada(f)) return;
+    const base = {data: a.proxima, dias: a.dias, estado: a.estado, marcada: true};
+    if (f) { const l = daFicha(f, base); linhas.push({...l, endereco: l.endereco || [valVm(a.ultima, 'Endereço'), valVm(a.ultima, 'Ponto de referência') && 'Ref.: ' + valVm(a.ultima, 'Ponto de referência')].filter(Boolean).join(' · '), bairro: l.bairro || bairroVm(a.ultima), contato: l.contato || valVm(a.ultima, 'Contato telefônico')}); return; }
+    if (a.mulherId) return; // ficha apagada ou fora do acesso
+    const bairro = bairroVm(a.ultima);
+    linhas.push({nome: a.nome, endereco: [valVm(a.ultima, 'Endereço'), valVm(a.ultima, 'Ponto de referência') && 'Ref.: ' + valVm(a.ultima, 'Ponto de referência')].filter(Boolean).join(' · '), bairro,
+      contato: valVm(a.ultima, 'Contato telefônico'), processo: '', zona: zonaVm('', bairro), mulherId: '', medida: '', ...base});
+  });
+  const urg = l => (l.dias ?? 1e9);
+  const ordem = (a, b) => urg(a) - urg(b) || a.nome.localeCompare(b.nome, 'pt-BR');
+  // vagas que sobram: acompanhadas sem próxima visita marcada (medida protetiva concedida/solicitada primeiro)
+  const semData = (fichas || []).filter(f => !encerrada(f) && String(f.description || '').trim() && !linhas.some(l => l.mulherId === String(f.id))
+    && !(comVisita.has(String(f.id)) && (situacaoVisita((visitas || []).filter(v => String(efVm(v)._mulher_id || '') === String(f.id)), hoje).proxima || '') > semana.ate))
+    .map(f => daFicha(f, {data: '', dias: null, estado: 'sem-data', marcada: false}))
+    .sort((a, b) => (['Concedida', 'Solicitada'].includes(b.medida) ? 1 : 0) - (['Concedida', 'Solicitada'].includes(a.medida) ? 1 : 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const monta = z => {
+    const marcadas = linhas.filter(l => l.zona === z).sort(ordem);
+    const extra = opts.completar === false ? [] : semData.filter(l => l.zona === z);
+    const todas = [...marcadas, ...extra];
+    const escolhidas = todas.slice(0, max);
+    // dentro do roteiro, por bairro ou distrito (o caminho do carro), e no bairro a mais urgente primeiro
+    const chaves = [...new Set(escolhidas.map(l => chaveBairro(l.bairro)))];
+    const ordB = new Map(chaves.map(k => [k, Math.min(...escolhidas.filter(l => chaveBairro(l.bairro) === k).map(urg))]));
+    escolhidas.sort((a, b) => (ordB.get(chaveBairro(a.bairro)) - ordB.get(chaveBairro(b.bairro))) || chaveBairro(a.bairro).localeCompare(chaveBairro(b.bairro)) || (a.marcada === b.marcada ? 0 : a.marcada ? -1 : 1) || ordem(a, b));
+    return {lista: escolhidas, fora: Math.max(0, marcadas.length - max), semDataFora: Math.max(0, todas.length - max) - Math.max(0, marcadas.length - max)};
+  };
+  const rural = monta('rural'), urbana = monta('urbana');
+  return {semana, rural: rural.lista, urbana: urbana.lista, foraRural: rural.fora, foraUrbana: urbana.fora,
+    marcadas: linhas.length, total: rural.lista.length + urbana.lista.length};
+}
+/** Uma linha de situação do roteiro (texto, PDF e Telegram). */
+export function fraseRoteiroVm(rt) {
+  const n = l => l.filter(x => x.marcada).length, v = l => l.filter(x => x.estado === 'vencida').length;
+  const tudo = [...rt.rural, ...rt.urbana];
+  if (!tudo.length) return 'Nenhuma mulher acompanhada para visitar nesta semana.';
+  const p = [`${n(tudo)} visita(s) marcada(s) até ${dataBrVm(rt.semana.ate)}`];
+  if (v(tudo)) p.push(`${v(tudo)} vencida(s)`);
+  const sem = tudo.length - n(tudo); if (sem) p.push(`${sem} sem data marcada para completar o roteiro`);
+  if (rt.foraRural || rt.foraUrbana) p.push(`${rt.foraRural + rt.foraUrbana} visita(s) marcada(s) ficaram fora do limite de ${ROTEIRO_MAX} por lista`);
+  return p.join(' · ') + '.';
+}
+/** Rótulo da data no roteiro. */
+export const dataRoteiroVm = l => !l.marcada ? 'A marcar' : l.estado === 'vencida' ? `${dataBrVm(l.data)} (vencida há ${-l.dias} dia${l.dias === -1 ? '' : 's'})` : l.dias === 0 ? `${dataBrVm(l.data)} (hoje)` : dataBrVm(l.data);
