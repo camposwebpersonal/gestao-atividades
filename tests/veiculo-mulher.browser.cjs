@@ -1,0 +1,126 @@
+// 🚐 VEÍCULO DA SECRETARIA DA MULHER: o grupo VEÍCULO SECMULHER abre o "diário de bordo" (e não a tela genérica de itens e
+// subitens): cards com a data na frente, km rodado calculado, hodômetro, placa, abas por tipo, período, busca, formulário de
+// visita (múltipla escolha de quem visitou, km inicial do hodômetro), modo clássico, PDF com filtros e contraste. Dados fictícios.
+// Uso: python3 -m http.server 8090 e  NODE_PATH=$(npm root -g) LIBS=/caminho/node_modules/ W=390 node tests/veiculo-mulher.browser.cjs
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const os = require('os');
+const {boot} = require('./contrast/run.cjs');
+const W = Number(process.env.W || 390);
+const now = new Date().toISOString();
+const row = o => ({order_num: 0, created_at: now, updated_at: now, extra_fields: {}, ...o});
+const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, ' ');
+const audit = async (page, sel, nome) => assert.deepEqual(await page.evaluate(s => window.__contrastAudit(document.querySelector(s)), sel), [], 'contraste ' + nome);
+const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e === 'string'; i++) e = JSON.parse(e); return e || {}; };
+(async () => {
+  const browser = await chromium.launch();
+  const seed = {
+    secretarias: [row({id: 'smu', name: 'SECRETARIA DA MULHER'})],
+    atividades: [
+      // como no banco: extra_fields do grupo gravado como texto JSON e sem a marca (o nome basta)
+      row({id: 'vm', name: 'VEÍCULO SECMULHER', demanda_secretaria_id: 'smu', extra_fields: JSON.stringify({modulo: 'atendimentos', items_view_mode: 'list'})}),
+      row({id: 'fro', name: 'VEÍCULO DA MULHER', extra_fields: {modulo: 'frota'}}),
+    ],
+    items: [
+      row({id: 'i1', atividade_id: 'vm', description: 'VISITAS DOMICILIARES', order_num: 1004}),
+      row({id: 'i2', atividade_id: 'vm', description: 'VIAGENS', order_num: 1005}),
+      row({id: 'i3', atividade_id: 'vm', description: 'CEDÊNCIA', order_num: 1006}),
+      row({id: 'doc', atividade_id: 'fro', description: 'DOCUMENTO DO VEÍCULO', extra_fields: {PLACA: 'ABC1D23', MODELO: 'MARCA/MODELO TESTE 1.0', COR: 'BRANCA'}}),
+    ],
+    subitems: [
+      row({id: 'v1', atividade_id: 'vm', item_id: 'i2', parent_id: 'i2', parent_type: 'item', description: 'CIDADE TESTE', created_at: '2026-12-15T12:00:00Z',
+        extra_fields: {_vm_tipo: 'viagem', 'Data da viagem': '2026-12-15', Destino: 'CIDADE TESTE', 'Finalidade da viagem': 'Capacitação de teste', 'Nome do motorista': 'MOTORISTA FICTÍCIO', 'Contato do motorista': '(87) 90000-0000', 'CNH do motorista': '00000000000', 'KM inicial': '12000', 'KM final': '12.258'}}),
+    ],
+  };
+  const {page, errors} = await boot(browser, {width: W, seed});
+  page.setDefaultTimeout(9000);
+  await page.evaluate(() => window.openActivity('vm'));
+  await page.waitForSelector('.vm-hero');
+  assert.equal(await page.locator('#content .group-cmdbar').count(), 0, 'não mostra a tela genérica de itens/subitens');
+  assert.match(await txt(page, '.vm-hero'), /Diário de bordo do veículo.*1 viagem, com 258 km rodados/);
+  assert.match(await txt(page, '.vm-placa'), /BRASIL\s*ABC1D23/);
+  assert.match(await txt(page, '.vm-odo'), /012258/);
+  assert.match(await txt(page, '.vm-card'), /DEZ.*15.*CIDADE TESTE.*Capacitação de teste.*MOTORISTA FICTÍCIO.*258 km.*12\.000 → 12\.258/);
+  assert.equal(await page.locator('.vm-gesto').count(), 3);
+  assert.match(await txt(page, '.vm-tabs'), /Tudo 1.*Visitas domiciliares 0.*Viagens 1.*Cedência 0/);
+  await audit(page, '#content', 'diário de bordo');
+  const largura = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  assert.ok(largura, 'nada vaza para o lado');
+  await page.screenshot({path: os.tmpdir() + `/mulher-atend-veiculo-${W}.png`, fullPage: true});
+
+  // nova visita domiciliar: km inicial vem do hodômetro, múltipla escolha de quem visitou, km rodado ao vivo
+  await page.click('.vm-gesto.vm-visita');
+  await page.waitForSelector('.vm-form');
+  assert.equal(await page.inputValue('#vm-km-inicial'), '12258', 'km inicial = último km final');
+  assert.equal(await page.inputValue('#vm-data-da-visita'), await page.evaluate(() => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }));
+  await page.fill('#vm-nome', 'MULHER FICTÍCIA DE TESTE');
+  await page.fill('#vm-endereco', 'Rua de Teste, 10');
+  await page.fill('#vm-ponto-de-referencia', 'Perto da praça');
+  await page.click('[data-mk="Quem fez a visita"] label:has-text("Psicóloga")');
+  await page.click('[data-mk="Quem fez a visita"] label:has-text("Assistente social")');
+  await page.fill('#vm-nome-do-motorista', 'MOTORISTA FICTÍCIO');
+  await page.fill('#vm-km-final', '12200');
+  await page.dispatchEvent('#vm-km-final', 'input');
+  assert.match(await txt(page, '#vm-km-vivo'), /menor que o inicial/);
+  await page.fill('#vm-km-final', '12.290');
+  await page.dispatchEvent('#vm-km-final', 'input');
+  assert.match(await txt(page, '#vm-km-vivo'), /32 km rodados/);
+  await audit(page, '#modal-ov', 'formulário da visita');
+  await page.screenshot({path: os.tmpdir() + `/mulher-atend-veiculo-form-${W}.png`, fullPage: false});
+  await page.click('#vm-salvar');
+  await page.waitForFunction(() => window.S.subitems.some(s => s.description === 'MULHER FICTÍCIA DE TESTE'));
+  const nova = await page.evaluate(() => window.S.subitems.find(s => s.description === 'MULHER FICTÍCIA DE TESTE'));
+  const e = ef(nova);
+  assert.equal(nova.item_id, 'i1', 'fica na seção VISITAS DOMICILIARES');
+  assert.equal(nova.atividade_id, 'vm');
+  assert.equal(e._vm_tipo, 'visita');
+  assert.deepEqual(e['Quem fez a visita'], ['Psicóloga', 'Assistente social']);
+  assert.equal(e['KM rodados'], '32');
+  assert.equal(e['Ponto de referência'], 'Perto da praça');
+  await page.waitForSelector('.vm-card.vm-visita');
+  assert.match(await txt(page, '.vm-card.vm-visita'), /MULHER FICTÍCIA DE TESTE.*Rua de Teste, 10.*ref\.: Perto da praça.*Psicóloga.*Assistente social.*32 km/);
+  assert.match(await txt(page, '.vm-tabs'), /Tudo 2.*Visitas domiciliares 1/);
+
+  // ver, abas, período e busca
+  await page.click('.vm-card.vm-visita .vm-card-main');
+  await page.waitForSelector('.vm-ver');
+  assert.match(await txt(page, '.vm-ver'), /visita domiciliar.*MULHER FICTÍCIA DE TESTE.*32 km rodados.*Quem fez a visita.*Psicóloga, Assistente social/);
+  await audit(page, '#modal-ov', 'ver visita');
+  await page.evaluate(() => window.closeModal());
+  await page.click('.vm-tabs .vm-tab-viagem');
+  assert.equal(await page.locator('.vm-card').count(), 1);
+  assert.match(await txt(page, '.vm-card'), /CIDADE TESTE/);
+  await page.click('.vm-tabs .vm-tab-tudo');
+  await page.fill('#vm-busca', 'praça');
+  await page.waitForFunction(() => document.querySelectorAll('.vm-card').length === 1);
+  await page.click('.vm-pulso button');
+  await page.waitForFunction(() => document.querySelectorAll('.vm-card').length === 2);
+  await page.selectOption('.vm-per select', '2026-12');
+  await page.waitForFunction(() => document.querySelector('.vm-per select').value === '2026-12');
+
+  // motorista conhecido completa a CNH na viagem
+  await page.click('.vm-gesto.vm-viagem');
+  await page.waitForSelector('.vm-form');
+  await page.fill('#vm-nome-do-motorista', 'motorista fictício');
+  await page.dispatchEvent('#vm-nome-do-motorista', 'change');
+  assert.equal(await page.inputValue('#vm-cnh-do-motorista'), '00000000000');
+  await page.evaluate(() => window.closeModal());
+
+  // modo clássico uma vez; ao abrir de novo, volta o diário de bordo
+  await page.evaluate(() => window.vmClassico('vm'));
+  await page.waitForSelector('#content .group-cmdbar');
+  await page.evaluate(() => window.openActivity('vm'));
+  await page.waitForSelector('.vm-hero');
+
+  // PDF com os filtros aplicados
+  if (process.env.LIBS) {
+    await page.evaluate(() => { window.__pdfs = []; window.jspdf.jsPDF.API.save = function (name) { window.__pdfs.push({name, pages: this.getNumberOfPages()}); }; });
+    await page.click('.vm-pdf');
+    await page.waitForFunction(() => window.__pdfs.length === 1);
+    const pdfs = await page.evaluate(() => window.__pdfs);
+    assert.match(pdfs[0].name, /^VEICULO-MULHER-DIARIO-DE-BORDO-/);
+  }
+  assert.deepEqual(errors, []);
+  await browser.close();
+  console.log(`veiculo-mulher (${W}): ok`);
+})().catch(e => { console.error(e); process.exit(1); });

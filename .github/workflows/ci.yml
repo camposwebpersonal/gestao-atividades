@@ -84,8 +84,10 @@ jobs:
             run W=$w node tests/ajuda-robo.browser.cjs
             run W=$w node tests/mulher-atendimentos.browser.cjs
             run W=$w node tests/sala-lilas.browser.cjs
+            run W=$w node tests/veiculo-mulher.browser.cjs
           done
           run W=768 node tests/ajuda-robo.browser.cjs   # tablet
+          run W=360 node tests/veiculo-mulher.browser.cjs   # celular pequeno
           run W=390 node tests/offline-campo.browser.cjs   # campo sem internet
           for t in github-status map-gestures group-extras search-reveal home-secretary module-pdf group-picker bulk-columns bulk-conclusion mass-select calendar-dates completed-days text-squeeze contas-relatorio cadastro-links pdf-layout controle-multas controle-leite field-labels field-types date-br contas-neuro contas-abas-neuro conclusao-mesma-tela conferir link-conferencia secretaria-mulher mulher-home bulk-topo-viewer search-secretaria universo pwned-password map-focus completed-pdf-pick pdf-filtros whatsapp-avisos reports-fields modal-context mobile-parity trash-rls incremental-sync access-permissions pipa-necessidades; do
             run W=390 node tests/$t.browser.cjs

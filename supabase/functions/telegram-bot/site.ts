@@ -176,6 +176,13 @@ export async function pdfPlanoDoSite(mod: Rec, JsPDF: any, logo: Logo | null, pl
   return gerarNoSite(mod, JsPDF, logo, {}, '', W => mod.gerarPlanoAnualPdf(planos, itens, secNome, opts));
 }
 
+/** Diário de bordo do veículo da Secretaria da Mulher → o mesmo PDF do site (js/veiculo-mulher-pdf.js). Dados já filtrados pelo acesso. */
+export async function pdfVeiculoDoSite(mod: Rec, JsPDF: any, logo: Logo | null, regs: Rec[], opts: Rec) {
+  if (typeof mod.gerarVeiculoMulherPdf !== 'function') return null;
+  const limpos = regs.map(r => comoSite(r, false, true));
+  return gerarNoSite(mod, JsPDF, logo, {}, '', () => mod.gerarVeiculoMulherPdf(limpos, opts));
+}
+
 // ── imagens do relatório institucional (capa do evento, fotos dos itens): o site as baixa no navegador; aqui, pela rede ──
 function medidas(b: Uint8Array): {w: number; h: number} | null {
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) { const v = new DataView(b.buffer, b.byteOffset); return {w: v.getUint32(16), h: v.getUint32(20)}; }

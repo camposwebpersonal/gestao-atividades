@@ -488,6 +488,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/whatsapp-avisos.css?v=39947c19">
 <link rel="stylesheet" href="css/plano-anual.css?v=739ae5ca">
 <link rel="stylesheet" href="css/sala-lilas.css?v=7d0627c2">
+<link rel="stylesheet" href="css/veiculo-mulher.css?v=261cea5e">
 <link rel="stylesheet" href="css/bulk-compact.css?v=1f397407">
 <link rel="stylesheet" href="css/image-viewer.css?v=b3b2bf04">
 <link rel="stylesheet" href="css/universo.css?v=81424f98">
@@ -613,6 +614,7 @@ import './js/pwned-check.js?v=e0db86b9';
 import './js/whatsapp-avisos.js?v=fbf89439';
 import './js/plano-anual.js?v=cd2b5af9';
 import './js/sala-lilas.js?v=17349237';
+import './js/veiculo-mulher.js?v=0a7b3dca';
 import './js/telegram-vincular.js?v=b79eb098';
 import {recordSecretary,secretaryIsFixed} from './js/record-context.js';
 import './js/field-labels.js?v=b924ccca';
@@ -1800,6 +1802,7 @@ window.openActivity=function(secId){
   if(window.isMultasGroup?.(sec)){window.renderControleMultas(secId);return;}
   if(window.isLeiteGroup?.(sec)){window.renderControleLeite(secId);return;}
   if(window.isSalaLilasGroup?.(sec)){window.renderSalaLilas(secId);return;}
+  if(window.isVeiculoMulherGroup?.(sec)){if(window.__vmClassico===secId)window.__vmClassico=null;else{window.renderVeiculoMulher(secId);return;}}
   if(window.isMulherGroup?.(sec)){window.renderMulher(secId);return;}
   if(sec.controle_contas){renderControleContas(secId);return;}
   if(sec.controle_estoque){renderControleEstoque(secId);return;}
@@ -5320,10 +5323,10 @@ window.importarContatosExpocose52=async function(){
 </script>
 <script src="js/pdf-guardado.js?v=d9253832" defer></script>
 <script src="js/pdf-viewer.js?v=a1c0bb69" defer></script>
-<script src="js/pepe-telas.js?v=83a217b2" defer></script>
-<script src="js/ajuda-robo.js?v=9d53fb97" defer></script>
-<script type="module" src="js/ajuda-relatorio.js?v=31e90049"></script>
-<script type="module" src="js/pepe-bot.js?v=67837f71"></script>
+<script src="js/pepe-telas.js?v=6d277baf" defer></script>
+<script src="js/ajuda-robo.js?v=acd3135b" defer></script>
+<script type="module" src="js/ajuda-relatorio.js?v=68ec2b5c"></script>
+<script type="module" src="js/pepe-bot.js?v=1eca74f4"></script>
 <script src="js/offline-aviso.js?v=55cea2e1" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>
 <script src="js/site-facil.js?v=ae600d24"></script>

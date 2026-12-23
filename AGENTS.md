@@ -189,6 +189,29 @@
   "🗣️ Atendimentos" ligados a ela. Ganchos: `mulherAtendDecorar` (openItemModal) e `mulherAtendAntesSalvar` (saveItem).
   Teste: `tests/mulher-atendimentos.browser.cjs` (390 e 1366).
 
+## 🚐 Veículo da Secretaria da Mulher · diário de bordo (Ricardo, 23/12/2026)
+
+- Pedido: "layout exclusivo e diferenciado e não esse genérico com itens e subitens. Me surpreenda". O grupo VEÍCULO SECMULHER
+  (`extra_fields.veiculo_mulher = 1`, ou o nome) abre `window.renderVeiculoMulher` (js/veiculo-mulher.js + css/veiculo-mulher.css,
+  gancho em openActivity logo depois da Sala Lilás). Aurora lilás → verde-água, carro andando na estrada (reduced-motion para),
+  placa Mercosul e modelo lidos do grupo da Frota "VEÍCULO DA MULHER" (se o login vê), hodômetro com o último km, 3 portas
+  (🏠 Registrar visita domiciliar · 🛣️ viagem · 🤝 cedência), abas Tudo/Visitas/Viagens/Cedência com contagem, 📅 Período
+  (mês/ano), busca, pulso (saídas, km rodados, sem km final) e cards com a FOLHINHA DA DATA na frente + km rodado
+  (final − inicial). Rodapé: documento do veículo e "modo clássico" (uma vez: `vmClassico`, depois volta ao diário).
+- Campos (uma fonte só, `js/veiculo-mulher-dados.js`, usada pelo site, pelo PDF e pelo Telegram): Visitas = data, nome, endereço,
+  ponto de referência, contato telefônico, quem fez a visita (múltipla: Psicóloga, Advogada, Assistente social, Coordenadora de
+  enfrentamento, Secretária), observação situacional, encaminhamento, motorista, km inicial/final. Viagens = data, destino,
+  finalidade, quem está utilizando, motorista, contato, CNH, km. Cedência = data, solicitante, local de destino, finalidade,
+  motorista, CNH, km. km inicial já vem com o último km final; motorista conhecido completa CNH e contato; km final menor
+  que o inicial não salva. Anexo (PDF/foto) em cada saída (`subitem`).
+- Dados: cada saída é um SUBITEM do item da sua seção (VISITAS DOMICILIARES / VIAGENS / CEDÊNCIA, `_vm_secao`; criado se faltar),
+  `extra_fields._vm_tipo` + os campos pelo nome + `KM rodados`. Permissão = a do grupo (RLS de subitems); apagar vai para a lixeira.
+- PDF (`js/veiculo-mulher-pdf.js`, no pacote do bot): timbre, "Filtros aplicados" no topo, frase da situação, uma tabela por tipo,
+  aviso de sigilo nas visitas. PEPE: tela `veiculomulher` (pepe-telas + ajuda-robo), frase "visitas domiciliares do veículo da
+  mulher", "viagens da secmulher de dezembro em pdf" → `pedeVeiculo` (periodo.ts) → `veiculo.ts`/`veiculoMulher` no Telegram e no
+  site (intenção `veiculo`), só para login ligado com o grupo no acesso. Testes: `tests/veiculo-mulher.browser.cjs` (360, 390,
+  1366) e `tests/telegram-veiculo.test.mjs`.
+
 ## Comportamento dinâmico esperado
 
 - Aplicar lógica preventiva e contextual em toda manutenção deste projeto para

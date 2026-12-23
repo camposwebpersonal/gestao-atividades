@@ -190,7 +190,9 @@
     licitacoes: () => abrirGrupo(ehLicitG),
     defesa: () => call('openDefesaQuestionarios'),
     agua: () => call('renderWaterCollectionPoints'),
-    salalilas: () => abrirGrupo(g => !!W.isSalaLilasGroup?.(g))
+    salalilas: () => abrirGrupo(g => !!W.isSalaLilasGroup?.(g)),
+    veiculomulher: () => abrirGrupo(g => !!W.isVeiculoMulherGroup?.(g)),
+    veiculomulherPdf: () => !!W.vmAbrir?.({pdf: true})
   });
   const searchSel = () => (mobile() ? '.global-search-mobile' : '#global-search-wrap');
   const menuSel = () => (mobile() ? '#sidebar-toggle' : '#sidebar-modules');
@@ -387,6 +389,14 @@
         'Na ficha, toque em <b>🔎 Marcar como conferida</b> e em <b>➡️ Encaminhar</b> para mandar a uma secretaria. A aba <b>✉️ E-mails das secretarias</b> guarda para onde vai o aviso: com o envio automático ligado, o e-mail sai em até 1 minuto; se a secretaria ainda não tem e-mail, o aviso espera e sai sozinho quando cadastrar (o e-mail leva só o protocolo, sem dados da pessoa).',
         'No Telegram, peça ao PEPE: <i>sala lilás</i> ou <i>notificações da sala lilás</i>.'],
       a: [{l: '🟣 Abrir a Sala Lilás', go: GO.salalilas}]},
+    {id: 'veiculomulher', cat: 'Telas especiais', ic: '🚐', t: 'Veículo da Secretaria da Mulher: visitas domiciliares, viagens e cedência (diário de bordo)',
+      k: 'veiculo carro secmulher mulher diario de bordo visita visitas domiciliar domiciliares viagem viagens cedencia cedencias emprestimo emprestado motorista cnh habilitacao km quilometragem hodometro rodados inicial final',
+      // Só para quem tem acesso ao grupo VEÍCULO SECMULHER (as visitas trazem dados das mulheres atendidas).
+      pode: () => !!grupoCom(g => !!W.isVeiculoMulherGroup?.(g)),
+      p: ['Abra a <b>Secretaria da Mulher</b> e toque em <b>🚐 VEÍCULO SECMULHER</b>: abre o diário de bordo do carro.', 'Toque numa das portas: <b>🏠 Registrar visita domiciliar</b>, <b>🛣️ Registrar viagem</b> ou <b>🤝 Registrar cedência</b>. O km inicial já vem com o último km registrado, e o km rodado aparece sozinho quando você digita o km final. Motorista que já dirigiu completa a CNH e o contato.',
+        'Cada saída vira um card com a data na frente. Use as abas (Tudo, Visitas, Viagens, Cedência), o <b>📅 Período</b> e a busca; o <b>📄 PDF</b> do topo sai com o timbre e os filtros aplicados.',
+        'Aqui no chat ou no Telegram, peça: <i>visitas domiciliares do veículo da mulher</i>, <i>viagens da secmulher de dezembro</i> ou <i>diário de bordo em pdf</i>.'],
+      a: [{l: '🚐 Abrir o diário de bordo', go: GO.veiculomulher}, {l: '📄 PDF do diário de bordo', go: GO.veiculomulherPdf}]},
     {id: 'extintores', cat: 'Telas especiais', ic: '🧯', t: 'Controle de Extintores: validade, recarga e relatório',
       k: 'extintor extintores validade recarga vencido vencidos vencer inspecao localizacao abc co2 bombeiro',
       pode: () => modVis('extintores'),

@@ -405,6 +405,12 @@ export function pedePlano(txt        ) {
   return /\bplanos? (anua(l|is)|de acao|de trabalho|20\d\d|da|do|de|das|dos)\b|\bplanejamento anual\b|^planos?$|^planos? |\bplanos?$/.test(t);
 }
 
+/** Diário de bordo do veículo da Secretaria da Mulher (Ricardo, 23/12/2026)? (Só com o veículo, o carro ou a Mulher na frase: outras secretarias também fazem visitas.) */
+export function pedeVeiculo(txt        ) {
+  const t = ' ' + norm(txt) + ' ';
+  if (/ (veiculo|carro|automovel) (da |de |do )?(secretaria (da |de )?)?mulher | veiculo secmulher | secmulher | diario de bordo /.test(t)) return true;
+  return / (visitas? domiciliar(es)?|viagens?|cedencias?|km rodados?|quilometragem|quilometros rodados) /.test(t) && / mulher /.test(t);
+}
 /** O texto é um pedido para cadastrar algo (e não um pedido de relatório)? */
 export function ehPedidoDeLancamento(txt        ) {
   const n = ' ' + norm(txt) + ' ';

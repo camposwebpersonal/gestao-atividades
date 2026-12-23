@@ -1,0 +1,290 @@
+// 🚐 VEÍCULO DA SECRETARIA DA MULHER · "Diário de bordo" (pedido do Ricardo, 23/12/2026: "layout exclusivo e
+// diferenciado e não esse genérico aqui com itens e subitens. Me surpreenda").
+// O grupo VEÍCULO SECMULHER (extra_fields.veiculo_mulher = 1) deixa a tela genérica de itens/subitens e abre esta:
+//  • 🏠 Visitas domiciliares · 🛣️ Viagens · 🤝 Cedência, cada saída um card com a data na frente (folhinha), o km
+//    rodado calculado (final − inicial) e os campos de cada tipo (js/veiculo-mulher-pdf.js tem a lista, única).
+//  • Cada saída é um SUBITEM do item da sua seção (VISITAS DOMICILIARES, VIAGENS, CEDÊNCIA) do mesmo grupo: a permissão
+//    é a do grupo (RLS de subitems = quem tem acesso à Secretaria da Mulher), e lixeira, anexos e busca seguem valendo.
+//  • Hodômetro: o km inicial já vem com o último km final registrado; motorista conhecido completa CNH e contato.
+//  • 📄 PDF no topo com o timbre e os filtros aplicados (o mesmo PDF que o PEPE do Telegram manda).
+// O PEPE (site e Telegram) conhece esta tela: js/pepe-telas.js e js/ajuda-robo.js (id veiculomulher), Telegram veiculo.ts.
+import {TIPOS_VM, ORDEM_VM, QUEM_VISITA, efVm, valVm, listaVm, tipoVm, kmNum, kmRodados, fmtKm, dataVm, dataBrVm, tituloVm, resumoVm, fraseVm, gerarVeiculoMulherPdf} from './veiculo-mulher-pdf.js?v=465de16f';
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const S = () => window.S || {};
+const groupOf = id => (S().secs || []).find(s => s.id === id);
+const can = g => S().isAdmin || window.userCanGroup?.(g, 'editar');
+const toast = (m, t, ms) => window.toast?.(m, t, ms);
+const pad = n => String(n).padStart(2, '0');
+const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const MES3 = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+const SEM = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const jsq = s => esc(String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+
+/** Grupo do veículo da Secretaria da Mulher: pela marca ou, sem ela, pelo nome do grupo de origem. */
+const isVeiculo = g => { if (!g) return false; const e = efVm(g); return Number(e.veiculo_mulher) === 1 || e.veiculo_mulher === true || norm(g.name) === 'veiculo secmulher'; };
+window.isVeiculoMulherGroup = isVeiculo;
+
+// ── dados ──
+const itensDoGrupo = gid => (S().items || []).filter(i => i.atividade_id === gid);
+const secaoDoItem = i => { const m = efVm(i)._vm_secao; return TIPOS_VM[m] ? m : tipoVm({}, i.description); };
+function saidas(gid) {
+  const itens = itensDoGrupo(gid), sec = new Map(itens.map(i => [i.id, secaoDoItem(i)]));
+  return (S().subitems || []).filter(s => sec.has(s.item_id) || s.atividade_id === gid && sec.has(s.parent_id))
+    .map(s => { const t = tipoVm(s, (itens.find(i => i.id === s.item_id) || {}).description); return t ? {...s, _tipo: t} : null; })
+    .filter(Boolean)
+    .sort((a, b) => dataVm(b, b._tipo).localeCompare(dataVm(a, a._tipo)) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
+}
+/** Item da seção (âncora). Se não existir, é criado: nada fica de fora. */
+async function ancora(gid, tipo) {
+  const achou = itensDoGrupo(gid).find(i => secaoDoItem(i) === tipo);
+  if (achou) return achou.id;
+  const r = await window.addDoc(window.collection(window.db, 'items'), {atividade_id: gid, description: TIPOS_VM[tipo].secao, observacao: '', extra_fields: {_vm_secao: tipo}, order_num: ORDEM_VM.indexOf(tipo) + 1000, concluded: 0, created_at: window.serverTimestamp()});
+  return r.id;
+}
+/** Último km final registrado (hodômetro), olhando todas as saídas. */
+function ultimoKm(lista) {
+  let melhor = null;
+  for (const r of lista) { const k = kmNum(valVm(r, 'KM final')) ?? kmNum(valVm(r, 'KM inicial')); if (k != null && (melhor == null || k > melhor)) melhor = k; }
+  return melhor;
+}
+/** Motoristas que já dirigiram o veículo, com a CNH e o contato mais recentes. */
+function motoristas(lista) {
+  const m = new Map();
+  [...lista].reverse().forEach(r => { const n = String(valVm(r, 'Nome do motorista') || '').trim(); if (!n) return; const k = norm(n), o = m.get(k) || {nome: n}; ['CNH do motorista', 'Contato do motorista'].forEach(c => { if (valVm(r, c)) o[c] = valVm(r, c); }); o.nome = n; m.set(k, o); });
+  return [...m.values()];
+}
+/** Placa e modelo do grupo da Frota "VEÍCULO DA MULHER", quando o login pode ver. */
+function veiculoFrota() {
+  const g = (S().secs || []).find(x => /veiculo da mulher/.test(norm(x.name)) && !isVeiculo(x));
+  const doc = g && itensDoGrupo(g.id).find(i => valVm(i, 'PLACA'));
+  if (!doc) return null;
+  const modelo = String(valVm(doc, 'MODELO') || '').replace(/^[^/]*\//, '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+  return {placa: String(valVm(doc, 'PLACA')).toUpperCase().replace(/[^A-Z0-9]/g, ''), modelo, cor: String(valVm(doc, 'COR') || '').toLowerCase(), gid: g.id};
+}
+const placaTxt = p => p.length === 7 ? `${p.slice(0, 3)}${/\d[A-Z]\d\d$/.test(p.slice(3)) ? p.slice(3) : '-' + p.slice(3)}` : p;
+
+// ── filtros ──
+const st = {};
+function periodos(lista) {
+  const meses = [...new Set(lista.map(r => dataVm(r, r._tipo).slice(0, 7)).filter(Boolean))].sort().reverse();
+  const anos = [...new Set(meses.map(m => m.slice(0, 4)))];
+  const hoje = hojeIso().slice(0, 7);
+  if (!meses.includes(hoje)) meses.unshift(hoje);
+  return {meses, anos};
+}
+const rotuloPeriodo = p => p === 'tudo' ? 'todas as datas' : /^\d{4}$/.test(p) ? `ano de ${p}` : `${MESES[+p.slice(5, 7) - 1]} de ${p.slice(0, 4)}`;
+function filtrar(gid, lista) {
+  const s = st[gid], q = norm(s.q);
+  return lista.filter(r => (s.tab === 'tudo' || r._tipo === s.tab)
+    && (s.per === 'tudo' || dataVm(r, r._tipo).startsWith(s.per))
+    && (!q || norm([tituloVm(r, r._tipo), ...TIPOS_VM[r._tipo].campos.map(c => listaVm(valVm(r, c.k)).join(' '))].join(' ')).includes(q)));
+}
+const filtrosTxt = gid => { const s = st[gid]; return [`Tipo: ${s.tab === 'tudo' ? 'todos' : TIPOS_VM[s.tab].nome}`, `Período: ${rotuloPeriodo(s.per)}`, s.q && `Busca: "${s.q}"`].filter(Boolean); };
+
+// ════════════ TELA ════════════
+window.renderVeiculoMulher = function (gid) {
+  // modo clássico (uma vez): abre a tela genérica do grupo e, na próxima vez, volta ao diário de bordo
+  st[gid] ||= {tab: 'tudo', per: 'tudo', q: ''};
+  desenhar(gid);
+};
+window.vmClassico = gid => { window.__vmClassico = gid; window.openActivity(gid); };
+
+function desenhar(gid) {
+  const g = groupOf(gid), s = st[gid], todas = saidas(gid), vis = filtrar(gid, todas);
+  const noPeriodo = todas.filter(r => s.per === 'tudo' || dataVm(r, r._tipo).startsWith(s.per));
+  const rp = resumoVm(noPeriodo), rv = resumoVm(vis), km = ultimoKm(todas), car = veiculoFrota();
+  const nome = String(S().me?.display_name || '').split(/\s+/)[0];
+  const h = new Date().getHours(), saud = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  const dataLonga = new Date().toLocaleDateString('pt-BR', {weekday: 'long', day: 'numeric', month: 'long'});
+  const ed = can(g), {meses, anos} = periodos(todas);
+  const frase = !todas.length ? 'Nenhuma saída registrada ainda. Toque em uma das portas abaixo para registrar a primeira.'
+    : `${s.per === 'tudo' ? 'Até hoje' : 'Em ' + rotuloPeriodo(s.per)}: ${fraseVm(rp).replace(/^./, c => c.toLowerCase())}`;
+  const gesto = t => { const T = TIPOS_VM[t], sub = {visita: 'nome, endereço e quem foi', viagem: 'destino, motorista e km', cedencia: 'quem pediu e para onde'}[t];
+    return `<button type="button" class="vm-gesto vm-${t}" onclick="vmNovo('${jsq(gid)}','${t}')" ${ed ? '' : 'disabled title="Seu login só pode ver este espaço"'}><span class="vm-gesto-ico" aria-hidden="true">${T.ico}</span><span><b>Registrar ${T.um}</b><small>${sub}</small></span></button>`; };
+  const odometro = km == null ? '' : `<div class="vm-odo" role="img" aria-label="Último km registrado: ${fmtKm(km)}"><small>📟 último km</small><span>${String(Math.round(km)).padStart(6, '0').split('').map(d => `<i>${d}</i>`).join('')}</span></div>`;
+  const placa = car ? `<div class="vm-placa" title="${esc([car.modelo, car.cor].filter(Boolean).join(' · '))}"><span>BRASIL</span><b>${esc(placaTxt(car.placa))}</b></div>` : '';
+  const tab = (id, ico, t, n) => `<button type="button" role="tab" aria-selected="${s.tab === id}" class="${s.tab === id ? 'on' : ''} vm-tab-${id}" onclick="vmAba('${jsq(gid)}','${id}')"><span aria-hidden="true">${ico}</span> ${t} <b>${n}</b></button>`;
+  const optPer = [`<option value="tudo" ${s.per === 'tudo' ? 'selected' : ''}>Todas as datas</option>`,
+    `<optgroup label="Mês">${meses.map(m => `<option value="${m}" ${s.per === m ? 'selected' : ''}>${MESES[+m.slice(5, 7) - 1].replace(/^./, c => c.toUpperCase())} de ${m.slice(0, 4)}</option>`).join('')}</optgroup>`,
+    anos.length ? `<optgroup label="Ano">${anos.map(a => `<option value="${a}" ${s.per === a ? 'selected' : ''}>Ano de ${a}</option>`).join('')}</optgroup>` : ''].join('');
+  const vazio = !todas.length ? '🚐 O diário de bordo está em branco. A primeira saída registrada aparece aqui, com a data na frente.'
+    : 'Nenhuma saída com esses filtros. Troque o período ou limpe a busca.';
+  window.setC(`<div class="mu vm" data-gid="${esc(gid)}">
+    <section class="vm-hero">
+      <div class="vm-hero-txt"><span class="vm-dia">${esc(dataLonga)}</span>
+        <span class="mu-hello">${saud}${nome ? ', ' + esc(nome) : ''} 💜</span>
+        <h2>Diário de bordo do veículo</h2>
+        <p>${esc(frase)}</p></div>
+      <div class="vm-hero-lado">${placa}${odometro}
+        <button type="button" class="vm-pdf" onclick="vmPdf('${jsq(gid)}')">📄 PDF${s.tab !== 'tudo' || s.per !== 'tudo' || s.q ? ' com estes filtros' : ''}</button></div>
+      <svg class="vm-estrada" viewBox="0 0 600 70" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 52 C 120 40, 220 64, 330 50 S 520 38, 600 48" class="vm-asfalto"/>
+        <path d="M0 52 C 120 40, 220 64, 330 50 S 520 38, 600 48" class="vm-faixa"/>
+        <g class="vm-carro"><rect x="-26" y="-15" width="52" height="16" rx="6"/><path d="M-16 -15 L-9 -26 H10 L18 -15 Z"/><rect x="-6" y="-24" width="7" height="8" rx="1.5" class="vm-vidro"/><rect x="3" y="-24" width="7" height="8" rx="1.5" class="vm-vidro"/><circle cx="-14" cy="2" r="5"/><circle cx="15" cy="2" r="5"/><circle cx="23" cy="-9" r="2" class="vm-farol"/></g>
+      </svg>
+    </section>
+    <div class="vm-gestos">${ORDEM_VM.map(gesto).join('')}</div>
+    <nav class="mu-tabs vm-tabs" role="tablist" aria-label="Saídas do veículo">${tab('tudo', '🧭', 'Tudo', rp.total)}${ORDEM_VM.map(t => tab(t, TIPOS_VM[t].ico, TIPOS_VM[t].nome, rp[t])).join('')}</nav>
+    <div class="vm-tools">
+      <input type="search" id="vm-busca" value="${esc(s.q)}" placeholder="🔍 Buscar por nome, destino, motorista, endereço…" aria-label="Buscar saída" oninput="vmBusca('${jsq(gid)}',this.value)">
+      <label class="vm-per"><span>📅 Período</span><select onchange="vmPeriodo('${jsq(gid)}',this.value)" aria-label="Período">${optPer}</select></label>
+    </div>
+    <p class="vm-pulso" aria-live="polite"><span>🚐 <b>${rv.total}</b> ${rv.total === 1 ? 'saída' : 'saídas'}</span><span>🛣️ <b>${fmtKm(rv.km) || '0'}</b> km rodados</span>${rv.semKm ? `<span class="is-amber">⏳ ${rv.semKm} sem km final</span>` : ''}${s.tab !== 'tudo' || s.per !== 'tudo' || s.q ? `<button type="button" onclick="vmLimpar('${jsq(gid)}')">✕ Limpar filtros</button>` : ''}</p>
+    <section class="vm-lista">${vis.map(r => card(gid, r, s.tab === 'tudo')).join('') || `<p class="mu-empty">${vazio}</p>`}</section>
+    <footer class="vm-rodape">${car && (S().isAdmin || window.userCanGroup?.(groupOf(car.gid), 'acesso')) ? `<button type="button" onclick="openActivity('${jsq(car.gid)}')">🚗 Documento do veículo (Frota)</button>` : ''}
+      <button type="button" onclick="vmClassico('${jsq(gid)}')">▦ Ver em itens e subitens (modo clássico)</button></footer>
+  </div>`);
+  const b = document.getElementById('vm-busca'); if (s.focus && b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); s.focus = false; }
+}
+function card(gid, r, comTipo) {
+  const t = r._tipo, T = TIPOS_VM[t], d = dataVm(r, t), m = d.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const dia = m ? new Date(+m[1], +m[2] - 1, +m[3]) : null, rod = kmRodados(r);
+  const ki = kmNum(valVm(r, 'KM inicial')), kf = kmNum(valVm(r, 'KM final'));
+  const linha = {visita: [valVm(r, 'Endereço'), valVm(r, 'Ponto de referência') && 'ref.: ' + valVm(r, 'Ponto de referência')],
+    viagem: [valVm(r, 'Finalidade da viagem'), valVm(r, 'Quem está utilizando') && 'com ' + valVm(r, 'Quem está utilizando')],
+    cedencia: [valVm(r, 'Local de destino') && '📍 ' + valVm(r, 'Local de destino'), valVm(r, 'Finalidade')]}[t].filter(Boolean).join(' · ');
+  const chips = [...(t === 'visita' ? listaVm(valVm(r, 'Quem fez a visita')).map(p => `<em class="vm-quem">${esc(p)}</em>`) : []),
+    valVm(r, 'Nome do motorista') ? `<em>🧑‍✈️ ${esc(valVm(r, 'Nome do motorista'))}</em>` : '',
+    t === 'visita' && valVm(r, 'Encaminhamento') ? '<em>🧭 com encaminhamento</em>' : ''].filter(Boolean).join('');
+  return `<article class="vm-card vm-${t}" data-id="${esc(r.id)}">
+    <button type="button" class="vm-card-main" onclick="vmVer('${jsq(gid)}','${jsq(r.id)}')" aria-label="${esc(`${T.um}, ${dataBrVm(d)}: ${tituloVm(r, t)}`)}">
+      <span class="vm-folha" aria-hidden="true"><small>${dia ? MES3[dia.getMonth()] : '—'}</small><b>${dia ? dia.getDate() : '?'}</b><i>${dia ? SEM[dia.getDay()] : ''}</i></span>
+      <span class="vm-card-txt">${comTipo ? `<span class="vm-tipo">${T.ico} ${esc(T.um)}</span>` : ''}<b>${esc(tituloVm(r, t) || 'Sem nome')}</b>
+        ${linha ? `<small>${esc(linha)}</small>` : ''}${chips ? `<span class="vm-chips">${chips}</span>` : ''}</span>
+      <span class="vm-km ${rod == null ? 'is-sem' : ''}">${rod == null ? `<b>${kf == null ? 'sem km final' : 'confira o km'}</b>` : `<b>${fmtKm(rod)} <small>km</small></b>`}<i>${ki == null && kf == null ? 'hodômetro não anotado' : `${ki == null ? '?' : fmtKm(ki)} → ${kf == null ? '?' : fmtKm(kf)}`}</i></span>
+    </button>
+  </article>`;
+}
+window.vmAba = (gid, t) => { st[gid].tab = t; desenhar(gid); };
+window.vmPeriodo = (gid, p) => { st[gid].per = p; desenhar(gid); };
+window.vmLimpar = gid => { Object.assign(st[gid], {tab: 'tudo', per: 'tudo', q: ''}); desenhar(gid); };
+let buscaT; window.vmBusca = (gid, q) => { clearTimeout(buscaT); buscaT = setTimeout(() => { st[gid].q = q; st[gid].focus = true; desenhar(gid); }, 220); };
+
+// ════════════ FORMULÁRIO (nova saída / editar / repetir) ════════════
+const fid = k => 'vm-' + norm(k).replace(/[^a-z0-9]+/g, '-');
+function campo(c, v, lista) {
+  const id = fid(c.k), dk = `data-mk="${esc(c.k)}"`, req = c.req ? ' *' : '';
+  const ph = c.dica ? `placeholder="${esc(c.dica)}"` : '';
+  if (c.t === 'multi') { const set = new Set(listaVm(v)); return `<div class="mu-f is-full"><span>${esc(c.k)}${c.dica ? ` <i>(${esc(c.dica.toLowerCase())})</i>` : ''}</span><div class="mu-pills is-multi" role="group" aria-label="${esc(c.k)}" ${dk} data-t="multi">${c.o.map(o => `<label><input type="checkbox" value="${esc(o)}" ${set.has(o) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div></div>`; }
+  if (c.t === 'textarea') return `<label class="mu-f is-full"><span>${esc(c.k)}${req}</span><textarea id="${id}" ${dk} rows="3" ${ph}>${esc(v)}</textarea></label>`;
+  if (c.t === 'km') return `<label class="mu-f vm-f-km"><span>${esc(c.k)}</span><input id="${id}" ${dk} type="text" inputmode="numeric" autocomplete="off" value="${esc(v)}" placeholder="ex.: 12.345" oninput="vmKmVivo()"></label>`;
+  if (c.t === 'motorista') return `<label class="mu-f"><span>${esc(c.k)}</span><input id="${id}" ${dk} type="text" list="vm-motoristas" autocomplete="off" value="${esc(v)}" onchange="vmMotorista(this.value)"><datalist id="vm-motoristas">${lista.map(m => `<option value="${esc(m.nome)}"></option>`).join('')}</datalist></label>`;
+  const tipo = c.t === 'date' ? 'date' : c.t === 'tel' ? 'tel' : 'text';
+  return `<label class="mu-f ${c.full ? 'is-full' : ''}"><span>${esc(c.k)}${req}</span><input id="${id}" ${dk} type="${tipo}" ${c.t === 'cnh' ? 'inputmode="numeric"' : ''} autocomplete="off" value="${esc(v)}" ${ph}></label>`;
+}
+let MOT = [];
+window.vmNovo = (gid, tipo, base) => abrirForm(gid, tipo, null, base);
+window.vmEditar = (gid, id) => { const r = saidas(gid).find(x => String(x.id) === String(id)); if (r) abrirForm(gid, r._tipo, r); };
+window.vmRepetir = (gid, id) => { const r = saidas(gid).find(x => String(x.id) === String(id)); if (r) abrirForm(gid, r._tipo, null, r); };
+function abrirForm(gid, tipo, r, base) {
+  const T = TIPOS_VM[tipo], todas = saidas(gid); MOT = motoristas(todas);
+  const ult = ultimoKm(todas);
+  const v = c => {
+    if (r) return c.t === 'multi' ? valVm(r, c.k) : String(valVm(r, c.k) ?? '');
+    if (c.t === 'date') return hojeIso();
+    if (c.k === 'KM inicial') return ult == null ? '' : String(Math.round(ult));
+    if (c.k === 'KM final') return '';
+    return base ? (c.t === 'multi' ? valVm(base, c.k) : String(valVm(base, c.k) ?? '')) : '';
+  };
+  const html = `<form class="mu-form vm-form vm-${tipo}" onsubmit="return false" data-tipo="${tipo}">
+    <div class="vm-form-top"><span aria-hidden="true">${T.ico}</span><div><b>${esc(r ? 'Editar ' + T.um : T.novo)}</b><small>${tipo === 'visita' ? 'Os dados da mulher visitada ficam só com quem tem acesso à Secretaria da Mulher.' : 'O km rodado é calculado sozinho (final − inicial).'}</small></div></div>
+    <div class="mu-grid">${T.campos.map(c => campo(c, v(c), MOT)).join('')}</div>
+    <p class="vm-km-vivo" id="vm-km-vivo" role="status"></p>
+    <div class="mu-f is-full vm-anexo">${window.anexoFormHtml?.('subitem', r, gid) || ''}</div>
+    <div class="mu-foot"><button type="button" class="btn-action" onclick="${r ? `vmVer('${jsq(gid)}','${jsq(r.id)}')` : 'closeModal()'}">Cancelar</button>
+      <button type="button" class="btn-action primary" id="vm-salvar" onclick="vmSalvar('${jsq(gid)}','${tipo}','${jsq(r?.id || '')}')">💾 ${r ? 'Salvar' : 'Registrar ' + T.um}</button></div>
+  </form>`;
+  window.openModal(`${T.ico} ${r ? 'Editar ' + T.um : T.novo}`, 'Secretaria da Mulher · Veículo · diário de bordo', html);
+  window.vmKmVivo();
+  if (!r && ult != null) { const el = document.getElementById(fid('KM inicial')); if (el) el.title = 'Último km final registrado no diário de bordo'; }
+}
+window.vmKmVivo = function () {
+  const out = document.getElementById('vm-km-vivo'); if (!out) return;
+  const a = kmNum(document.getElementById(fid('KM inicial'))?.value), b = kmNum(document.getElementById(fid('KM final'))?.value);
+  out.className = 'vm-km-vivo';
+  if (a != null && b != null && b < a) { out.classList.add('is-erro'); out.textContent = '⚠️ O km final está menor que o inicial. Confira os números.'; }
+  else if (a != null && b != null) { out.classList.add('is-ok'); out.textContent = `🛣️ ${fmtKm(Math.round((b - a) * 10) / 10)} km rodados nesta saída.`; }
+  else out.textContent = a != null ? '🛣️ Anote o km final na volta: o km rodado aparece aqui.' : '';
+};
+window.vmMotorista = function (nome) {
+  const m = MOT.find(x => norm(x.nome) === norm(nome)); if (!m) return;
+  ['CNH do motorista', 'Contato do motorista'].forEach(k => { const el = document.getElementById(fid(k)); if (el && !el.value && m[k]) el.value = m[k]; });
+};
+function coletar(f) {
+  const out = {};
+  f.querySelectorAll('[data-mk]').forEach(el => {
+    const k = el.dataset.mk;
+    if (el.dataset.t === 'multi') { const l = [...el.querySelectorAll('input:checked')].map(i => i.value); if (l.length) out[k] = l; }
+    else if (el.value.trim()) out[k] = el.value.trim();
+  });
+  return out;
+}
+window.vmSalvar = async function (gid, tipo, id) {
+  const T = TIPOS_VM[tipo], f = document.querySelector('.vm-form'); if (!f) return;
+  const dados = coletar(f);
+  const falta = T.campos.find(c => c.req && !dados[c.k]);
+  if (falta) { document.getElementById(fid(falta.k))?.focus(); toast(`Preencha: ${falta.k}.`, 'error'); return; }
+  const a = kmNum(dados['KM inicial']), b = kmNum(dados['KM final']);
+  if (a != null && b != null && b < a) { document.getElementById(fid('KM final'))?.focus(); toast('O km final está menor que o inicial. Confira antes de salvar.', 'error', 6000); return; }
+  if (a != null && b != null && b - a > 3000 && !confirm(`Esta saída ficou com ${fmtKm(b - a)} km rodados. Os números estão certos?`)) return;
+  const r = id ? saidas(gid).find(x => String(x.id) === String(id)) : null;
+  const base = r ? Object.fromEntries(Object.entries(efVm(r)).filter(([k]) => k.startsWith('_'))) : {};
+  const rod = a != null && b != null ? Math.round((b - a) * 10) / 10 : null;
+  const extra = {...base, ...dados, _vm_tipo: tipo, ...(rod != null ? {'KM rodados': fmtKm(rod)} : {})};
+  const titulo = String(dados[T.titulo] || '').trim();
+  const btn = document.getElementById('vm-salvar'); btn.disabled = true;
+  try {
+    let sid = id;
+    if (r) await window.updateDoc(window.doc(window.db, 'subitems', id), {description: titulo, extra_fields: extra, updated_at: window.serverTimestamp()});
+    else {
+      const item = await ancora(gid, tipo);
+      const res = await window.addDoc(window.collection(window.db, 'subitems'), {description: titulo, extra_fields: extra, atividade_id: gid, item_id: item, parent_type: 'item', parent_id: item, order_num: saidas(gid).filter(x => x._tipo === tipo).length, concluded: 0, created_at: window.serverTimestamp()});
+      sid = res.id;
+    }
+    await window.anexoDepoisDeSalvar?.('subitem', sid, gid);
+    await window.loadData(); window.closeModal();
+    toast(`${T.ico} ${r ? 'Saída atualizada!' : `${T.um[0].toUpperCase() + T.um.slice(1)} registrada${rod != null ? ` · ${fmtKm(rod)} km rodados` : ''}!`}`, 'success');
+    if (document.querySelector(`.vm[data-gid="${CSS.escape(gid)}"]`)) desenhar(gid);
+  } catch (err) { btn.disabled = false; toast(window.friendlyDbError?.(err) || err.message, 'error', 7000); }
+};
+
+// ════════════ VER UMA SAÍDA ════════════
+window.vmVer = function (gid, id) {
+  const r = saidas(gid).find(x => String(x.id) === String(id)); if (!r) return;
+  const t = r._tipo, T = TIPOS_VM[t], ed = can(groupOf(gid)), rod = kmRodados(r);
+  const linhas = T.campos.map(c => [c.k, listaVm(valVm(r, c.k)).join(', ')]).filter(([, v]) => v);
+  const html = `<div class="vm-ver vm-${t}">
+    <div class="vm-ver-top"><span class="vm-folha" aria-hidden="true">${(() => { const m = dataVm(r, t).match(/^(\d{4})-(\d{2})-(\d{2})/); const d = m && new Date(+m[1], +m[2] - 1, +m[3]); return d ? `<small>${MES3[d.getMonth()]}</small><b>${d.getDate()}</b><i>${SEM[d.getDay()]}</i>` : '<b>?</b>'; })()}</span>
+      <div><span class="vm-tipo">${T.ico} ${esc(T.um)}</span><b class="vm-ver-nome">${esc(tituloVm(r, t) || 'Sem nome')}</b><small>${esc(dataBrVm(dataVm(r, t)))}${rod != null ? ` · ${fmtKm(rod)} km rodados` : ''}</small></div></div>
+    <div class="vm-ver-acoes">${ed ? `<button type="button" class="btn-action primary" onclick="vmEditar('${jsq(gid)}','${jsq(id)}')">✏️ Editar</button><button type="button" class="btn-action" onclick="vmRepetir('${jsq(gid)}','${jsq(id)}')" title="Nova saída com os mesmos dados, data de hoje e km do hodômetro">🔁 Repetir saída</button>` : ''}
+      <button type="button" class="btn-action" onclick="vmPdfUma('${jsq(gid)}','${jsq(id)}')">📄 PDF</button>${window.anexoSlot?.('subitem', id) || ''}
+      ${ed ? `<button type="button" class="btn-action mu-del" onclick="vmApagar('${jsq(gid)}','${jsq(id)}')">🗑️ Apagar</button>` : ''}</div>
+    <section class="sl-sec vm-sec"><dl>${linhas.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}${rod != null ? `<dt>KM rodados</dt><dd><b>${fmtKm(rod)} km</b></dd>` : ''}</dl></section>
+    <div class="mu-foot"><button type="button" class="btn-action" onclick="closeModal()">Fechar</button></div></div>`;
+  window.openModal(`${T.ico} ${T.um[0].toUpperCase() + T.um.slice(1)}`, 'Secretaria da Mulher · Veículo · diário de bordo', html);
+  window.anexosHidratar?.();
+};
+window.vmApagar = async function (gid, id) {
+  if (!confirm('Apagar esta saída do diário de bordo? Ela vai para a lixeira e pode ser restaurada.')) return;
+  const r = (S().subitems || []).find(x => String(x.id) === String(id)); // o registro como está no banco (sem os campos da tela)
+  try { await window.deleteDoc(window.doc(window.db, 'subitems', id), r ? {record: r} : {}); await window.loadData(); window.closeModal(); toast('🗑️ Saída enviada para a lixeira.', 'success'); desenhar(gid); }
+  catch (err) { toast(window.friendlyDbError?.(err) || err.message, 'error', 7000); }
+};
+
+// ════════════ PDF (timbre da Prefeitura; filtros aplicados no topo) ════════════
+const veiculoTxt = () => { const c = veiculoFrota(); return c ? [placaTxt(c.placa), c.modelo, c.cor].filter(Boolean).join(' · ') : ''; };
+window.vmPdf = gid => gerarVeiculoMulherPdf(filtrar(gid, saidas(gid)), {filtros: filtrosTxt(gid), veiculo: veiculoTxt(), nome: 'VEICULO-MULHER-DIARIO-DE-BORDO'});
+window.vmPdfUma = (gid, id) => { const r = saidas(gid).find(x => String(x.id) === String(id)); if (r) gerarVeiculoMulherPdf([r], {filtros: [`${TIPOS_VM[r._tipo].um[0].toUpperCase() + TIPOS_VM[r._tipo].um.slice(1)} de ${dataBrVm(dataVm(r, r._tipo))}: ${tituloVm(r, r._tipo)}`], veiculo: veiculoTxt(), nome: `VEICULO-MULHER-${TIPOS_VM[r._tipo].um}-${dataVm(r, r._tipo)}`}); };
+/** Para o PEPE do site: abre a tela já no tipo e período pedidos e, se pedir, gera o PDF. */
+window.vmAbrir = function ({tipo = 'tudo', per = 'tudo', pdf = false} = {}) {
+  const g = (S().secs || []).find(x => isVeiculo(x) && (S().isAdmin || window.userCanGroup?.(x, 'acesso')));
+  if (!g) return false;
+  st[g.id] = {tab: TIPOS_VM[tipo] ? tipo : 'tudo', per: per || 'tudo', q: ''};
+  window.openActivity(g.id);
+  if (pdf) setTimeout(() => window.vmPdf(g.id), 120);
+  return true;
+};
+void QUEM_VISITA;

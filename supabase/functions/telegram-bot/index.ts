@@ -14,12 +14,13 @@ import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, lerFormato, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
-import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite, pdfSegurosDoSite, pdfLeiteDoSite, pdfFichasDoSite, pdfCompletoDoSite} from './site.ts';
+import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite, pdfSegurosDoSite, pdfLeiteDoSite, pdfFichasDoSite, pdfCompletoDoSite, pdfVeiculoDoSite} from './site.ts';
 import {pedePlano, lerPedidoPlano, acharPlano, textoAnoSemPlano, filtrarPlano, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
 import {FL, interpretar, fichaPeloNome, ehContasDePredios, montarFichas, contasDosLocais} from './fichas.ts';
 import {perguntaDeTela, textoTela} from './telas.ts';
+import {pedeVeiculo, lerPedidoVeiculo, ehGrupoVeiculo, saidasVeiculo, filtrosVeiculo, textoVeiculo, cbVeiculo, lerCbVeiculo, type PedidoVeiculo} from './veiculo.ts';
 import {buscar, textoBusca, textoNaoAchei} from './busca.ts';
 import {ehPedidoGrafico, montarGrafico, legendaGrafico, nomeArquivoGrafico, type Forma} from './grafico.ts';
 import {gerarPdfGrafico} from './grafico-pdf.ts';
@@ -372,6 +373,8 @@ Ou escreva o pedido do seu jeito, por exemplo:
 
 🎯 <b>Plano anual</b>: escreva <i>plano anual</i>, <i>plano da mulher executados</i>, <i>plano de março</i>, <i>plano atrasados</i> ou <i>plano em pdf</i>. Quem vê tudo no site também pode pedir <i>pdf completo do plano</i>.
 
+🚐 <b>Veículo da Secretaria da Mulher</b> (diário de bordo): escreva <i>visitas domiciliares do veículo da mulher</i>, <i>viagens da secmulher de dezembro</i>, <i>cedências do carro da mulher</i> ou <i>diário de bordo em pdf</i>. Só para quem tem acesso à Secretaria da Mulher.
+
 🔐 <b>/vincular</b> liga este Telegram ao seu login do site: aí você pede tudo o que vê no site, e só isso.
 <b>/desvincular</b> desfaz a ligação.
 
@@ -408,6 +411,45 @@ async function enviarPdf(chat: string, bytes: Uint8Array, arquivo: string, capti
 }
 const b64bytes = (b64: string) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
 const cbPlano = (id: string, st: StatusPlano | null, fmt: FormatoPlano, mes: number | null) => `pa:${id}:${st ? STATUS[st].cod : '*'}:${fmt}:${mes || 0}`;
+
+// 🚐 Diário de bordo do veículo da Secretaria da Mulher (Ricardo, 23/12/2026): visitas domiciliares, viagens e cedência,
+// com km rodados. Só sai para o login ligado que tem o grupo no site (o mesmo acesso do site); o PDF é o do site.
+async function veiculoMulher(chat: string, msgId: number | null, dest: Rec, pedido: PedidoVeiculo) {
+  if (!dest.user_id) return send(chat, '🔐 O diário de bordo do veículo da Secretaria da Mulher aparece aqui quando este Telegram está ligado ao seu login do site e esse login tem acesso à Secretaria da Mulher.', {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]});
+  const meusG = await meus(dest), daMulher = meusG.filter(g => g.mulher);
+  const {data: ativs} = daMulher.length ? await db.from('atividades').select('id,name,extra_fields').in('id', daMulher.map(g => g.id)) : {data: []};
+  const grupo = (ativs || []).find(ehGrupoVeiculo);
+  if (!grupo) return send(chat, '🔒 O diário de bordo do veículo fica na Secretaria da Mulher, e o seu login não tem acesso a esse espaço no site. Peça acesso a quem administra o sistema.', MENU_KB);
+  const [{data: itens}, {data: subs}] = await Promise.all([
+    db.from('items').select('id,description,extra_fields').eq('atividade_id', grupo.id).limit(50),
+    db.from('subitems').select('*').eq('atividade_id', grupo.id).limit(5000),
+  ]);
+  const regs = saidasVeiculo(itens || [], subs || [], pedido);
+  const titulo = cut(`Veículo da Mulher · ${filtrosVeiculo(pedido).join(' · ')}`, 200);
+  const log = (fmt: string, linhas: number, status: string, detalhe: string | null) => db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo, periodo: pedido.per, formato: fmt, linhas, status, detalhe});
+  const kb = {inline_keyboard: [
+    [btn('📄 PDF', cbVeiculo(pedido.tipo, true, pedido.per)), btn('🧭 Tudo', cbVeiculo(null, false, pedido.per))],
+    [btn('🏠 Visitas', cbVeiculo('visita', false, pedido.per)), btn('🛣️ Viagens', cbVeiculo('viagem', false, pedido.per)), btn('🤝 Cedência', cbVeiculo('cedencia', false, pedido.per))],
+    [btn('📅 Este mês', cbVeiculo(pedido.tipo, false, 'mes')), btn('📅 Mês passado', cbVeiculo(pedido.tipo, false, 'mesp')), btn('📅 Todas', cbVeiculo(pedido.tipo, false, 'tudo'))],
+  ]};
+  if (!pedido.pdf) { await show(chat, msgId, textoVeiculo(regs, pedido), kb); await log('t', regs.length, 'enviado', null); return; }
+  try {
+    await tg('sendChatAction', {chat_id: chat, action: 'upload_document'});
+    // placa do carro (grupo da Frota "VEÍCULO DA MULHER"), quando o login também vê esse espaço
+    const frota = meusG.find(g => /veiculo da mulher/.test(norm(g.name)) && g.id !== grupo.id);
+    const {data: doc} = frota ? await db.from('items').select('extra_fields').eq('atividade_id', frota.id).limit(5) : {data: []};
+    const ef = (doc || []).map(d => { try { return (typeof d.extra_fields === 'string' ? JSON.parse(d.extra_fields || '{}') : d.extra_fields) || {}; } catch (_) { return {}; } }).find(e => e.PLACA);
+    const veiculo = ef ? [String(ef.PLACA).toUpperCase(), String(ef.MODELO || '').replace(/^[^/]*\//, ''), String(ef.COR || '').toLowerCase()].filter(Boolean).join(' · ') : '';
+    const mod = await codigoDoSite(SITE);
+    const pdf = mod ? await pdfVeiculoDoSite(mod, jsPDF, await brasao(), regs, {filtros: filtrosVeiculo(pedido), veiculo, nome: 'VEICULO-MULHER-DIARIO-DE-BORDO'}) : null;
+    if (!pdf) { await send(chat, '⚠️ Não consegui montar o PDF agora. Vai em texto, e você pode pedir o PDF de novo daqui a pouco.\n\n' + textoVeiculo(regs, pedido), kb); await log('p', regs.length, 'erro', 'PDF do site indisponível'); return; }
+    await enviarPdf(chat, pdf.bytes, pdf.nome || 'VEICULO-MULHER.pdf', `🚐 <b>Veículo da Secretaria da Mulher · diário de bordo</b>\n🔎 ${esc(filtrosVeiculo(pedido).join(' · '))}\n${regs.length} saída(s)`, kb);
+    await log('p', regs.length, 'enviado', null);
+  } catch (e) {
+    await send(chat, '⚠️ Não consegui mandar o PDF agora: ' + esc(String((e as Error)?.message || e).slice(0, 160)), kb);
+    await log('p', regs.length, 'erro', String((e as Error)?.message || e).slice(0, 300));
+  }
+}
 
 async function planoAnual(chat: string, msgId: number | null, dest: Rec, txt: string, pedido: PedidoPlano, planoId?: string) {
   if (!dest.user_id) return send(chat, '🔐 O plano anual aparece aqui quando este Telegram está ligado ao seu login do site, para eu mostrar só as secretarias que você vê lá.', {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]});
@@ -634,6 +676,7 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
       return passoPeriodo(chat, msgId, dest, st);
     }
     if (d === 'vinc') return destFixo ? send(chat, NO_SITE_LOGADO, MENU_KB) : vincular(chat, dest, st);
+    if (d.startsWith('vm:')) { const p = lerCbVeiculo(d); if (p) return veiculoMulher(chat, p.pdf ? null : msgId, dest, p); return; }
     if (d === 'pa') return planoAnual(chat, msgId, dest, '', {status: null, mes: null, atrasados: false, fmt: 't', ano: null});
     if (d.startsWith('pa:')) {
       const [, id, s, f, m] = d.split(':');
@@ -739,6 +782,8 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
   // "onde fica a auditoria?", "como uso o controle de extintores?": o mapa das telas (o mesmo do Pepe do site).
   const tela = !st.await && !esperaLancar ? perguntaDeTela(txt) : null;
   if (tela) return send(chat, textoTela(tela), MENU_KB);
+  // "visitas domiciliares do veículo da mulher", "viagens da secmulher em pdf": o diário de bordo do veículo (o mesmo do site).
+  if (!st.await && !esperaLancar && txt && !txt.startsWith('/') && pedeVeiculo(txt) && !ehPedidoDeLancamento(txt)) return veiculoMulher(chat, null, dest, lerPedidoVeiculo(txt));
   // "quero todas as informações cadastradas do mercado público": a ficha do local dito pelo nome (js/fichas-locais.js).
   if (!st.await && !esperaLancar && txt && !txt.startsWith('/') && FL.lerNome(txt) && !pedeAnexo(txt) && await tudoSobre(chat, dest, st, txt)) return;
   if (!st.await && ehPergunta(txt) && !pedeAnexo(txt) && !ehPedidoDeLancamento(txt)) return responderPergunta(chat, dest, st, txt);

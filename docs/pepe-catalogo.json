@@ -339,6 +339,21 @@
   "js/contas-filtros.js": [
    "tela:contasFiltros",
    "ajuda:contasFiltros"
+  ],
+  "js/veiculo-mulher.js": [
+   "tela:veiculomulher",
+   "ajuda:veiculomulher",
+   "relatorio"
+  ],
+  "js/veiculo-mulher-pdf.js": [
+   "tela:veiculomulher",
+   "ajuda:veiculomulher",
+   "relatorio"
+  ],
+  "js/veiculo-mulher-dados.js": [
+   "tela:veiculomulher",
+   "ajuda:veiculomulher",
+   "relatorio"
   ]
  },
  "provas": {
@@ -395,6 +410,13 @@
    "js/contas-relatorio.js::ccCompletoHtml",
    "supabase/functions/telegram-bot/relatorio.ts::montarCompleto",
    "supabase/functions/telegram-bot/site.ts::pdfCompletoDoSite"
+  ],
+  "veículo da Secretaria da Mulher (site e Telegram)": [
+   "js/pepe-telas.js::veiculomulher",
+   "js/ajuda-robo.js::veiculomulher",
+   "js/pepe-bot.js::pedeVeiculo",
+   "supabase/functions/telegram-bot/veiculo.ts::lerPedidoVeiculo",
+   "supabase/functions/telegram-bot/index.ts::veiculoMulher("
   ]
  }
 }
