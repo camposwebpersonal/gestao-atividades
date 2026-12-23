@@ -162,5 +162,5 @@
 /* Visão geral: resumo por tipo de conta no topo */
 .ccn-resumo-tipos .ccn-rt td.ok{color:#047857}.ccn-resumo-tipos .ccn-rt td.bad{color:#9f1239;font-weight:800}
 .ccn-rt-venc{margin:8px 2px 0;font-size:13.5px;color:#9f1239}
-#content .cs-hero-acts .cs-pdf-top{background:#9f1239;color:#ffffff;border:0}
-#content .cs-hero-acts .cs-pdf-top:hover,#content .cs-hero-acts .cs-pdf-top:focus-visible{background:#7f0f2e;color:#ffffff}
+#content .cs .cs-hero .cs-hero-acts .cs-pdf-top{background:#9f1239;color:#ffffff;border:0}
+#content .cs .cs-hero .cs-hero-acts .cs-pdf-top:hover,#content .cs .cs-hero .cs-hero-acts .cs-pdf-top:focus-visible{background:#7f0f2e;color:#ffffff}

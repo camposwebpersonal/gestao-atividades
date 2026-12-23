@@ -45,7 +45,7 @@ const conta = (id, local, mes, valor, pago, obs, extra = {}) => row({id, ativida
   const secs = await page.$$eval('.ccr-sec-head h3', h => h.map(x => x.textContent.replace(/^\S+\s*/, '')));
   // tudo com secretaria (pedido do Ricardo, 23/12/2026): o resumo sem cadastro fica na secretaria da categoria, marcado
   assert.deepEqual(secs, ['EDUCAÇÃO', 'UNIDADES DE SAÚDE']);
-  assert.match(await page.locator('.ccr-sec').first().locator('.ccr-sec-head small').textContent(), /SECRETARIA · ANO 2025 · TODOS OS TIPOS DE CONTA/);
+  assert.match(await page.locator('.ccr-sec').first().locator('.ccr-sec-head > div:first-child > small').textContent(), /SECRETARIA · ANO 2025 · TODOS OS TIPOS DE CONTA/);
   // no lugar das fichas soltas: resumo por tipo de conta e por secretaria
   assert.match(await page.textContent('.ccr-resumo'), /Resumo por tipo de conta.*Luz.*Resumo por secretaria.*EDUCAÇÃO.*Luz/s);
   // nome do cadastro vale (CRECHE BARTOLOMEU → CRECHE MUNICIPAL BARTOLOMEU) e o selo 🔗 aparece

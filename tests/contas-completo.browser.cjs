@@ -77,7 +77,7 @@ const conta = (id, local, mes, ano, tipo, valor, pago, venc) => row({id, ativida
   assert.ok(!(await page.textContent('.cmp')).includes('549,38'), 'fevereiro fica de fora com o mês de janeiro');
   await page.selectOption('#cc-filtro-mes', '');
   // grupo de unidades: escolher "USF" mostra todas as USF, cada uma separada com seus tipos de conta
-  const grupos = await page.$$eval('#cc-filtro-local optgroup:first-child option', o => o.map(x => x.value + '|' + x.textContent));
+  const grupos = await page.$$eval('#cc-filtro-local option[value^="f:"]', o => o.map(x => x.value + '|' + x.textContent));
   assert.ok(grupos.some(g => g.startsWith('f:USF|')), 'grupo das USF no filtro: ' + grupos.join(' ; '));
   await page.selectOption('#cc-filtro-local', 'f:USF');
   await page.waitForFunction(() => /Local:\s*USF \(todas as 2 unidades\)/.test(document.querySelector('.cmp-aplicados')?.textContent || ''));
