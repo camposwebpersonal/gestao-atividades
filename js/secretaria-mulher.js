@@ -42,7 +42,7 @@
       {k: 'Pessoa com deficiência', t: 'pills', o: SIM_NAO}, {k: 'Qual deficiência', t: 'text', se: ['Pessoa com deficiência', 'Sim']}]},
     {passo: '📞 Contato e endereço', campos: [
       {k: 'Telefone', t: 'text', mode: 'tel'}, {k: 'Contato de confiança', t: 'text', dica: 'nome e telefone de alguém para recado'},
-      {k: 'Endereço', t: 'text', full: true}, {k: 'Bairro / localidade', t: 'text'}, {k: 'Zona', t: 'pills', o: ['Urbana', 'Rural']}, {k: 'Ponto de referência', t: 'text'}]},
+      {k: 'Endereço', t: 'text', full: true}, {k: 'Bairro / localidade', t: 'bairro', rot: '📍 Bairro ou distrito *'}, {k: 'Zona', t: 'pills', o: ['Urbana', 'Rural']}, {k: 'Ponto de referência', t: 'text'}]},
     {passo: '🏠 Vida e família', campos: [
       {k: 'Ocupação / trabalho', t: 'text'}, {k: 'Renda familiar', t: 'select', o: ['Sem renda', 'Até 1 salário mínimo', '1 a 2 salários', '2 a 3 salários', 'Mais de 3 salários']},
       {k: 'Benefícios', t: 'multi', o: ['Bolsa Família', 'BPC', 'Auxílio municipal', 'Outro', 'Nenhum']},
@@ -75,10 +75,12 @@
     if (c.t === 'multi') { const set = new Set(arr(v)); return `<div class="mu-pills is-multi" role="group" aria-label="${esc(c.k)}" ${dk} data-t="multi">${c.o.map(o => `<label><input type="checkbox" value="${esc(o)}" ${set.has(o) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div>`; }
     if (c.t === 'select') return `<select id="${id}" ${dk}><option value="">—</option>${c.o.map(o => `<option ${String(v) === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
     if (c.t === 'textarea') return `<textarea id="${id}" ${dk} rows="3">${esc(v)}</textarea>`;
+    // 📍 bairro ou distrito: lista com busca e obrigatório (js/mulher-bairros.js, 23/12/2026)
+    if (c.t === 'bairro') return `<input id="${id}" ${dk} type="text" data-mb="1" data-mb-req="1" autocomplete="off" value="${esc(window.mbPadronizar?.(v) || v)}" placeholder="Toque e escolha o bairro, distrito ou povoado">`;
     return `<input id="${id}" ${dk} type="${c.t === 'date' ? 'date' : 'text'}" ${c.mode ? `inputmode="${c.mode}"` : ''} value="${esc(v)}" ${c.dica ? `placeholder="${esc(c.dica)}"` : ''}>`;
   }
   // grupo de opções (pílulas) não pode ficar dentro de <label> (HTML inválido e clique duplo): vira <div>
-  const field = (c, v) => { const tag = c.t === 'pills' || c.t === 'multi' ? 'div' : 'label'; return `<${tag} class="mu-f ${c.full || c.t === 'multi' || c.t === 'textarea' ? 'is-full' : ''}" ${c.se ? `data-se="${esc(c.se[0])}" data-se-v="${esc(c.se[1])}"` : ''}><span>${esc(c.k)}</span>${input(c, v)}</${tag}>`; };
+  const field = (c, v) => { const tag = c.t === 'pills' || c.t === 'multi' ? 'div' : 'label'; return `<${tag} class="mu-f ${c.full || c.t === 'multi' || c.t === 'textarea' ? 'is-full' : ''}" ${c.se ? `data-se="${esc(c.se[0])}" data-se-v="${esc(c.se[1])}"` : ''}><span>${esc(c.rot || c.k)}</span>${input(c, v)}</${tag}>`; };
   function collect(root) {
     const out = {};
     root.querySelectorAll('[data-mk]').forEach(el => {
@@ -192,7 +194,11 @@
   window.mulherSalvar = async function (gid, id) {
     const root = document.querySelector('#modal-ov .mu-form'), nome = document.getElementById('mu-nome').value.trim();
     if (nome.length < 3) { window.toast('Informe o nome completo.', 'error'); document.getElementById('mu-nome').focus(); return; }
-    const m = id ? (S().items || []).find(i => i.id === id) : null, campos = collect(root);
+    // 📍 bairro ou distrito: obrigatório na ficha nova; a ficha antiga sem bairro continua editável (fica para completar)
+    const m = id ? (S().items || []).find(i => i.id === id) : null;
+    if (m && !val(m, 'Bairro / localidade')) root.querySelector('input[data-mb]')?.removeAttribute('data-mb-req');
+    if (window.mbConferir && !window.mbConferir(root)) return;
+    const campos = collect(root);
     Object.keys(campos).forEach(k => { if (Array.isArray(campos[k]) ? !campos[k].length : campos[k] === '') delete campos[k]; });
     const base = m ? ef(m) : {};
     FICHA.flatMap(p => p.campos).forEach(c => { if (!(c.k in campos)) delete base[c.k]; });
@@ -308,7 +314,8 @@
   window.mulherOcorrencia = function (gid, mid, oid) {
     const m = (S().items || []).find(i => i.id === mid), o = oid ? (S().subitems || []).find(s => s.id === oid) : null;
     const html = `<form class="mu-form" onsubmit="return false">
-      <p class="mu-for">Para <b>${esc(m?.description || '')}</b></p>
+      <p class="mu-for">Para <b>${esc(m?.description || '')}</b>${m && val(m, 'Bairro / localidade') ? ` · 📍 ${esc(val(m, 'Bairro / localidade'))}` : ''}</p>
+      ${m && !val(m, 'Bairro / localidade') && window.mbCampoHtml ? `<div class="mu-f is-full mo-bairro">${window.mbCampoHtml({id: 'mo-bairro', req: true, dica: 'A ficha dela ainda está sem bairro: o que você escolher aqui também fica na ficha.'})}</div>` : ''}
       <label class="mu-f is-full"><span>Título *</span><input type="text" id="mo-tit" value="${esc(o?.description || '')}" placeholder="ex.: Atendimento psicossocial, Solicitação de medida protetiva…"></label>
       <div class="mu-grid">${OCORR.map(c => field(c, o ? val(o, c.k) : c.k === 'Data' ? hojeIso() : c.k === 'Profissional' ? (S().me?.display_name || '') : '')).join('')}
       <label class="mu-f is-full"><span>Relato / o que foi feito</span><textarea id="mo-rel" rows="4">${esc(o?.observacao || '')}</textarea></label></div>
@@ -320,12 +327,16 @@
     const root = document.querySelector('#modal-ov .mu-form'), campos = collect(root), tipo = campos.Tipo;
     const tit = document.getElementById('mo-tit').value.trim() || tipo;
     if (!tit) { window.toast('Dê um título ou escolha o tipo da ocorrência.', 'error'); return; }
+    if (window.mbConferir && !window.mbConferir(root)) return; // 📍 bairro da ficha (quando ainda faltava)
     Object.keys(campos).forEach(k => { if (campos[k] === '') delete campos[k]; });
     const o = oid ? (S().subitems || []).find(s => s.id === oid) : null, base = o ? ef(o) : {};
     OCORR.forEach(c => { if (!(c.k in campos)) delete base[c.k]; });
     const btn = document.getElementById('mo-salvar'); btn.disabled = true;
     try {
       const data = {description: tit, observacao: document.getElementById('mo-rel').value.trim(), extra_fields: {...base, ...campos}, updated_at: window.serverTimestamp()};
+      const novoBairro = window.mbPadronizar?.(document.getElementById('mo-bairro')?.value || '');
+      const mf = novoBairro ? (S().items || []).find(i => i.id === mid) : null;
+      if (mf) await window.updateDoc(window.doc(window.db, 'items', mid), {extra_fields: {...ef(mf), 'Bairro / localidade': novoBairro}, updated_at: window.serverTimestamp()});
       if (o) await window.updateDoc(window.doc(window.db, 'subitems', oid), data);
       else await window.addDoc(window.collection(window.db, 'subitems'), {...data, atividade_id: gid, item_id: mid, parent_type: 'item', parent_id: mid, order_num: (S().subitems || []).filter(s => s.item_id === mid).length, concluded: 0, created_at: window.serverTimestamp()});
       await window.loadData(); window.toast('🕊️ Ocorrência salva.', 'success'); window.openActivity(gid); window.mulherVer(gid, mid);

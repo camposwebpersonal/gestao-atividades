@@ -60,6 +60,9 @@ export function entender(texto, now = Date.now()) {
   }
   // Contas: "relatório das contas pagas e a pagar de Henrique Dias" vira o relatório de contas com o PDF no chat.
   const contas = CONTAS.test(n) && !!ac.contas && (forte || CONTA_SIT.test(n)) && !(alvo && alvo.tipo !== 'geral' && !forte);
+  // 📍 Cuidado por bairro da Secretaria da Mulher (23/12/2026): "atendimentos da mulher por bairro", "mapa do cuidado em pdf".
+  const mulherBairro = W.mbPepeLer?.(texto);
+  if (mulherBairro) return {texto, per, f, fmt: mulherBairro.pdf ? 'p' : fmt, alvo: null, contas: false, mulherBairro, palavras: palavrasChave(texto)};
   // 📊 Relatório completo (23/12/2026): "relatório completo das contas", "relatório geral das contas pagas e a pagar de 2025 da saúde".
   const completo = gruposCompleto().length ? W.contasCompleto.lerPedido(texto, hoje()) : null;
   if (completo) return {texto, per, f, fmt, alvo: null, contas: false, completo, palavras: palavrasChave(texto)};
@@ -250,6 +253,7 @@ function naoAchei(p) {
 export function responder(texto) {
   const p = entender(texto);
   if (!p) return null;
+  if (p.mulherBairro) return mulherBairroRel(p);
   if (p.completo) return completoRel(p);
   if (p.fichas) return fichasRel(p);
   if (p.contas) return contasRel(p);
@@ -510,6 +514,8 @@ export function click(btn, api) {
   if (a === 'pdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return pdf(k, g, api); }
   if (a === 'spdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return segurosPdf(k, api); }
   if (a === 'cpdf' || a === 'epdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return a === 'cpdf' ? contasPdf(k, g, api) : estoquePdf(g, api); }
+  if (a === 'mbpdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return mulherBairroPdf(k, api); }
+  if (a === 'mbabrir') { api.close(); setTimeout(() => { const p = pedidos.get(k); W.mbAbrirPeriodo?.(p?.q || {}, p?.per); }, 40); return; }
   if (a === 'cmppdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return completoPdf(k, api); }
   if (a === 'cmpabrir') { api.close(); setTimeout(() => { const p = pedidos.get(k); W.abrirControleContas?.(p?.gid); setTimeout(() => W.ccSetModo?.(p?.gid, 'completo'), 120); }, 40); return; }
   if (a === 'fipdf') { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1500); return fichasPdf(k, api); }
@@ -733,6 +739,25 @@ function leitePdf(gid, kind, anchor, api) {
 }
 /** 📊 Relatório completo (js/contas-completo.js): os controles de contas de prédios que o login abre. */
 export function gruposCompleto() { return W.contasCompleto ? gruposContas().filter(W.contasCompleto.ehControle) : []; }
+// 📍 Cuidado por bairro da Secretaria da Mulher (js/mulher-bairros.js): os números no chat e o PDF com o timbre aqui mesmo.
+function mulherBairroRel(p) {
+  const q = p.mulherBairro, d = W.mbPepeDados(q, p.per), r = d.r;
+  const k = guardar({mulherBairro: true, q, per: p.per, d});
+  const top = r.bairros.slice(0, 8);
+  const html = `<div class="ajr-res ajr-rel"><div class="ajr-res-head"><span class="ajr-res-ic" aria-hidden="true">📍</span><div><small>SECRETARIA DA MULHER · CUIDADO POR BAIRRO</small><h4>${esc(q.bairro || 'Todos os bairros e distritos')}</h4><p>${esc(d.filtros.join(' · '))}</p></div></div>
+    <p class="ajr-rel-frase">${esc(W.mbFrase?.(r) || '')}</p>
+    ${r.total ? `<div class="ajr-kpis">${kpiR(String(r.total), 'lançamentos', 'blue')}${kpiR(String(r.lugares), 'lugares', 'blue')}${kpiR(String(r.porTipo.bairro), 'na cidade', 'green')}${kpiR(String(r.sem), 'sem bairro', r.sem ? 'amber' : 'green')}</div>
+    <h5>🏆 Lugares com mais lançamentos</h5><ul class="ajr-rel-list">${top.map(b => `<li><span><b>${esc(b.nome)}</b><small>${esc(Object.entries(b.cats).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([c, n]) => `${c}: ${n}`).join(' · '))}</small></span><em>${b.total}</em></li>`).join('')}</ul>` : ''}
+    <div class="ajr-actions">${r.total ? `<button type="button" class="ajr-btn" data-rel="mbpdf" data-k="${k}">📄 PDF com o timbre</button>` : ''}<button type="button" class="ajr-btn soft" data-rel="mbabrir" data-k="${k}">🗺️ Abrir o mapa do cuidado</button></div>
+    <p class="ajr-small ajr-rel-dica">Dica: <b>“mulheres do bairro Centro”</b>, <b>“atendimentos da mulher por distrito este ano”</b>, <b>“mapa do cuidado em pdf”</b>.</p></div>`;
+  return r.total && p.fmt === 'p' ? {html, after: (card, api) => mulherBairroPdf(k, api)} : {html, after: null};
+}
+function mulherBairroPdf(k, api) {
+  const p = pedidos.get(k);
+  if (!p || !p.mulherBairro) return;
+  const nome = p.q.bairro ? 'MULHER-BAIRRO-' + p.q.bairro : 'MULHER-CUIDADO-POR-BAIRRO';
+  return entregar(api, 'cuidado por bairro', () => capturarCom(() => W.mbPdfLista(p.d.lista, {filtros: p.d.filtros, detalhe: !!p.q.bairro || p.d.lista.length <= 80, nome})), `<button type="button" class="ajr-btn" data-rel="mbpdf" data-k="${k}">🔁 Tentar de novo</button>`, 'na Secretaria da Mulher › 📍 Cuidado por bairro');
+}
 function completoRel(p) {
   const CC = W.contasCompleto, gs = gruposCompleto(), q = p.completo;
   const o = {secs: gs, gids: gs.map(g => g.id), items: S().items || [], subitems: S().subitems || [], contas: S().contas || [], hoje: hoje(), ano: q.ano, mes: q.mes, tipo: q.tipo, sit: q.sit, secBusca: q.secBusca};

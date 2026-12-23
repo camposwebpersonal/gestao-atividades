@@ -374,6 +374,21 @@
    "tela:mulherAtendimentos",
    "ajuda:mulherAtendimentos",
    "relatorio"
+  ],
+  "js/mulher-bairros.js": [
+   "tela:mulherbairros",
+   "ajuda:mulherbairros",
+   "relatorio"
+  ],
+  "js/mulher-bairros-pdf.js": [
+   "tela:mulherbairros",
+   "ajuda:mulherbairros",
+   "relatorio"
+  ],
+  "js/mulher-bairros-dados.js": [
+   "tela:mulherbairros",
+   "ajuda:mulherbairros",
+   "relatorio"
   ]
  },
  "provas": {
@@ -450,6 +465,14 @@
    "supabase/functions/telegram-bot/acoes.ts::lerPedidoAcoes",
    "supabase/functions/telegram-bot/index.ts::acoesMulher(",
    "supabase/functions/telegram-bot/site.ts::pdfAcoesDoSite"
+  ],
+  "cuidado por bairro da Secretaria da Mulher (site e Telegram)": [
+   "js/pepe-telas.js::mulherbairros",
+   "js/ajuda-robo.js::mulherbairros",
+   "js/ajuda-relatorio.js::mulherBairroRel",
+   "supabase/functions/telegram-bot/bairros.ts::lerPedidoBairrosTg",
+   "supabase/functions/telegram-bot/index.ts::bairrosMulher(",
+   "supabase/functions/telegram-bot/site.ts::pdfBairrosDoSite"
   ]
  }
 }

@@ -80,11 +80,11 @@ const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e ===
   assert.deepEqual(e['Quem fez a visita'], ['Psicóloga', 'Assistente social']);
   assert.equal(e['KM rodados'], '32');
   assert.equal(e['Ponto de referência'], 'Perto da praça');
-  assert.equal(e['Bairro / localidade'], 'centro');
+  assert.equal(e['Bairro / localidade'], 'Centro', 'a lista de bairros padroniza a grafia');
   await page.waitForSelector('.vm-card.vm-visita');
   assert.match(await txt(page, '.vm-card.vm-visita'), /MULHER FICTÍCIA DE TESTE.*Rua de Teste, 10.*ref\.: Perto da praça.*Psicóloga.*Assistente social.*32 km/);
   assert.match(await txt(page, '.vm-tabs'), /Tudo 2.*Visitas domiciliares 1/);
-  assert.match(await txt(page, '.vm-bairros'), /Por bairro ou distrito.*Bairro de Teste 1.*centro 1/);
+  assert.match(await txt(page, '.vm-bairros'), /Por bairro ou distrito.*Bairro de Teste 1.*Centro 1/);
   await page.click('.vm-ordem button:has-text("Por bairro")');
   await page.waitForSelector('.vm-bairro-tit');
   assert.equal(await page.locator('.vm-bairro-tit').count(), 2);

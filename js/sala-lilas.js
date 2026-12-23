@@ -61,7 +61,7 @@ const FICHA = [
     {k: 'Qual deficiência ou transtorno', t: 'multi', o: ['Física', 'Intelectual', 'Visual', 'Auditiva', 'Transtorno mental', 'Transtorno de comportamento', 'Outra'], se: ['Possui deficiência ou transtorno', 'Sim']},
   ]},
   {passo: 'Residência', ico: '🏠', campos: [
-    {k: 'Município de residência', t: 'text', padrao: 'Sertânia'}, {k: 'Bairro / localidade', t: 'text'},
+    {k: 'Município de residência', t: 'text', padrao: 'Sertânia'}, {k: 'Bairro / localidade', t: 'bairro', rot: '📍 Bairro ou distrito *'},
     {k: 'Endereço (rua e número)', t: 'text', full: true}, {k: 'Zona', t: 'pills', o: ['Urbana', 'Rural', 'Periurbana', 'Ignorado']},
     {k: 'Telefone', t: 'text', mode: 'tel'}, {k: 'Ponto de referência', t: 'text'},
   ]},
@@ -111,10 +111,12 @@ function input(c, v) {
   if (c.t === 'multi') { const set = new Set(arr(v)); return `<div class="mu-pills is-multi" role="group" aria-label="${esc(c.k)}" ${dk} data-t="multi">${c.o.map(o => `<label><input type="checkbox" value="${esc(o)}" ${set.has(o) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div>`; }
   if (c.t === 'select') return `<select id="${id}" ${dk}><option value="">—</option>${c.o.map(o => `<option ${String(v) === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   if (c.t === 'textarea') return `<textarea id="${id}" ${dk} rows="3" ${c.dica ? `placeholder="${esc(c.dica)}"` : ''}>${esc(v)}</textarea>`;
+  // 📍 bairro ou distrito: lista com busca e obrigatório (js/mulher-bairros.js, 23/12/2026)
+  if (c.t === 'bairro') return `<input id="${id}" ${dk} type="text" data-mb="1" data-mb-req="1" autocomplete="off" value="${esc(window.mbPadronizar?.(v) || v)}" placeholder="Toque e escolha o bairro, distrito ou povoado">`;
   const tipo = c.t === 'date' ? 'date' : c.t === 'time' ? 'time' : c.mode === 'tel' ? 'tel' : 'text';
   return `<input id="${id}" ${dk} type="${tipo}" ${c.mode && c.mode !== 'tel' ? `inputmode="${c.mode}"` : ''} value="${esc(v)}" ${c.dica ? `placeholder="${esc(c.dica)}"` : ''}>`;
 }
-const field = (c, v) => { const tag = c.t === 'pills' || c.t === 'multi' ? 'div' : 'label'; return `<${tag} class="mu-f ${c.full || c.t === 'multi' || c.t === 'textarea' || c.t === 'pills' && c.o.length > 4 ? 'is-full' : ''}" ${c.se ? `data-se="${esc(c.se[0])}" data-se-v="${esc(c.se[1])}"` : ''}><span>${esc(c.k)}</span>${input(c, v)}</${tag}>`; };
+const field = (c, v) => { const tag = c.t === 'pills' || c.t === 'multi' ? 'div' : 'label'; return `<${tag} class="mu-f ${c.full || c.t === 'multi' || c.t === 'textarea' || c.t === 'pills' && c.o.length > 4 ? 'is-full' : ''}" ${c.se ? `data-se="${esc(c.se[0])}" data-se-v="${esc(c.se[1])}"` : ''}><span>${esc(c.rot || c.k)}</span>${input(c, v)}</${tag}>`; };
 function collect(root) {
   const out = {};
   root.querySelectorAll('[data-mk]').forEach(el => {
@@ -335,6 +337,7 @@ window.slPasso = function (alvo, rel) {
 window.slSalvar = async function (gid, id) {
   const f = document.querySelector('.sl-form'), nome = document.getElementById('sl-nome')?.value.trim();
   if (!nome) { window.slPasso(1); document.getElementById('sl-nome')?.focus(); toast('Escreva o nome da pessoa atendida.', 'error'); return; }
+  if (window.mbConferir && !window.mbConferir(f)) return; // 📍 bairro ou distrito é obrigatório
   const n = id ? (S().items || []).find(i => i.id === id) : null;
   const base = n ? Object.fromEntries(Object.entries(ef(n)).filter(([k]) => k.startsWith('_'))) : {};
   const extra = {...base, ...limpar(collect(f))};

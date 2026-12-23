@@ -178,7 +178,7 @@ function campo(c, v, sugest, bairros = []) {
   if (c.t === 'textarea') return `<label class="mu-f is-full"><span>🎯 ${esc(c.k)}</span><textarea id="${id}" ${dk} rows="3" ${ph}>${esc(v)}</textarea></label>`;
   if (c.t === 'parceiros') return `<div class="mu-f is-full"><label for="${id}"><span>🤝 ${esc(c.k)} <i>(separe por vírgula)</i></span></label><input id="${id}" ${dk} type="text" autocomplete="off" value="${esc(v)}" ${ph}>
     ${sugest.length ? `<div class="ae-sug" role="group" aria-label="Parceiros que já apareceram">${sugest.slice(0, 12).map(p => `<button type="button" onclick="aeAddParceiro(this.textContent)">${esc(p)}</button>`).join('')}</div>` : ''}</div>`;
-  if (c.t === 'bairro') return `<label class="mu-f"><span>🏘️ ${esc(c.rot || c.k)} *</span><input id="${id}" ${dk} type="text" list="ae-bairros-l" autocomplete="off" required aria-required="true" value="${esc(v)}" ${ph}><datalist id="ae-bairros-l">${bairros.map(b => `<option value="${esc(b)}"></option>`).join('')}</datalist></label>`;
+  if (c.t === 'bairro') return `<label class="mu-f"><span>🏘️ ${esc(c.rot || c.k)} *</span><input id="${id}" ${dk} type="text" data-mb="1" data-mb-req="1" autocomplete="off" required aria-required="true" value="${esc(window.mbPadronizar?.(v) || v)}" ${ph}></label>`;
   const ico = {Data: '📅', Hora: '🕓', Local: '📍', 'Público-alvo': '👥'}[c.k] || '';
   return `<label class="mu-f ${c.full ? 'is-full' : ''}"><span>${ico} ${esc(c.k)}</span><input id="${id}" ${dk} type="${c.t === 'date' ? 'date' : c.t === 'time' ? 'time' : 'text'}" autocomplete="off" value="${esc(v)}" ${ph}></label>`;
 }

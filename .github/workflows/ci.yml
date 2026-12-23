@@ -102,6 +102,13 @@ jobs:
         run: |
           set -e
           for w in 360 390 1366; do timeout 180 env W=$w node tests/acoes-mulher.browser.cjs; done
+      - name: Bairro ou distrito na Secretaria da Mulher (tela nova, ainda sem travar a publicação)
+        continue-on-error: true
+        env:
+          LIBS: ${{ github.workspace }}/node_modules/
+        run: |
+          set -e
+          for w in 360 390 1366; do timeout 180 env W=$w node tests/mulher-bairros.browser.cjs; done
       - name: Prints das telas novas (para conferir)
         if: always()
         uses: actions/upload-artifact@v4
@@ -112,6 +119,7 @@ jobs:
             /tmp/plano-anual-*.png
             /tmp/mulher-home-*.png
             /tmp/mulher-acoes-*.png
+            /tmp/mulher-bairros-*.png
             /tmp/uv-home-*.png
           if-no-files-found: ignore
           retention-days: 3

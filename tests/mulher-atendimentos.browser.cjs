@@ -100,6 +100,7 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
   assert.equal(await page.inputValue('#ma-n-cpf'), '999.888.777-66');
   await page.fill('#ma-n-nasc', '2000-01-31');
   await page.fill('#ma-n-tel', '87 90000-0000');
+  await page.fill('#it-bairro', 'Henrique Dias'); // 📍 bairro ou distrito obrigatório (vai também para a ficha nova)
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('#modal-ov'))), [], 'contraste nova');
   await page.screenshot({path: os.tmpdir() + `/mulher-atend-nova-${W}.png`});
   await page.click('#modal-ov .modal-actions .btn-save');

@@ -491,6 +491,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/veiculo-mulher.css?v=1715fd48">
 <link rel="stylesheet" href="css/acoes-mulher.css?v=e30df8fa">
 <link rel="stylesheet" href="css/mulher-atendimentos-tela.css?v=025cf045">
+<link rel="stylesheet" href="css/mulher-bairros.css?v=0">
 <link rel="stylesheet" href="css/bulk-compact.css?v=1f397407">
 <link rel="stylesheet" href="css/image-viewer.css?v=b3b2bf04">
 <link rel="stylesheet" href="css/universo.css?v=81424f98">
@@ -619,6 +620,7 @@ import './js/sala-lilas.js?v=c3bfec4c';
 import './js/veiculo-mulher.js?v=5dd8415c';
 import './js/acoes-mulher.js?v=1126cfba';
 import './js/mulher-atendimentos-tela.js?v=42a15ac6';
+import './js/mulher-bairros.js?v=0';
 import './js/telegram-vincular.js?v=b79eb098';
 import {recordSecretary,secretaryIsFixed} from './js/record-context.js';
 import './js/field-labels.js?v=b924ccca';
@@ -2636,7 +2638,7 @@ window.openItemModal=function(id,secId,isSub,parentId,focusField){
    const parentChain=[];if(isSub){let p=parent;while(p){parentChain.unshift(p);p=p.parent_type==='subitem'?S.subitems.find(x=>x.id===p.parent_id):null;}if(parentItem&&!parentChain.includes(parentItem))parentChain.unshift(parentItem);}
    const secName=S.secretarias.find(x=>x.id===effectiveSecretary)?.name;
    window.setModalContext?.({name:it?.description||'',nameInput:'it-name',placeholder:isSub?'Novo sub-item':'Novo item',crumbs:[secName&&{icon:'🏛️',label:secName,kind:'sec'},sec&&{icon:'📁',label:sec.name,kind:'group'},...parentChain.filter(p=>p.id!==it?.id).map(p=>({icon:'↳',label:p.description,kind:'parent'}))]});}
-  window.mulherAtendDecorar?.(sec,it,isSub); // Secretaria da Mulher › Atendimentos: 1º campo = lista buscável das mulheres
+  window.mulherAtendDecorar?.(sec,it,isSub); window.mbDecorarModal?.(sec,it,isSub,parentId); // 📍 bairro ou distrito obrigatório (js/mulher-bairros.js) · Secretaria da Mulher › Atendimentos: 1º campo = lista buscável das mulheres
   if(id)loadImgs(col,id);
   if(focusField){
     setTimeout(()=>{
@@ -2651,6 +2653,7 @@ window.saveItem=async function(id,secId,isSub,parentId){
   const group=S.secs.find(s=>s.id===secId);
   if(!S.isAdmin&&!window.userCanGroup?.(group,'editar')){toast('Você não tem permissão para lançar neste grupo.','error');return;}
   if(!id&&!window.userCanCreateItems?.()){toast('Seu usuário não tem permissão para criar itens ou subitens.','error',7000);return;}
+  if(window.mbAntesSalvar&&await window.mbAntesSalvar(group,isSub,id)===false)return; // 📍 bairro ou distrito obrigatório na Secretaria da Mulher (antes de criar ficha nova)
   if(window.mulherAtendAntesSalvar&&await window.mulherAtendAntesSalvar(group,isSub,id)===false)return; // escolhe/cadastra a mulher atendida
   const name=document.getElementById('it-name')?.value.trim();
   if(!name){toast('Nome é obrigatório','error');return;}

@@ -200,6 +200,7 @@
       if (n.nasc) extra['Data de nascimento'] = n.nasc;
       if (cpf) extra.CPF = cpfFmt(cpf);
       if (String(n.tel || '').trim()) extra.Telefone = String(n.tel).trim();
+      const bairro = window.mbPadronizar?.(document.getElementById('it-bairro')?.value || ''); if (bairro) extra['Bairro / localidade'] = bairro; // 📍 o bairro do atendimento vai para a ficha nova
       try {
         const r = await window.addDoc(window.collection(window.db, 'items'), {atividade_id: cad.id, description: nome, observacao: '', extra_fields: extra, item_icon: '💜', item_color: '#7c3aed', order_num: mulheres().length, concluded: 0, created_at: window.serverTimestamp()});
         st.criada = r.id;
