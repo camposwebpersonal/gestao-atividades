@@ -38,7 +38,7 @@ const dia = n => { const d = new Date(Date.now() - 3 * 3600e3); d.setUTCDate(d.g
   await page.waitForSelector('.ae-hero');
   assert.equal(await page.locator('#content .group-cmdbar').count(), 0, 'não mostra a tela genérica de itens/subitens');
   assert.match(await txt(page, '.ae-hero'), /Ações e eventos.*3 ações e eventos: 1 próximo, 1 sem data definida e 1 já aconteceu\. O próximo é ENTREGA DE TESTE NA CAPITAL, em 5 dias/);
-  assert.match(await txt(page, '.ae-prox'), /faltam 5 dias.*ENTREGA DE TESTE NA CAPITAL.*às 16h.*Palácio de Teste.*Ver no mapa.*Adicionar o veículo/);
+  assert.match(await txt(page, '.ae-prox'), /faltam\s*5\s*dias.*ENTREGA DE TESTE NA CAPITAL.*às 16h.*Palácio de Teste.*Ver no mapa.*Adicionar o veículo/);
   assert.match(await txt(page, '.ae-tabs'), /Próximos 2.*Já aconteceram 1.*Todos 3/);
   assert.equal(await page.locator('.ae-card').count(), 2, 'aba Próximos: o próximo e o sem data');
   assert.match(await txt(page, '.ae-linha'), /ENTREGA DE TESTE NA CAPITAL.*em 5 dias.*16h.*Palácio de Teste.*Solenidade de teste.*Gestoras municipais.*Governo de Teste.*Secretaria de Teste.*Data a definir.*FORMAÇÃO DE TESTE.*data a definir/);
