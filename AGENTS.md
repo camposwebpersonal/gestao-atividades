@@ -247,6 +247,34 @@
   (intenção `acoes`), só para login ligado com o grupo no acesso. Testes: `tests/acoes-mulher.browser.cjs` (360, 390, 1366) e
   `tests/telegram-acoes.test.mjs`.
 
+## 📍 Bairro ou distrito obrigatório + Cuidado por bairro na Secretaria da Mulher (Ricardo, 23/12/2026)
+
+- Pedido: "todos os lançamentos da Secretaria da Mulher … o bairro é um campo obrigatório; se for distrito, no campo bairro vai o
+  distrito" e "no relatório tudo separado direitinho por bairros. Me surpreenda".
+- Uma fonte só, sem dependências: `js/mulher-bairros-dados.js` (site, PDF e Telegram). Lista oficial em `LUGARES`: 18 bairros da cidade,
+  os 4 distritos do IBGE (Albuquerque Né, Algodões, Henrique Dias, Rio da Barra), povoados (Caroalina, Cruzeiro do Nordeste, Galeão,
+  Moderna, Pernambuquinho, Várzea Velha, Waldemar Siqueira), Zona rural e Outro município. `canonBairro` padroniza a grafia ("cohab" →
+  "Vila da COHAB", "Distrito de Henrique Dias, Centro" → Henrique Dias, "Sítio X" → Zona rural, cidade de fora → Outro município) e
+  aceita lugar novo (fica com letras certinhas). Campo gravado em `extra_fields['Bairro / localidade']` (o mesmo da ficha e da Sala Lilás).
+- Campo (`js/mulher-bairros.js` + `css/mulher-bairros.css`): qualquer `<input data-mb>` vira lista com busca agrupada (popup fixo no body,
+  teclado ↑↓ Enter Esc) e padroniza ao sair; `data-mb-req` = obrigatório e `window.mbConferir(root)` avisa, marca e põe o foco (abre o passo
+  certo da Sala Lilás). Ligado na ficha (t:'bairro'), na ocorrência (quando a ficha ainda não tem bairro: grava na ficha), na Sala Lilás,
+  no Veículo e na janela genérica de TODOS os outros grupos da Mulher (`mbDecorarModal` em openItemModal; `mbAntesSalvar` em saveItem,
+  ANTES de mulherAtendAntesSalvar). Subitem herda o bairro do item de cima; atendimento puxa o da ficha da mulher escolhida (e a ficha nova
+  criada pelo atendimento já leva o bairro). Lançamento antigo sem bairro continua editável (fica âmbar). O levantamento da rede não pede.
+- Tela `window.renderMulherBairros` / `window.mbAbrir({bairro, pdf, completar})`: frase, filtros aplicados no topo, chips de período
+  (mês, mês passado, ano, ano passado, datas), região e tipo de lançamento, pulso, CONSTELAÇÃO (cidade no meio, distritos e povoados na
+  órbita, bolha ∝ lançamentos, respira com reduced-motion), ranking com barra empilhada por tipo, lista do lugar escolhido, "🧩 Completar
+  bairros" (sugestão pelo endereço só quando há certeza) e 📄 PDF. Cartão na Casa Lilás: `window.mbCasaLilasCard()`.
+- PDF `js/mulher-bairros-pdf.js` (`gerarMulherBairrosPdf`): timbre, filtros aplicados, aviso de sigilo, resumo por região e tipo, sem
+  bairro, e o detalhe de cada lugar. Ocorrência/atendimento contam no bairro da ficha ("bairro da ficha").
+- PEPE: tela `mulherbairros` (pepe-telas + ajuda-robo); frase lida por `lerPedidoBairros` (a mesma nos dois lados): site em
+  `js/ajuda-relatorio.js` (`mulherBairroRel`, PDF no chat) e Telegram em `supabase/functions/telegram-bot/bairros.ts` + `bairrosMulher` no
+  index.ts (só grupos da Mulher do login). PDF do Telegram = `pdfBairrosDoSite` (precisa de `js/mulher-bairros-pdf.js` no pacote do
+  tools/bot-pdf-site.mjs; enquanto não entrar, o bot manda o texto).
+- Dados antigos (23/12/2026): 27 grafias padronizadas ou preenchidas pelo endereço com certeza; o valor antigo fica em
+  `_bairro_original` e o motivo em `_bairro_por`. Testes: `tests/mulher-bairros.test.mjs` e `tests/mulher-bairros.browser.cjs` (360, 390, 1366).
+
 ## Comportamento dinâmico esperado
 
 - Aplicar lógica preventiva e contextual em toda manutenção deste projeto para
