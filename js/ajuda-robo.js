@@ -195,7 +195,12 @@
     veiculomulherPdf: () => !!W.vmAbrir?.({pdf: true}),
     veiculomulherRoteiro: () => !!W.vmAbrir?.({tipo: 'visita', roteiro: true}),
     acoesmulher: () => abrirGrupo(g => !!W.isAcoesMulherGroup?.(g)),
-    acoesmulherPdf: () => !!W.aeAbrir?.({aba: 'tudo', pdf: true})
+    acoesmulherPdf: () => !!W.aeAbrir?.({aba: 'tudo', pdf: true}),
+    mulherAtendimentos: () => abrirGrupo(g => !!W.isMulherAtendGroup?.(g)),
+    mulherAtendPsico: () => !!W.maAbrir?.({tipo: 'psicoterapia'}),
+    mulherAtendJuridica: () => !!W.maAbrir?.({tipo: 'juridica'}),
+    mulherAtendSocial: () => !!W.maAbrir?.({tipo: 'social'}),
+    mulherAtendPdf: () => !!W.maAbrir?.({pdf: true})
   });
   const searchSel = () => (mobile() ? '.global-search-mobile' : '#global-search-wrap');
   const menuSel = () => (mobile() ? '#sidebar-toggle' : '#sidebar-modules');
@@ -410,6 +415,15 @@
         'O próximo evento fica em destaque com a contagem regressiva, <b>🗺️ Ver no mapa</b> e <b>📅 Pôr na minha agenda</b> (o celular salva com lembrete um dia antes). Abaixo, a linha do tempo por mês; os que já passaram ficam em <b>✅ Já aconteceram</b>. As pílulas <b>📍 Por bairro</b> filtram por bairro ou distrito.',
         'O <b>📄 PDF</b> do topo sai com o timbre, os filtros aplicados e uma tabela por bairro. Aqui no chat ou no Telegram, peça: <i>próximos eventos da mulher</i> ou <i>ações e eventos da mulher em pdf</i>.'],
       a: [{l: '🌺 Abrir a agenda de eventos', go: GO.acoesmulher}, {l: '📄 PDF da agenda', go: GO.acoesmulherPdf}]},
+    {id: 'mulherAtendimentos', cat: 'Telas especiais', ic: '🗣️', t: 'Atendimentos da Secretaria da Mulher: Psicoterapia, Orientação jurídica e Acompanhamento social',
+      k: 'atendimento atendimentos mulher secmulher psicoterapia psicologa psicologo terapia sessao orientacao juridica advogada juridico direitos acompanhamento social assistente bairro bairros distrito distritos anamnese registrar lancar',
+      // Só para quem tem acesso ao grupo ATENDIMENTOS da Secretaria da Mulher (dados das mulheres atendidas).
+      pode: () => !!grupoCom(g => !!W.isMulherAtendGroup?.(g)),
+      p: ['Abra a <b>Secretaria da Mulher</b> e toque em <b>🗣️ ATENDIMENTOS</b>: aparecem três cards grandes, <b>🌱 Psicoterapia</b>, <b>⚖️ Orientação jurídica</b> e <b>🤝 Acompanhamento social</b>, cada um com quantos atendimentos tem.',
+        'Toque no card para ver só os atendimentos dele (toque de novo para ver todos). Para lançar, use <b>＋ Registrar</b> no card: escolha a mulher pela lista (nome, CPF ou data de nascimento; se ela ainda não tem ficha, <b>＋ Cadastrar nova mulher</b> ali mesmo), a data, o <b>bairro ou distrito</b> (obrigatório; vem sozinho da ficha dela) e as anotações. Dá para anexar PDF ou foto.',
+        '<b>📍 Por bairro ou distrito</b> mostra quantos atendimentos houve em cada lugar; toque num bairro para filtrar. Use também o <b>📅 Período</b> e a busca. O <b>📄 PDF</b> do topo sai com o timbre da Prefeitura e os filtros aplicados.',
+        'As fichas próprias de Psicoterapia e de Acompanhamento social entram assim que a equipe mandar os modelos. Aqui no chat ou no Telegram, peça: <i>atendimentos da mulher deste mês</i> ou <i>atendimentos da mulher em pdf</i>.'],
+      a: [{l: '🗣️ Abrir Atendimentos', go: GO.mulherAtendimentos}, {l: '🌱 Psicoterapia', go: GO.mulherAtendPsico}, {l: '⚖️ Orientação jurídica', go: GO.mulherAtendJuridica}, {l: '🤝 Acompanhamento social', go: GO.mulherAtendSocial}, {l: '📄 PDF dos atendimentos', go: GO.mulherAtendPdf}]},
     {id: 'extintores', cat: 'Telas especiais', ic: '🧯', t: 'Controle de Extintores: validade, recarga e relatório',
       k: 'extintor extintores validade recarga vencido vencidos vencer inspecao localizacao abc co2 bombeiro',
       pode: () => modVis('extintores'),
