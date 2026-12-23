@@ -79,7 +79,6 @@ const day = n => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA');
   assert.equal(await page.locator('.pa-card .pa-ano.is-vazio').count(), 2);
   assert.deepEqual(await audit('.uv-home'), []); assert.deepEqual(await over('.uv-home'), []);
   await page.screenshot({path: `/tmp/uv-home-${W}.png`, fullPage: true});
-  { const b = await page.locator('.uv-espacos').screenshot({type: 'jpeg', quality: 55}); console.log('SHOT uv-' + W + ' ' + b.toString('base64')); } // TEMP
   // atrasados sem o bloco "Precisa de atenção": abre a lista numa janela
   await page.click('.uv-gesto.is-atencao'); await page.waitForSelector('#modal-ov .uv-lista li.is-late');
   await page.evaluate(() => window.closeModal());
