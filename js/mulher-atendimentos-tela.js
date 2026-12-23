@@ -42,6 +42,8 @@ const BAIRRO_OUTROS = ['Bairro', 'Bairro / distrito', 'Bairro/distrito', 'Distri
 export const tipoDe = r => { const n = norm(val(r, CAMPO_TIPO)); return ORDEM_MA.find(t => norm(TIPOS_MA[t].nome) === n) || (/psico/.test(n) ? 'psicoterapia' : /jurid/.test(n) ? 'juridica' : /social/.test(n) ? 'social' : ''); };
 export const bairroDe = r => { for (const k of [CAMPO_BAIRRO, ...BAIRRO_OUTROS]) { const v = val(r, k).trim(); if (v) return v; } return ''; };
 const bairroChave = b => norm(b).replace(/^(bairro|distrito|sitio|povoado|vila)\s+(de |do |da )?/, '') || norm(b);
+/** Grafia padronizada do campo comum de bairro (js/mulher-bairros.js); sem ele, o texto como veio. */
+const padrao = b => (window.mbPadronizar && window.mbPadronizar(b)) || String(b || '').trim().replace(/\s+/g, ' ');
 const dataDe = r => String(r?.start_date || '').slice(0, 10) || String(r?.created_at || '').slice(0, 10);
 
 // ── dados ──
@@ -169,7 +171,7 @@ window.maEditar = (gid, id) => { const r = atendimentos(gid).find(x => String(x.
 function abrirForm(gid, tipo, r) {
   const g = groupOf(gid); if (!can(g)) { toast('Seu login só pode ver este espaço.', 'error'); return; }
   if (!r && window.userCanCreateItems?.() === false) { toast('Seu usuário não tem permissão para criar lançamentos.', 'error', 7000); return; }
-  const T = TIPOS_MA[tipo], bairros = bairrosConhecidos(gid);
+  const T = TIPOS_MA[tipo];
   const pill = t => `<label class="mat-pill mat-${t}"><input type="radio" name="mat-tipo" value="${t}" ${t === tipo ? 'checked' : ''} onchange="maTipoForm(this.value)"><span>${TIPOS_MA[t].ico} ${esc(TIPOS_MA[t].nome)}</span></label>`;
   const html = `<form class="mu-form mat-form" onsubmit="return false">
     <div class="mat-form-top" id="mat-form-top">${topoForm(tipo)}</div>
@@ -177,7 +179,7 @@ function abrirForm(gid, tipo, r) {
       <div class="form-group full" hidden><label for="it-name">Nome</label><input id="it-name" value="${esc(r?.description || '')}"></div>
       <div class="mu-f is-full"><span>Tipo de atendimento *</span><div class="mu-pills mat-pills" role="radiogroup" aria-label="Tipo de atendimento">${ORDEM_MA.map(pill).join('')}</div></div>
       <label class="mu-f"><span>Data do atendimento *</span><input type="date" id="mat-data" value="${esc(r ? dataDe(r) : hojeIso())}"></label>
-      <label class="mu-f"><span>Bairro ou distrito *</span><input type="text" id="mat-bairro" list="mat-bairros" autocomplete="off" value="${esc(r ? bairroDe(r) : '')}" placeholder="ex.: Centro, Rio da Barra…"><datalist id="mat-bairros">${bairros.map(b => `<option value="${esc(b)}"></option>`).join('')}</datalist></label>
+      <label class="mu-f"><span>Bairro ou distrito *</span><input type="text" id="mat-bairro" data-mb="1" data-mb-req="1" aria-required="true" autocomplete="off" value="${esc(r ? bairroDe(r) : '')}" placeholder="ex.: Centro, Rio da Barra…"></label>
       <label class="mu-f is-full"><span>Anotações do atendimento</span><textarea id="mat-obs" rows="4" placeholder="O que foi tratado, combinados e próximos passos">${esc(r?.observacao || '')}</textarea></label>
     </div>
     <div class="mu-f is-full mat-anexo">${window.anexoFormHtml?.('item', r, gid) || ''}</div>
@@ -201,7 +203,7 @@ function preencherBairro() {
   const inp = document.getElementById('mat-bairro'), id = document.getElementById('ma-id')?.value;
   if (!inp || inp.value.trim() || !id) return;
   const f = (S().items || []).find(i => i.id === id), b = bairroDe(f);
-  if (b) { inp.value = b; inp.title = 'Veio da ficha dela em Mulheres cadastradas'; }
+  if (b) { inp.value = padrao(b); inp.title = 'Veio da ficha dela em Mulheres cadastradas'; }
 }
 window.maSalvar = async function (gid, id) {
   const g = groupOf(gid), btn = document.getElementById('mat-salvar'); if (!g || !btn) return;
@@ -212,8 +214,11 @@ window.maSalvar = async function (gid, id) {
   preencherBairro();
   let bairro = String(document.getElementById('mat-bairro')?.value || '').trim().replace(/\s+/g, ' ');
   if (!bairro) { toast('Informe o bairro ou o distrito onde ela mora. É obrigatório.', 'error', 6000); document.getElementById('mat-bairro')?.focus(); return; }
-  // o mesmo bairro escrito de outro jeito vira o nome que já existe (Centro = centro = CENTRO)
-  const igual = bairrosConhecidos(gid).find(b => bairroChave(b) === bairroChave(bairro)); if (igual) bairro = igual;
+  // grafia padronizada pela lista comum de bairros e distritos (Centro = centro = CENTRO)
+  if (window.mbPadronizar) bairro = padrao(bairro);
+  else { const igual = bairrosConhecidos(gid).find(b => bairroChave(b) === bairroChave(bairro)); if (igual) bairro = igual; }
+  if (!bairro) { toast('Informe o bairro ou o distrito onde ela mora. É obrigatório.', 'error', 6000); document.getElementById('mat-bairro')?.focus(); return; }
+  document.getElementById('mat-bairro').value = bairro;
   // escolhe a mulher (ou cria a ficha nova) só depois de tudo conferido
   if (window.mulherAtendAntesSalvar && await window.mulherAtendAntesSalvar(g, false, id) === false) return;
   const nome = String(document.getElementById('it-name')?.value || '').trim();

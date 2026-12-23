@@ -39,7 +39,7 @@ const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e ===
   assert.match(await txt(page, '.mat-hero'), /Atendimentos/);
   assert.equal(await page.locator('.mat-porta').count(), 3, 'três cards');
   assert.match(await txt(page, '.mat-portas'), /Psicoterapia.*1.*Orientação jurídica.*0.*Acompanhamento social.*0/);
-  assert.match(await txt(page, '.mat-card'), /DEZ.*10.*Psicoterapia.*CICLANA DE TESTE.*Primeira escuta.*RIO DA BARRA/);
+  assert.match(await txt(page, '.mat-card'), /DEZ.*10.*Psicoterapia.*CICLANA DE TESTE.*Primeira escuta.*RIO DA BARRA/i);
   await audit(page, '#content', 'tela de atendimentos');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'nada vaza para o lado');
   await page.screenshot({path: os.tmpdir() + `/mulher-atend-tela-${W}.png`, fullPage: true});
@@ -53,7 +53,7 @@ const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e ===
   await page.waitForTimeout(80);
   await page.press('#ma-busca', 'Enter');
   await page.waitForSelector('#ma-escolhida:not([hidden])');
-  await page.waitForFunction(() => document.getElementById('mat-bairro').value === 'CENTRO');
+  await page.waitForFunction(() => /^centro$/i.test(document.getElementById('mat-bairro').value));
   await page.fill('#mat-obs', 'Orientação sobre medida protetiva.');
   await audit(page, '#modal-ov', 'formulário');
   await page.screenshot({path: os.tmpdir() + `/mulher-atend-tela-form-${W}.png`});
@@ -61,7 +61,7 @@ const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e ===
   await page.waitForFunction(() => window.S.items.filter(i => i.atividade_id === 'mu-at').length === 2);
   const j = (await atend()).find(i => i.description === 'FULANA DAS FLORES TESTE');
   assert.equal(ef(j)['Tipo de atendimento'], 'Orientação jurídica');
-  assert.equal(ef(j)['Bairro / localidade'], 'CENTRO');
+  assert.match(ef(j)['Bairro / localidade'], /^centro$/i);
   assert.equal(ef(j)._mulher_id, 'mw1');
   assert.equal(Number(j.concluded), 1);
   assert.equal(j.start_date, hoje);
@@ -79,17 +79,18 @@ const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e ===
   await page.waitForTimeout(300);
   assert.equal((await atend()).length, 2, 'sem bairro não salva');
   await page.fill('#mat-bairro', '  centro ');
+  await page.press('#mat-bairro', 'Escape'); // fecha a lista de bairros antes de salvar
   await page.click('#mat-salvar');
   await page.waitForFunction(() => window.S.items.filter(i => i.atividade_id === 'mu-at').length === 3);
   const b = (await atend()).find(i => i.description === 'BELTRANA DO EXEMPLO');
-  assert.equal(ef(b)['Bairro / localidade'], 'CENTRO');
+  assert.match(ef(b)['Bairro / localidade'], /^centro$/i, 'mesma grafia do lugar');
   assert.equal(ef(b)['Tipo de atendimento'], 'Psicoterapia');
-  assert.equal(ef(await page.evaluate(() => window.S.items.find(i => i.id === 'mw2')))['Bairro / localidade'], 'CENTRO', 'ficha sem bairro ganha o bairro');
+  assert.match(ef(await page.evaluate(() => window.S.items.find(i => i.id === 'mw2')))['Bairro / localidade'], /^centro$/i, 'ficha sem bairro ganha o bairro');
 
   // 📍 por bairro e cards como filtro
   await page.waitForSelector('.mat-bairros');
-  assert.match(await txt(page, '.mat-bairros'), /CENTRO\s*2.*RIO DA BARRA\s*1/);
-  await page.click('.mat-bairro:has-text("CENTRO")');
+  assert.match(await txt(page, '.mat-bairros'), /centro\s*2.*rio da barra\s*1/i);
+  await page.click('.mat-bairros .mat-bairro >> nth=0');
   await page.waitForFunction(() => document.querySelectorAll('.mat-card').length === 2);
   await page.click('.mat-porta.mat-psicoterapia .mat-porta-main');
   await page.waitForFunction(() => document.querySelectorAll('.mat-card').length === 1);
@@ -110,7 +111,7 @@ const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e ===
   // ver um atendimento
   await page.click('.mat-card.mat-juridica .mat-card-main');
   await page.waitForSelector('.mat-ver');
-  assert.match(await txt(page, '.mat-ver'), /Orientação jurídica.*FULANA DAS FLORES TESTE.*CENTRO.*medida protetiva/);
+  assert.match(await txt(page, '.mat-ver'), /Orientação jurídica.*FULANA DAS FLORES TESTE.*centro.*medida protetiva/i);
   await audit(page, '#modal-ov', 'ver atendimento');
   await page.evaluate(() => window.closeModal());
 
