@@ -24,17 +24,17 @@
 <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"></noscript>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="js/ordenacao-visual.js?v=92387ef1"></script>
-<script src="js/controle-contas.js?v=3dfa1015"></script>
-<script src="js/contas-facil.js?v=114f4afa"></script>
+<script src="js/controle-contas.js?v=ba4386cd"></script>
+<script src="js/contas-facil.js?v=1401725b"></script>
 <script src="js/regiao-local.js?v=8ea5d073"></script>
-<script src="js/contas-simples.js?v=43ff2163"></script>
+<script src="js/contas-simples.js?v=43cf0044"></script>
 <script src="js/anexos.js?v=ea0eac64"></script>
 <script src="js/controle-multas.js?v=858ee253"></script>
 <script src="js/leite-dados.js?v=4f44dcc6"></script>
 <script src="js/controle-leite.js?v=9974a627"></script>
 <script src="js/pdf-layout.js?v=1bbcee81"></script>
 <script src="js/cadastro-links.js?v=d38efab6"></script>
-<script src="js/contas-relatorio.js?v=7dfb35b8"></script>
+<script src="js/contas-relatorio.js?v=9561eaa5"></script>
 <script src="js/vendor/qrcode.js?v=2b135d3d"></script>
 <script src="js/blocos.js?v=201e8162"></script>
 <script src="js/universo.js?v=222fa522"></script>
@@ -47,6 +47,7 @@
 <script src="js/pepe-palavras.js"></script>
 <script src="js/fichas-locais.js"></script>
 <script src="js/contas-completo.js"></script>
+<script src="js/contas-filtros.js"></script>
 <script src="js/controle-distribuicao.js?v=e42eda0c"></script>
 <script src="js/controle-estoque.js?v=1cce0a85"></script>
 <style>
@@ -1012,7 +1013,7 @@ window.workspaceFromHash=workspaceFromHash;
 // ── PWA SERVICE WORKER ──
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=40130920';
+    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=876833bc';
     navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{
       // Sem internet a atualização falha: tenta de novo em silêncio quando a rede voltar.
       const atualizar=()=>{if(navigator.onLine===false)return;registration.update().catch(e=>console.info('SW: atualização fica para quando a internet voltar.',e?.message||e));};
@@ -5319,9 +5320,9 @@ window.importarContatosExpocose52=async function(){
 </script>
 <script src="js/pdf-guardado.js?v=d9253832" defer></script>
 <script src="js/pdf-viewer.js?v=a1c0bb69" defer></script>
-<script src="js/pepe-telas.js?v=60b913af" defer></script>
-<script src="js/ajuda-robo.js?v=9d514e37" defer></script>
-<script type="module" src="js/ajuda-relatorio.js?v=bf209086"></script>
+<script src="js/pepe-telas.js?v=83a217b2" defer></script>
+<script src="js/ajuda-robo.js?v=9d53fb97" defer></script>
+<script type="module" src="js/ajuda-relatorio.js?v=31e90049"></script>
 <script type="module" src="js/pepe-bot.js?v=67837f71"></script>
 <script src="js/offline-aviso.js?v=55cea2e1" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>

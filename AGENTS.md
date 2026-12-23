@@ -961,6 +961,21 @@ Antes de entregar qualquer tela, relatório, PDF ou site (aqui, no sistema da PB
 - Secretaria = "Unidade Vinculada" do cadastro (ou do registro do controle); sem ela, a categoria. Ano = do mês de referência (`mes_ano`), sem ele o do vencimento; padrão = ano de hoje. Filtros: ano, secretaria, tipo, situação (pagas/a pagar/vencidas); no Pepe também prédio ou lugar pelo nome. Topo do PDF mostra "Filtros aplicados".
 - Pepe: "relatório completo das contas", "relatório geral das contas pagas e a pagar de 2025 da saúde em PDF". "Contas pagas e a pagar de Henrique Dias" (lugar dito, sem completo/geral) continua no relatório de contas de sempre. Testes: `tests/contas-completo.test.mjs` e `tests/contas-completo.browser.cjs` (390 e 1366).
 
+
+### 🧭 Organização extrema em TODO o Controle de contas (Ricardo, 23/12/2026 — regra permanente)
+"tem que ser organizado organizado organizado": vale para **todas as telas e todos os relatórios/PDFs** do Controle de contas.
+- **Coluna Tipo de conta sempre** (água, luz, telefone, aluguel…), na tela e no PDF. O Relatório por secretaria não escolhe mais "Luz" sozinho: abre com todos os tipos.
+- **Ano, secretaria e local nos cabeçalhos**: título e subtítulo do PDF ("Filtros aplicados: …" com os nomes da barra), faixa de cada secretaria
+  *dentro do cabeçalho da tabela* (repete em toda página) e "Continuação · LOCAL: …" quando um local vira a página.
+- **📄 PDF no topo** de todas as abas (`.ccn-pdf-top`, vermelho, ao lado do ＋ Lançar conta) e no Início simples (`.cs-pdf-top`).
+- **Filtros de tudo, uma barra só** (`js/contas-filtros.js` → `window.ccFiltros`): ano (abre no atual ou no último com conta), mês, De/Até (pelo vencimento),
+  secretaria, **local ou grupo de unidades** (`f:USF` = todas as USF, cada uma separada com seus tipos; grupos = `contasCompleto.familias`), tipo e situação
+  (pagas / a pagar / vencidas). Toda aba lê `ccFiltros.ler(secId)` / `extra(secId)`; o PDF de cada aba sai com os mesmos filtros.
+- **Nada de fichas soltas no topo**: Visão geral, Relatório por secretaria e Relatório completo abrem com o **Resumo por tipo de conta** (e por secretaria).
+- Secretaria de cada local = `contasCompleto.predioDe` (Unidade Vinculada do cadastro, senão a categoria) em todas as telas; o antigo bloco
+  "CONTAS SEM ESTABELECIMENTO CADASTRADO" acabou (o resumo sem cadastro fica na secretaria, com a etiqueta "resumo · ainda sem cadastro").
+- Pepe (site e Telegram) entende mês ("relatório completo das contas de março") e grupo pelo nome ("das USF").
+
 ## Banco de palavras e intérprete do Pepe (Ricardo, 17/12/2026)
 > "Esse banco de dados de palavras não deve ativar somente a busca de um lugar, deve ativar qualquer comando … o Pepe vai interpretar o que a pessoa quer."
 - `js/pepe-palavras.js` › `interpretar(frase)` roda antes de qualquer regra, no site (`reply` em `js/ajuda-robo.js`) e no Telegram (`aoReceber`): tira saudação e rodeios, corrige erro de digitação das palavras de comando e troca o jeito de falar pelo comando que o Pepe já conhece ("o que falta pagar" → "a pagar", "pra imprimir" → "em pdf", "contas da Celpe" → "contas de luz").

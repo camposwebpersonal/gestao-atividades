@@ -48,24 +48,51 @@
     return '';
   };
 
-  /** Monta o relatório. o = {secs, items, subitems, contas, gids?, ano?, sec?, secBusca?, tipo?, sit?, hoje?('AAAA-MM-DD')}. */
+  /** Ficha de um prédio/lugar do controle: nome oficial, secretaria e identificação (a mesma em todas as telas e no Pepe). */
+  function predioDe(l, cat, items) {
+    const cad = W.cadastroLinks?.cad?.(l) || items?.get?.(ef(l).cadastro_id) || null;
+    const nome = String((W.cadastroLinks?.cad?.(l) ? l.description : cad?.description) || l.description || 'Local').replace(/\s+/g, ' ').trim();
+    const sec = (campo([cad, l], 'UNIDADE VINCULADA', 'SECRETARIA') || cat?.description || 'SEM SECRETARIA').toUpperCase().replace(/\s+/g, ' ').trim();
+    return {id: l.id, nome, sec, cat: cat?.description || '', resumo: !cad,
+      contrato: campo([cad, l], 'CONTA CONTRATO'), relogio: campo([cad, l], 'RELOGIO'), matricula: campo([cad, l], 'MATRICULA'),
+      lugar: campo([cad, l], 'DISTRITO', 'POVOADO', 'LOCALIDADE', 'REGIAO')};
+  }
+  // ── grupos de unidades (pedido do Ricardo, 23/12/2026): "se eu quiser filtrar somente as USF, mostra todas as USF, cada uma
+  //    separadinha com seus tipos de conta". Grupo = primeira palavra do nome repetida em 2+ locais (USF, ESCOLA, POÇO, SÍTIO…);
+  //    palavras genéricas (POSTO, CASA, CENTRO…) levam a palavra seguinte junto ("POSTO DE SAÚDE", "CENTRO DE…").
+  const LIGA = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'D']);
+  const GENERICA = new Set(['POSTO', 'CASA', 'CENTRO', 'GRUPO', 'PREDIO', 'RUA', 'PRACA', 'SALA', 'OUTROS', 'DISTRITO', 'NUCLEO', 'UNIDADE', 'UNIDADES', 'SECRETARIA', 'CONSELHO', 'CENTRAL', 'ARQUIVO', 'DEPOSITO', 'MERCADO', 'FAZENDA']);
+  const familiaDe = nome => {
+    const pals = String(nome || '').replace(/[-–/(),.]+/g, ' ').split(/\s+/).filter(Boolean);
+    if (!pals.length) return null;
+    const sig = pals.map((w, i) => ({w, i})).filter(x => !LIGA.has(norm(x.w)));
+    if (!sig.length || /^\d/.test(sig[0].w)) return null;
+    const ate = GENERICA.has(norm(sig[0].w)) && sig[1] ? sig[1].i : sig[0].i;
+    const rot = pals.slice(0, ate + 1).join(' ');
+    return {key: norm(rot), rot};
+  };
+  /** Grupos com 2+ unidades: [{key, rot, ids, nomes}] (ordem alfabética). */
+  function familias(lista) {
+    const m = new Map();
+    for (const p of lista || []) { const f = familiaDe(p.nome); if (!f) continue; const g = m.get(f.key) || m.set(f.key, {key: f.key, rot: f.rot.toUpperCase(), ids: [], nomes: []}).get(f.key); g.ids.push(p.id); g.nomes.push(p.nome); }
+    return [...m.values()].filter(g => g.ids.length >= 2).sort((a, b) => a.rot.localeCompare(b.rot, 'pt-BR'));
+  }
+  const dataRef = (c, am) => String(cv(c, 'data_vencimento') || cv(c, 'data_pagamento') || '').slice(0, 10) || (am ? `${am.ano}-${pad(am.mes + 1)}-01` : '');
+
+  /** Monta o relatório. o = {secs, items, subitems, contas, gids?, ano?, mes?(1-12), de?, ate?('AAAA-MM-DD'), sec?, secBusca?,
+   *  local?('' | id do prédio | 'f:GRUPO'), tipo?, sit?, hoje?('AAAA-MM-DD')}. */
   function dados(o = {}) {
     const hoje = String(o.hoje || isoHoje()).slice(0, 10), anoAtual = hoje.slice(0, 4);
     const gids = new Set(o.gids || (o.secs || []).filter(ehControle).map(g => g.id));
     const items = new Map((o.items || []).map(i => [i.id, i]));
     const cats = new Map((o.items || []).filter(i => gids.has(i.atividade_id)).map(i => [i.id, i]));
-    const ligado = l => W.cadastroLinks?.cad?.(l);
     // ── prédios / lugares (todos, mesmo sem conta) ──
     const predios = new Map();
     for (const l of (o.subitems || [])) {
       const cat = cats.get(l.item_id); if (!cat || l.parent_type === 'subitem') continue;
-      const cad = ligado(l) || items.get(ef(l).cadastro_id) || null;
-      const nome = String((ligado(l) ? l.description : cad?.description) || l.description || 'Local').replace(/\s+/g, ' ').trim();
-      const sec = (campo([cad, l], 'UNIDADE VINCULADA', 'SECRETARIA') || cat.description || 'SEM SECRETARIA').toUpperCase().replace(/\s+/g, ' ').trim();
-      predios.set(l.id, {id: l.id, nome, sec, cat: cat.description || '', resumo: !cad,
-        contrato: campo([cad, l], 'CONTA CONTRATO'), relogio: campo([cad, l], 'RELOGIO'), matricula: campo([cad, l], 'MATRICULA'),
-        lugar: campo([cad, l], 'DISTRITO', 'POVOADO', 'LOCALIDADE', 'REGIAO')});
+      predios.set(l.id, predioDe(l, cat, items));
     }
+    const grupos = familias([...predios.values()]);
     const secNomes = [...new Set([...predios.values()].map(p => p.sec))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     // secretaria dita pelo nome ("contas da saúde"): a que contém as palavras ditas
     let sec = o.sec && secNomes.includes(String(o.sec).toUpperCase()) ? String(o.sec).toUpperCase() : '';
@@ -83,11 +110,20 @@
       const ids = new Set([...predios.values()].filter(casa).map(p => p.id));
       if (ids.size) { busca = String(o.busca || secNaoAchada).trim(); doPredio = ids; secNaoAchada = ''; }
     }
+    // local escolhido no filtro: um prédio, ou um grupo inteiro ("f:USF" = todas as USF, cada uma separada)
+    let local = '', localRot = '', grupo = null;
+    const lv = String(o.local || '');
+    if (lv.startsWith('f:')) { grupo = grupos.find(g => g.key === norm(lv.slice(2))) || null; if (grupo) { local = 'f:' + grupo.key; localRot = `${grupo.rot} (todas as ${grupo.ids.length} unidades)`; } }
+    else if (lv && predios.has(lv)) { local = lv; localRot = predios.get(lv).nome; }
+    if (local) { const ids = grupo ? new Set(grupo.ids) : new Set([lv]); doPredio = doPredio ? new Set([...doPredio].filter(x => ids.has(x))) : ids; }
     // ── contas do controle, por ano ──
     const todas = (o.contas || []).filter(c => gids.has(c.atividade_id) && predios.has(String(cv(c, 'subitem_id'))));
     const anos = [...new Set([anoAtual, ...todas.map(c => anoMes(c)?.ano).filter(Boolean)])].sort((a, b) => b.localeCompare(a));
-    const ano = /^\d{4}$/.test(String(o.ano || '')) ? String(o.ano) : anoAtual;
-    const doAno = todas.filter(c => anoMes(c)?.ano === ano);
+    const de = /^\d{4}-\d{2}-\d{2}$/.test(String(o.de || '')) ? String(o.de) : '', ate = /^\d{4}-\d{2}-\d{2}$/.test(String(o.ate || '')) ? String(o.ate) : '';
+    const ano = /^\d{4}$/.test(String(o.ano || '')) ? String(o.ano) : (de || ate).slice(0, 4) || anoAtual;
+    const mes = Number(o.mes) >= 1 && Number(o.mes) <= 12 ? Number(o.mes) : 0;
+    const doAno = todas.filter(c => { const am = anoMes(c); if (am?.ano !== ano) return false; if (mes && am.mes !== mes - 1) return false;
+      if (de || ate) { const r = dataRef(c, am); if ((de && r < de) || (ate && r > ate)) return false; } return true; });
     const tipos = [...new Set(doAno.map(c => String(cv(c, 'tipo') || 'Outros')))].sort(ordTipo);
     const tipo = o.tipo && tipos.some(t => norm(t) === norm(o.tipo)) ? tipos.find(t => norm(t) === norm(o.tipo)) : (o.tipo ? String(o.tipo) : '');
     const sit = SIT[o.sit] ? o.sit : '';
@@ -109,8 +145,8 @@
     const tot = linhas.reduce(soma, zero());
     // 2 · por tipo
     const porTipoM = new Map();
-    for (const x of linhas) soma(porTipoM.get(x.tipo) || porTipoM.set(x.tipo, {tipo: x.tipo, ...zero()}).get(x.tipo), x);
-    const porTipo = [...porTipoM.values()].sort((a, b) => ordTipo(a.tipo, b.tipo));
+    for (const x of linhas) { const g = porTipoM.get(x.tipo) || porTipoM.set(x.tipo, {tipo: x.tipo, ...zero(), pr: new Set()}).get(x.tipo); soma(g, x); g.pr.add(x.p.id); }
+    const porTipo = [...porTipoM.values()].sort((a, b) => ordTipo(a.tipo, b.tipo)).map(({pr, ...g}) => ({...g, nPredios: pr.size}));
     // 3 · mês a mês
     const porMes = MES3.map((m, i) => ({mes: i, rot: m, nome: MESES[i], ...zero(), tipos: {}}));
     for (const x of linhas) { soma(porMes[x.mes], x); porMes[x.mes].tipos[x.tipo] = r2((porMes[x.mes].tipos[x.tipo] || 0) + x.valor); }
@@ -126,14 +162,14 @@
       const cel = tl.meses[x.mes] || (tl.meses[x.mes] = {v: 0, sit: 'pago', qtd: 0, venc: ''});
       cel.v = r2(cel.v + x.valor); cel.qtd++; if (PIOR[x.sit] > PIOR[cel.sit]) cel.sit = x.sit; if (x.venc && (!cel.venc || x.venc < cel.venc)) cel.venc = x.venc;
     }
-    const filtrado = !!(tipo || sit || busca);
+    const filtrado = !!(tipo || sit || busca || mes || de || ate);
     const secList = (sec ? [sec] : secNomes).map((nome, i) => {
       const g = secs.get(nome);
       const semConta = [...predios.values()].filter(p => p.sec === nome && !g?.predios.has(p.id) && (!doPredio || doPredio.has(p.id))).map(p => p.nome).sort((a, b) => a.localeCompare(b, 'pt-BR'));
       if (!g) return semConta.length && !filtrado && !doPredio ? {nome, ...zero(), predios: [], meses: MES3.map(() => 0), semConta, vazio: true} : null;
       const prs = [...g.predios.values()].sort((a, b) => (a.resumo - b.resumo) || a.nome.localeCompare(b.nome, 'pt-BR'))
         .map(p => ({...p, tipos: [...p.tipos.values()].sort((a, b) => ordTipo(a.tipo, b.tipo))}));
-      return {...g, predios: prs, semConta};
+      return {...g, predios: prs, semConta, tipos: [...new Set(prs.flatMap(p => p.tipos.map(t => t.tipo)))].sort(ordTipo)};
     }).filter(Boolean).sort((a, b) => !!a.vazio - !!b.vazio).map((g, i) => ({...g, n: i + 1}));
     const comConta = secList.filter(g => g.qtd);
     // 4 · a pagar e vencidas (vencidas primeiro, da mais antiga)
@@ -142,12 +178,16 @@
       dias: x.venc ? diasDe(x.venc) : null, obs: String(cv(x.c, 'observacao') || '').trim()}))
       .sort((a, b) => (PIOR[b.sit] - PIOR[a.sit]) || String(a.venc || '9999').localeCompare(String(b.venc || '9999')) || a.predio.localeCompare(b.predio, 'pt-BR'));
     // 5 · os 10 prédios que mais gastaram
-    const top = comConta.flatMap(g => g.predios).sort((a, b) => b.total - a.total).slice(0, 10);
+    const top = comConta.flatMap(g => g.predios).sort((a, b) => b.total - a.total).slice(0, 10).map(p => ({...p, nomesTipos: p.tipos.map(t => t.tipo)}));
+    // grupo escolhido (ex.: USF): todas as unidades, uma por linha, com os tipos de conta de cada uma (mesmo as sem conta)
+    const unidades = grupo ? grupo.ids.map(id => { const p = predios.get(id), g = secs.get(p.sec), pr = g?.predios.get(id);
+      return pr ? {...pr, nomesTipos: [...pr.tipos.keys()].sort(ordTipo)} : {...p, ...zero(), nomesTipos: []}; }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) : null;
     const nPredios = comConta.reduce((s, g) => s + g.predios.length, 0), nSem = secList.reduce((s, g) => s + g.semConta.length, 0);
     const mesMaior = porMes.reduce((m, x) => (x.total > (m?.total || 0) ? x : m), null);
-    const filtros = [{rot: 'Ano', val: ano}, {rot: 'Secretaria', val: sec || 'Todas'}, {rot: 'Tipo de conta', val: tipo || 'Todos'}, {rot: 'Situação', val: SIT[sit]}, ...(busca ? [{rot: 'Prédio ou lugar', val: `“${busca}”`}] : [])];
-    return {ano, anos, anoAtual, hoje, sec, busca, secNomes, secNaoAchada, tipo, tipos, sit, filtrado, filtros, tot, porTipo, porMes, secs: secList, pendentes, top, nPredios, nSem, mesMaior,
-      vazio: !tot.qtd};
+    const filtros = [{rot: 'Ano', val: ano}, ...(mes ? [{rot: 'Mês', val: MESES[mes - 1]}] : []), ...(de || ate ? [{rot: 'Período', val: `${de ? br(de) : 'início'} a ${ate ? br(ate) : 'hoje'}`}] : []),
+      {rot: 'Secretaria', val: sec || 'Todas'}, {rot: 'Local', val: localRot || 'Todos'}, {rot: 'Tipo de conta', val: tipo || 'Todos'}, {rot: 'Situação', val: SIT[sit]}, ...(busca ? [{rot: 'Prédio ou lugar', val: `“${busca}”`}] : [])];
+    return {ano, anos, anoAtual, hoje, mes, de, ate, sec, busca, local, localRot, grupo: grupo ? {key: grupo.key, rot: grupo.rot, n: grupo.ids.length} : null, grupos,
+      unidades, secNomes, secNaoAchada, tipo, tipos, sit, filtrado, filtros, tot, porTipo, porMes, secs: secList, pendentes, top, nPredios, nSem, mesMaior, vazio: !tot.qtd};
   }
   const filtrosTxt = d => d.filtros.map(f => `${f.rot}: ${f.val}`).join(' · ') + ` · Posição em ${br(d.hoje)}`;
   /** Situação em uma frase (tela, PDF e Pepe falam igual). */
@@ -171,7 +211,10 @@
   const FORA = new Set(('relatorio relatorios completo completos geral gerais anual total totais consolidado detalhado organizado resumo balanco panorama visao levantamento pdf pdfs contas conta faturas fatura gastos gasto despesas ' +
     'todas todos tudo pagas paga pagos a pagar nao pendentes vencidas vencida em aberto por secretaria secretarias predio predios lugar lugares local locais ano anos do da de das dos e o os as no na nos nas com em para pra me manda mande ' +
     'passa passe gera gere quero queria preciso envia envie mostra mostre faz faca ver favor pepe luz agua energia aluguel alugueis internet telefone celpe compesa neoenergia sisar deste desse este esse passado inteiro todo ' +
-    'separado separados organizada organizadas cada mes meses').split(' '));
+    'separado separados organizada organizadas cada mes meses janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro').split(' '));
+  const MES_NOMES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  // "contas de março", "do mês de maio" (mas não "USF 13 de maio": número antes é nome do lugar)
+  const RE_MES = new RegExp(`(?<!\\d )(?:do mes de |no mes de |mes de |em |de |do |no )(${MES_NOMES.join('|')})( |$)`);
   function lerPedido(texto, agora = isoHoje()) {
     const n = ' ' + nl(texto) + ' ';
     if (NAO.test(n) || !RE_CONTA.test(n)) return null;
@@ -187,7 +230,9 @@
     const resto = nl(texto).split(' ').filter(w => w.length > 2 && !FORA.has(w) && !/^20\d\d$/.test(w));
     // "contas pagas e a pagar de Henrique Dias" (sem "completo/geral") é o relatório de contas daquele lugar, não o completo
     if (!forte && resto.length) return null;
-    return {ano, tipo, sit, pdf, secBusca: resto.join(' ')};
+    const mm = n.match(RE_MES), mes = mm ? MES_NOMES.indexOf(mm[1]) + 1 : 0;
+    const resto2 = mm ? resto : resto.filter(w => !MES_NOMES.includes(w)).concat(nl(texto).split(' ').filter(w => MES_NOMES.includes(w) && !resto.includes(w)));
+    return {ano, tipo, sit, pdf, ...(mes ? {mes} : {}), secBusca: (mm ? resto : resto2).join(' ').trim()};
   }
 
   // ════════════════════════════════════════════ PDF ════════════════════════════════════════════
@@ -197,7 +242,7 @@
   const COR_TIPO = {Luz: [234, 179, 8], 'Água': [14, 165, 233], Aluguel: [139, 92, 246], Internet: [16, 185, 129], Telefone: [20, 184, 166], 'Apólice': [100, 116, 139], Seguro: [100, 116, 139], Outros: [148, 163, 184]};
   const corTipo = t => COR_TIPO[t] || [100, 116, 139];
   const slug = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const nomeArquivo = d => `RELATORIO-COMPLETO-DE-CONTAS-${d.ano}${d.sec ? '-' + slug(d.sec) : ''}${d.tipo ? '-' + slug(d.tipo) : ''}${d.sit ? '-' + slug({pago: 'pagas', apagar: 'a pagar', vencida: 'vencidas'}[d.sit]) : ''}.pdf`;
+  const nomeArquivo = d => `RELATORIO-COMPLETO-DE-CONTAS-${d.ano}${d.mes ? '-' + pad(d.mes) : ''}${d.sec ? '-' + slug(d.sec) : ''}${d.local ? '-' + slug(d.grupo ? d.grupo.rot : d.localRot) : ''}${d.tipo ? '-' + slug(d.tipo) : ''}${d.sit ? '-' + slug({pago: 'pagas', apagar: 'a pagar', vencida: 'vencidas'}[d.sit]) : ''}.pdf`;
 
   async function pdf(d, opts = {}) {
     const JS = W.jspdf?.jsPDF, P = W.ccnPdf;
@@ -205,7 +250,7 @@
     const doc = new JS({orientation: 'landscape', unit: 'mm', format: 'a4'}); (W.safePdf || (x => x))(doc);
     const Wd = 297, H = 210, mx = 10, w = Wd - mx * 2, fim = H - 13;
     let logo = opts.logo || null; if (!logo) { try { logo = await W.loadB64?.('img/logo_sertania.png', 'png', 120); } catch (_) { /* sem logo */ } }
-    const titulo = `RELATÓRIO COMPLETO DE CONTAS · ${d.ano}${d.sec ? ' · ' + d.sec : ''}`;
+    const titulo = `RELATÓRIO COMPLETO DE CONTAS · ANO ${d.ano}${d.mes ? ' · ' + MESES[d.mes - 1].toUpperCase() : ''}${d.sec ? ' · ' + d.sec : ''}${d.localRot ? ' · ' + d.localRot.toUpperCase() : ''}`;
     const comCab = new Set(), pagina = () => doc.internal.getCurrentPageInfo().pageNumber;
     const header = () => { comCab.add(pagina()); return P.header(doc, {W: Wd, title: titulo, sub: 'Filtros aplicados: ' + filtrosTxt(d), logo, tipo: 'RELATÓRIO DE CONTAS'}); };
     const cabSeFaltar = () => { if (!comCab.has(pagina())) header(); };
@@ -233,80 +278,72 @@
 
     // ── RESUMO ──
     y = P.situation(doc, {x: mx, y, w, mood: s.mood, titulo: s.titulo.replace(' ✨', ''), frase: s.frase});
-    y = P.kpis(doc, {x: mx, y, w, cards: [
-      {label: `Total de ${d.ano}`, value: money(t.total), sub: plural(t.qtd, 'lançamento', 'lançamentos'), tone: 'total'},
-      {label: 'Pago', value: money(t.pago), sub: `${plural(t.qPago, 'conta', 'contas')} · ${pctTxt(pctPago)}`, tone: t.pago ? 'paid' : 'zero'},
-      {label: 'A pagar (no prazo)', value: money(t.apagar), sub: t.qApagar ? plural(t.qApagar, 'conta', 'contas') : 'nada a pagar', tone: t.qApagar ? 'pend' : 'zero'},
-      {label: 'Vencido', value: money(t.vencido), sub: t.qVenc ? plural(t.qVenc, 'conta vencida', 'contas vencidas') : 'nada vencido', tone: t.qVenc ? 'late' : 'zero'},
-      {label: 'Prédios e lugares', value: String(d.nPredios), sub: `${plural(d.secs.filter(g => g.qtd).length, 'secretaria', 'secretarias')}${d.nSem ? ` · ${d.nSem} sem conta` : ''}`, tone: 'total'},
-      {label: 'Maior mês', value: d.mesMaior ? MESES[d.mesMaior.mes] : '—', sub: d.mesMaior ? money(d.mesMaior.total) : 'sem contas', tone: 'total'},
-    ]});
-    y = P.progress(doc, {x: mx, y, w, pct: pctPago});
+    y = P.progress(doc, {x: mx, y, w, pct: pctPago}) + 1;
     if (d.vazio) {
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...C.muted);
       doc.text(`Nenhuma conta encontrada em ${d.ano} com esses filtros.`, mx, y + 6);
       P.footer(doc, {W: Wd, H}); doc.save(nomeArquivo(d)); return;
     }
 
+    // resumo por TIPO DE CONTA (pedido do Ricardo: nada de fichas soltas; tudo com o tipo da conta)
+    secao('R', 'Resumo por tipo de conta', `ano ${d.ano}${d.sec ? ' · ' + d.sec : ''}${d.localRot ? ' · ' + d.localRot : ''} · ${plural(d.nPredios, 'prédio ou lugar', 'prédios e lugares')}`);
+    tabela({head: [['Tipo de conta', 'Prédios', 'Contas', 'Total', 'Pago', 'A pagar (no prazo)', 'Vencido', '% pago']],
+      body: [...d.porTipo.map(x => [x.tipo, String(x.nPredios), String(x.qtd), money(x.total), money(x.pago), x.apagar ? money(x.apagar) : '-', x.vencido ? money(x.vencido) : '-', pctTxt(x.total ? x.pago / x.total * 100 : 0)]),
+        ['TOTAL', String(d.nPredios), String(t.qtd), money(t.total), money(t.pago), t.apagar ? money(t.apagar) : '-', t.vencido ? money(t.vencido) : '-', pctTxt(pctPago)]],
+      columnStyles: {0: {cellWidth: 'auto', fontStyle: 'bold'}, 1: {cellWidth: 20, halign: 'center'}, 2: {cellWidth: 20, halign: 'center'}, 3: {cellWidth: 34, halign: 'right', fontStyle: 'bold'}, 4: {cellWidth: 34, halign: 'right'},
+        5: {cellWidth: 34, halign: 'right'}, 6: {cellWidth: 30, halign: 'right'}, 7: {cellWidth: 18, halign: 'center'}},
+      didParseCell: c => {
+        if (c.section !== 'body') return;
+        if (c.row.index === d.porTipo.length) { c.cell.styles.fontStyle = 'bold'; c.cell.styles.fillColor = [224, 242, 236]; c.cell.styles.textColor = C.ink; }
+        if (c.column.index === 5 && c.cell.raw !== '-') { c.cell.styles.textColor = C.amber; c.cell.styles.fontStyle = 'bold'; }
+        if (c.column.index === 6 && c.cell.raw !== '-') { c.cell.styles.textColor = C.red; c.cell.styles.fontStyle = 'bold'; }
+        if ((c.column.index === 5 || c.column.index === 6) && c.cell.raw === '-') c.cell.styles.textColor = C.faint;
+        if (c.column.index === 0 && c.row.index < d.porTipo.length) c.cell.styles.cellPadding = {top: c.cell.styles.cellPadding?.top ?? 1.4, bottom: c.cell.styles.cellPadding?.bottom ?? 1.4, left: 6, right: 1.4};
+      },
+      didDrawCell: c => { if (c.section === 'body' && c.column.index === 0 && c.row.index < d.porTipo.length) { doc.setFillColor(...corTipo(d.porTipo[c.row.index].tipo)); doc.circle(c.cell.x + 2.8, c.cell.y + c.cell.height / 2, 1.2, 'F'); } }});
+
     // ── 1 · POR SECRETARIA ──
     const comConta = d.secs.filter(g => g.qtd), maxSec = Math.max(...comConta.map(g => g.total), 1);
     secao(1, 'Por secretaria', `${plural(comConta.length, 'secretaria', 'secretarias')} · a barra mostra o peso de cada uma no total do ano`);
-    tabela({head: [['Nº', 'Secretaria', 'Prédios', 'Contas', 'Total', 'Pago', 'A pagar', 'Vencido', '% pago', 'Peso no total']],
-      body: [...comConta.map(g => [String(g.n), g.nome, String(g.predios.length), String(g.qtd), money(g.total), money(g.pago), g.apagar ? money(g.apagar) : '-', g.vencido ? money(g.vencido) : '-', pctTxt(g.total ? g.pago / g.total * 100 : 0), '']),
-        [{content: 'TOTAL', colSpan: 2}, String(d.nPredios), String(t.qtd), money(t.total), money(t.pago), t.apagar ? money(t.apagar) : '-', t.vencido ? money(t.vencido) : '-', pctTxt(pctPago), '']],
-      columnStyles: {0: {cellWidth: 9, halign: 'center'}, 1: {cellWidth: 62, fontStyle: 'bold'}, 2: {cellWidth: 15, halign: 'center'}, 3: {cellWidth: 15, halign: 'center'}, 4: {cellWidth: 28, halign: 'right', fontStyle: 'bold'},
-        5: {cellWidth: 27, halign: 'right'}, 6: {cellWidth: 25, halign: 'right'}, 7: {cellWidth: 25, halign: 'right'}, 8: {cellWidth: 15, halign: 'center'}, 9: {cellWidth: 'auto'}},
+    tabela({head: [['Nº', 'Secretaria', 'Tipos de conta', 'Prédios', 'Contas', 'Total', 'Pago', 'A pagar', 'Vencido', '% pago', 'Peso no total']],
+      body: [...comConta.map(g => [String(g.n), g.nome, g.tipos.join(', '), String(g.predios.length), String(g.qtd), money(g.total), money(g.pago), g.apagar ? money(g.apagar) : '-', g.vencido ? money(g.vencido) : '-', pctTxt(g.total ? g.pago / g.total * 100 : 0), '']),
+        [{content: 'TOTAL', colSpan: 2}, `${d.porTipo.length} tipo(s)`, String(d.nPredios), String(t.qtd), money(t.total), money(t.pago), t.apagar ? money(t.apagar) : '-', t.vencido ? money(t.vencido) : '-', pctTxt(pctPago), '']],
+      columnStyles: {0: {cellWidth: 9, halign: 'center'}, 1: {cellWidth: 50, fontStyle: 'bold'}, 2: {cellWidth: 34, fontSize: 7}, 3: {cellWidth: 14, halign: 'center'}, 4: {cellWidth: 14, halign: 'center'}, 5: {cellWidth: 27, halign: 'right', fontStyle: 'bold'},
+        6: {cellWidth: 26, halign: 'right'}, 7: {cellWidth: 24, halign: 'right'}, 8: {cellWidth: 24, halign: 'right'}, 9: {cellWidth: 14, halign: 'center'}, 10: {cellWidth: 'auto'}},
       didParseCell: c => {
         if (c.section !== 'body') return;
         const last = c.row.index === comConta.length;
         if (last) { c.cell.styles.fontStyle = 'bold'; c.cell.styles.fillColor = [224, 242, 236]; c.cell.styles.textColor = C.ink; }
-        if (c.column.index === 6 && c.cell.raw !== '-') { c.cell.styles.textColor = C.amber; c.cell.styles.fontStyle = 'bold'; }
-        if (c.column.index === 7 && c.cell.raw !== '-') { c.cell.styles.textColor = C.red; c.cell.styles.fontStyle = 'bold'; }
-        if ((c.column.index === 6 || c.column.index === 7) && c.cell.raw === '-') c.cell.styles.textColor = C.faint;
+        if (c.column.index === 7 && c.cell.raw !== '-') { c.cell.styles.textColor = C.amber; c.cell.styles.fontStyle = 'bold'; }
+        if (c.column.index === 8 && c.cell.raw !== '-') { c.cell.styles.textColor = C.red; c.cell.styles.fontStyle = 'bold'; }
+        if ((c.column.index === 7 || c.column.index === 8) && c.cell.raw === '-') c.cell.styles.textColor = C.faint;
       },
       didDrawCell: c => {
-        if (c.section !== 'body' || c.column.index !== 9) return;
+        if (c.section !== 'body' || c.column.index !== 10) return;
         const g = comConta[c.row.index], val = g ? g.total : t.total, cx = c.cell.x + 1.5, cw = c.cell.width - 16, cy = c.cell.y + c.cell.height / 2 - 1.1;
         barra(cx, cy, cw, 2.2, val / (g ? maxSec : val || 1), g ? C.teal : C.green);
         doc.setFont('helvetica', 'bold'); doc.setFontSize(6.4); doc.setTextColor(...C.muted); doc.text(pctTxt(t.total ? val / t.total * 100 : 0), c.cell.x + c.cell.width - 1.5, cy + 1.9, {align: 'right'});
       }});
 
-    // ── 2 · POR TIPO  +  3 · MÊS A MÊS (lado a lado) ──
-    garante(Math.max(56, 14 + d.porTipo.length * 8));
-    const yTopo = y, wTipo = 92, xMes = mx + wTipo + 6, wMes = w - wTipo - 6;
-    secao(2, 'Por tipo de conta', '', mx, wTipo);
-    let yy = y;
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(6.6); doc.setTextColor(...C.head);
-    doc.text('TIPO', mx + 4, yy); doc.text('CONTAS', mx + 40, yy, {align: 'right'}); doc.text('TOTAL', mx + 66, yy, {align: 'right'}); doc.text('A PAGAR', mx + wTipo - 1, yy, {align: 'right'}); yy += 2.2;
-    for (const x of d.porTipo) {
-      const pend = r2(x.apagar + x.vencido);
-      doc.setFillColor(...corTipo(x.tipo)); doc.circle(mx + 1.6, yy + 2.3, 1.3, 'F');
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...C.ink); doc.text(x.tipo, mx + 4, yy + 3.2);
-      doc.setFont('helvetica', 'normal'); doc.setTextColor(...C.text); doc.text(String(x.qtd), mx + 40, yy + 3.2, {align: 'right'});
-      doc.setFont('helvetica', 'bold'); doc.text(money(x.total), mx + 66, yy + 3.2, {align: 'right'});
-      doc.setTextColor(...(pend ? (x.vencido ? C.red : C.amber) : C.faint)); doc.text(pend ? money(pend) : '-', mx + wTipo - 1, yy + 3.2, {align: 'right'});
-      barra(mx + 4, yy + 4.6, wTipo - 5, 1.4, t.total ? x.total / t.total : 0, corTipo(x.tipo));
-      yy += 8;
-    }
-    const yFimTipo = yy;
-    // mês a mês: colunas empilhadas (pago verde, a pagar âmbar, vencido vermelho) com o valor em cima
-    y = yTopo;
+    // ── 2 · MÊS A MÊS: colunas empilhadas (pago verde, a pagar âmbar, vencido vermelho) com o valor em cima ──
+    garante(62);
     {
-      secao(3, 'Mês a mês', 'verde = pago · âmbar = a pagar · vermelho = vencido', xMes, wMes); y -= 10;
+      const xMes = mx, wMes = w;
+      secao(2, 'Mês a mês', `ano ${d.ano} · verde = pago · âmbar = a pagar · vermelho = vencido`, xMes, wMes); y -= 10;
       const gy = y + 12, gh = 38, base = gy + gh, colW = wMes / 12, maxM = Math.max(...d.porMes.map(m => m.total), 1);
       doc.setDrawColor(236, 241, 239); doc.setLineWidth(.15); for (let k = 0; k <= 4; k++) doc.line(xMes, base - gh * k / 4, xMes + wMes, base - gh * k / 4);
       d.porMes.forEach((m, i) => {
-        const bx = xMes + i * colW + colW * .2, bw = colW * .6; let top = base;
+        const bx = xMes + i * colW + colW * .25, bw = colW * .5; let top = base;
         for (const [v, cor] of [[m.pago, [16, 185, 129]], [m.apagar, [245, 158, 11]], [m.vencido, [225, 29, 72]]]) { if (!v) continue; const h = gh * v / maxM; doc.setFillColor(...cor); doc.rect(bx, top - h, bw, h, 'F'); top -= h; }
-        if (m.total) { doc.setFont('helvetica', 'bold'); doc.setFontSize(5.4); doc.setTextColor(...C.ink); const lbl = m.total >= 1e6 ? (m.total / 1e6).toLocaleString('pt-BR', {maximumFractionDigits: 2}) + ' mi' : m.total >= 1e4 ? Math.round(m.total / 1e3).toLocaleString('pt-BR') + ' mil' : num(m.total).replace(/,\d\d$/, ''); doc.text(lbl, bx + bw / 2, top - 1, {align: 'center'}); }
-        doc.setFont('helvetica', m.total ? 'bold' : 'normal'); doc.setFontSize(6.4); doc.setTextColor(...(m.total ? C.text : C.faint)); doc.text(m.rot, bx + bw / 2, base + 3.6, {align: 'center'});
+        if (m.total) { doc.setFont('helvetica', 'bold'); doc.setFontSize(6.4); doc.setTextColor(...C.ink); doc.text(money(m.total).replace('R$ ', ''), bx + bw / 2, top - 1.2, {align: 'center'}); }
+        doc.setFont('helvetica', m.total ? 'bold' : 'normal'); doc.setFontSize(7); doc.setTextColor(...(m.total ? C.text : C.faint)); doc.text(`${m.rot}/${d.ano}`, bx + bw / 2, base + 3.8, {align: 'center'});
       });
-      y = Math.max(base + 7, yFimTipo + 2);
+      y = base + 8;
     }
 
     // ── 4 · A PAGAR E VENCIDAS ──
     const pend = d.pendentes;
-    secao(4, 'A pagar e vencidas', pend.length ? `${plural(pend.length, 'conta', 'contas')} · ${money(pend.reduce((a, x) => a + x.valor, 0))} · as vencidas primeiro, da mais antiga` : 'nenhuma conta em aberto');
+    secao(3, 'A pagar e vencidas', pend.length ? `${plural(pend.length, 'conta', 'contas')} · ${money(pend.reduce((a, x) => a + x.valor, 0))} · as vencidas primeiro, da mais antiga` : 'nenhuma conta em aberto');
     if (!pend.length) {
       doc.setFillColor(236, 253, 245); doc.roundedRect(mx, y - 1, w, 8, 1.5, 1.5, 'F');
       doc.setFont('helvetica', 'bold'); doc.setFontSize(8.6); doc.setTextColor(...C.green); doc.text(d.sit === 'pago' ? 'Este relatório mostra só as contas pagas.' : `Tudo pago: nenhuma conta a pagar em ${d.ano}.`, mx + 3, y + 4);
@@ -316,20 +353,28 @@
       columnStyles: {0: {cellWidth: 9, halign: 'center'}, 1: {cellWidth: 34, fontStyle: 'bold'}, 2: {cellWidth: 'auto', fontStyle: 'bold'}, 3: {cellWidth: 46}, 4: {cellWidth: 20}, 5: {cellWidth: 19, halign: 'center'}, 6: {cellWidth: 22, halign: 'center'}, 7: {cellWidth: 28, halign: 'right', fontStyle: 'bold'}},
       didParseCell: c => { if (c.section !== 'body') return; const x = pend[c.row.index]; if (!x) return; const k = COR_SIT[x.sit]; if (c.column.index === 1 || c.column.index === 7) c.cell.styles.textColor = k.txt; if (k.fill) c.cell.styles.fillColor = c.column.index === 1 ? k.fill : c.cell.styles.fillColor; }});
 
-    // ── 5 · OS 10 PRÉDIOS QUE MAIS GASTARAM ──
-    if (d.top.length > 1) {
+    // ── 4 · GRUPO ESCOLHIDO (ex.: USF): todas as unidades, cada uma separada ──
+    if (d.unidades) {
+      const un = d.unidades;
+      garante(22 + Math.min(un.length, 12) * 6.4);
+      secao(4, `${d.grupo.rot}: as ${un.length} unidades, cada uma separada`, `ano ${d.ano} · ${un.filter(p => p.qtd).length} com conta · ${un.filter(p => !p.qtd).length} sem conta${d.filtrado ? ' com esses filtros' : ''}`);
+      tabela({head: [['Nº', 'Unidade', 'Secretaria', 'Tipos de conta', 'Contas', 'Total', 'Pago', 'A pagar', 'Vencido']],
+        body: un.map((p, i) => [String(i + 1), p.nome, p.sec, p.nomesTipos.join(', ') || 'sem conta', String(p.qtd), p.qtd ? money(p.total) : '-', p.qtd ? money(p.pago) : '-', p.apagar ? money(p.apagar) : '-', p.vencido ? money(p.vencido) : '-']),
+        columnStyles: {0: {cellWidth: 9, halign: 'center'}, 1: {cellWidth: 'auto', fontStyle: 'bold'}, 2: {cellWidth: 36}, 3: {cellWidth: 40, fontSize: 7}, 4: {cellWidth: 14, halign: 'center'}, 5: {cellWidth: 27, halign: 'right', fontStyle: 'bold'}, 6: {cellWidth: 27, halign: 'right'}, 7: {cellWidth: 24, halign: 'right'}, 8: {cellWidth: 24, halign: 'right'}},
+        didParseCell: c => { if (c.section !== 'body') return; const p = un[c.row.index]; if (!p.qtd) { c.cell.styles.textColor = C.faint; return; } if (c.column.index === 7 && p.apagar) c.cell.styles.textColor = C.amber; if (c.column.index === 8 && p.vencido) c.cell.styles.textColor = C.red; }});
+    } else if (d.top.length > 1) {
       const maxTop = d.top[0].total || 1;
       garante(22 + d.top.length * 6.4);
-      secao(5, `Os ${d.top.length} prédios e lugares que mais gastaram em ${d.ano}`, `juntos: ${money(d.top.reduce((a, p) => a + p.total, 0))} (${pctTxt(t.total ? d.top.reduce((a, p) => a + p.total, 0) / t.total * 100 : 0)} do total)`);
-      tabela({head: [['Nº', 'Prédio / lugar', 'Secretaria', 'Contas', 'Total no ano', '% do ano', '']],
-        body: d.top.map((p, i) => [String(i + 1), p.nome, p.sec, String(p.qtd), money(p.total), pctTxt(t.total ? p.total / t.total * 100 : 0), '']),
-        columnStyles: {0: {cellWidth: 9, halign: 'center'}, 1: {cellWidth: 92, fontStyle: 'bold'}, 2: {cellWidth: 52}, 3: {cellWidth: 15, halign: 'center'}, 4: {cellWidth: 30, halign: 'right', fontStyle: 'bold'}, 5: {cellWidth: 17, halign: 'center'}, 6: {cellWidth: 'auto'}},
-        didDrawCell: c => { if (c.section === 'body' && c.column.index === 6) barra(c.cell.x + 1.5, c.cell.y + c.cell.height / 2 - 1.1, c.cell.width - 3, 2.2, d.top[c.row.index].total / maxTop, C.teal); }});
+      secao(4, `Os ${d.top.length} prédios e lugares que mais gastaram em ${d.ano}`, `juntos: ${money(d.top.reduce((a, p) => a + p.total, 0))} (${pctTxt(t.total ? d.top.reduce((a, p) => a + p.total, 0) / t.total * 100 : 0)} do total)`);
+      tabela({head: [['Nº', 'Prédio / lugar', 'Secretaria', 'Tipos de conta', 'Contas', 'Total no ano', '% do ano', '']],
+        body: d.top.map((p, i) => [String(i + 1), p.nome, p.sec, p.nomesTipos.join(', '), String(p.qtd), money(p.total), pctTxt(t.total ? p.total / t.total * 100 : 0), '']),
+        columnStyles: {0: {cellWidth: 9, halign: 'center'}, 1: {cellWidth: 78, fontStyle: 'bold'}, 2: {cellWidth: 44}, 3: {cellWidth: 34, fontSize: 7}, 4: {cellWidth: 14, halign: 'center'}, 5: {cellWidth: 28, halign: 'right', fontStyle: 'bold'}, 6: {cellWidth: 16, halign: 'center'}, 7: {cellWidth: 'auto'}},
+        didDrawCell: c => { if (c.section === 'body' && c.column.index === 7) barra(c.cell.x + 1.5, c.cell.y + c.cell.height / 2 - 1.1, c.cell.width - 3, 2.2, d.top[c.row.index].total / maxTop, C.teal); }});
     }
 
     // ── 6 · DETALHE: SECRETARIA › PRÉDIO › TIPO × 12 MESES ──
     garante(60);
-    secao(6, 'Detalhe por secretaria e prédio', `valores em R$ pelo mês de referência da conta · ${d.ano}`);
+    secao(5, 'Detalhe: secretaria › prédio › tipo de conta', `valores em R$ pelo mês de referência da conta · ano ${d.ano}`);
     // legenda das cores
     {
       const itens = [['Pago', COR_SIT.pago.txt, [255, 255, 255]], ['A pagar', COR_SIT.apagar.txt, COR_SIT.apagar.fill], ['Vencido', COR_SIT.vencida.txt, COR_SIT.vencida.fill], ['Sem conta no mês', C.faint, [255, 255, 255]]];
@@ -341,14 +386,9 @@
     const fmtCel = v => num(v);
     for (const g of d.secs.filter(x => x.qtd)) {
       const p0 = g.predios[0], h0 = p0 ? (p0.tipos.length + (p0.tipos.length > 1 ? 1 : 0)) * 5.2 : 0;
-      garante(10.5 + 6 + h0 + 3);
-      // faixa da secretaria
-      doc.setFillColor(...C.band); doc.roundedRect(mx, y, w, 9, 1.5, 1.5, 'F');
-      doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold');
+      garante(8 + 6 + h0 + 3);
       const dir = `${money(g.total)}  ·  ${plural(g.predios.length, 'prédio', 'prédios')}  ·  ${plural(g.qtd, 'conta', 'contas')}${r2(g.apagar + g.vencido) ? `  ·  a pagar ${money(r2(g.apagar + g.vencido))}` : '  ·  tudo pago'}`;
-      doc.setFontSize(8.4); const dw = doc.getTextWidth(dir); doc.text(dir, mx + w - 3, y + 5.9, {align: 'right'});
-      P.fitText(doc, `6.${g.n}  SECRETARIA: ${g.nome}`, mx + 3, y + 6, w - dw - 10, 10.5, 7);
-      y += 10.5;
+      const faixa = `5.${g.n}   SECRETARIA: ${g.nome}   ·   ANO ${d.ano}${d.mes ? ' · ' + MESES[d.mes - 1].toUpperCase() : ''}${d.localRot ? '   ·   LOCAL: ' + d.localRot.toUpperCase() : ''}`;
       if (g.qtd) {
         const body = [], meta = [];
         for (const p of g.predios) {
@@ -364,7 +404,9 @@
         }
         body.push([{content: `TOTAL ${g.nome}`, colSpan: 2}, ...g.meses.map(v => (v ? fmtCel(v) : '·')), num(g.total)]); meta.push({tipo: 'totSec', g});
         const mw = 15.6, wPred = 48, wTipo = 15, wTot = w - wPred - wTipo - mw * 12;
-        doc.autoTable({startY: y, margin: {left: mx, right: mx, top: 24, bottom: 14}, theme: 'grid', head: [cols], body,
+        const head = [[{content: faixa, colSpan: 9, styles: {halign: 'left', fillColor: C.band, textColor: [255, 255, 255], fontSize: 8.2, fontStyle: 'bold', cellPadding: {top: 2, bottom: 2, left: 2.5, right: 1}}},
+          {content: dir, colSpan: 6, styles: {halign: 'right', fillColor: C.band, textColor: [220, 252, 231], fontSize: 7.2, fontStyle: 'bold', cellPadding: {top: 2, bottom: 2, left: 1, right: 2.5}}}], cols];
+        doc.autoTable({startY: y, margin: {left: mx, right: mx, top: 24, bottom: 14}, theme: 'grid', head, body,
           styles: {font: 'helvetica', fontSize: 6.3, cellPadding: {top: .9, bottom: .9, left: .9, right: .9}, textColor: C.text, lineColor: [222, 232, 228], lineWidth: .1, valign: 'middle', overflow: 'linebreak', halign: 'right'},
           headStyles: {fillColor: [242, 248, 245], textColor: C.head, fontStyle: 'bold', fontSize: 6.4, halign: 'center'},
           columnStyles: {0: {cellWidth: wPred, halign: 'left', fontStyle: 'bold', fontSize: 6.8, textColor: C.ink}, 1: {cellWidth: wTipo, halign: 'left'}, ...Object.fromEntries(MES3.map((_, i) => [i + 2, {cellWidth: mw}])), 14: {cellWidth: wTot, fontStyle: 'bold', textColor: C.ink}},
@@ -414,12 +456,12 @@
       doc.setFont('helvetica', 'bold'); doc.setFontSize(7.4); doc.setTextColor(...C.ink);
       const tit = `${d.filtrado ? 'Secretarias sem contas com esses filtros' : `Secretarias sem contas em ${d.ano}`} (${vazias.length}):`;
       doc.setFont('helvetica', 'normal'); doc.setFontSize(6.8);
-      const txt = doc.splitTextToSize(`${tit} ${vazias.map(g => `6.${g.n} ${g.nome} (${g.semConta.join(', ')})`).join(' · ')}`, w);
+      const txt = doc.splitTextToSize(`${tit} ${vazias.map(g => `5.${g.n} ${g.nome} (${g.semConta.join(', ')})`).join(' · ')}`, w);
       garante(txt.length * 3 + 4); doc.setTextColor(...C.muted); doc.text(txt, mx, y + 2.5); y += txt.length * 3 + 4;
     }
     // ── total geral, mês a mês ──
     garante(18);
-    doc.autoTable({startY: y, margin: {left: mx, right: mx, top: 24, bottom: 14}, theme: 'grid', head: [['', ...MES3, 'TOTAL']],
+    doc.autoTable({startY: y, margin: {left: mx, right: mx, top: 24, bottom: 14}, theme: 'grid', head: [[`ANO ${d.ano}${d.sec ? ' · ' + d.sec : ''}`, ...MES3, 'TOTAL']],
       body: [['TOTAL GERAL', ...d.porMes.map(m => (m.total ? num(m.total) : '·')), num(t.total)], ['Pago', ...d.porMes.map(m => (m.pago ? num(m.pago) : '·')), num(t.pago)], ['A pagar', ...d.porMes.map(m => (r2(m.apagar + m.vencido) ? num(r2(m.apagar + m.vencido)) : '·')), num(r2(t.apagar + t.vencido))]],
       styles: {font: 'helvetica', fontSize: 6.3, cellPadding: .9, halign: 'right', lineColor: [222, 232, 228], lineWidth: .1, textColor: C.text},
       headStyles: {fillColor: C.band, textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center'},
@@ -430,7 +472,7 @@
     doc.save(nomeArquivo(d));
   }
 
-  const API = {dados, situacao, frase, filtrosTxt, lerPedido, pdf, nomeArquivo, ehControle, money, pctTxt, br, MES3, MESES, SIT, corTipo, plural};
+  const API = {dados, situacao, frase, filtrosTxt, lerPedido, pdf, nomeArquivo, ehControle, money, pctTxt, br, MES3, MESES, SIT, corTipo, plural, predioDe, familias, familiaDe, dataRef, anoMes, isPago, ordTipo};
   if (typeof window !== 'undefined') window.contasCompleto = API;
   globalThis.__contasCompleto = API; // o Pepe do Telegram importa este arquivo direto (supabase/functions/telegram-bot/completo.ts)
 })();

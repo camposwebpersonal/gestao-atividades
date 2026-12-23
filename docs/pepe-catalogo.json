@@ -335,6 +335,10 @@
    "tela:contasCompleto",
    "ajuda:contasCompleto",
    "relatorio"
+  ],
+  "js/contas-filtros.js": [
+   "tela:contasFiltros",
+   "ajuda:contasFiltros"
   ]
  },
  "provas": {

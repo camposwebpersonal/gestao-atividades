@@ -282,7 +282,9 @@
           <p class="cs-frase">${e(frase)}</p>
           <div class="cs-hero-acts">
             <button type="button" class="cs-lancar" data-cs="lancar">＋ Lançar conta</button>
+            <button type="button" class="cs-ver-venc cs-pdf-top" data-cs="pdf">📄 PDF desta tela</button>
             ${W.ccCompletoHtml ? '<button type="button" class="cs-ver-venc cs-rel-completo" data-cs="rel-completo">📊 Relatório completo</button>' : ''}
+            ${W.ccFiltros ? '<button type="button" class="cs-ver-venc cs-filtros-tudo" data-cs="procurar">🧭 Filtros de tudo (secretaria, local, USF, datas)</button>' : ''}
             ${vencidas.length && st.sit !== 'vencida' ? '<button type="button" class="cs-ver-venc" data-cs="sit" data-v="vencida">Ver as vencidas</button>' : ''}
           </div>
           ${outros.length ? `<span class="cs-outros">Também: ${outros.map(g => `<button type="button" data-cs="outro-controle" data-v="${e(g.id)}">${setorIco(g.name)} ${e(g.name)}</button>`).join('')}</span>` : ''}
@@ -421,7 +423,7 @@
           <span class="cs-ola">${(() => { const r = regiaoDe(local), sn = secretariaNome(local, cat); return `${r.ico} ${e(r.curto || r.nome)} · ${secIco(sn)} ${e(sn)}`; })()}${W.cadastroLinks?.cad?.(local) ? ' · 🔗 cadastro' : ''}</span>
           <h2 class="cs-titulo cs-titulo-local">${e(local.description || 'Local')}</h2>
           <p class="cs-frase">${e(frase)}</p>
-          <div class="cs-hero-acts"><button type="button" class="cs-lancar" data-cs="lancar-aqui">＋ Lançar conta aqui</button>${W.S?.isAdmin ? `<button type="button" class="cs-ver-venc" data-cs="editar-local">✏️ Editar local</button>` : ''}</div>
+          <div class="cs-hero-acts"><button type="button" class="cs-lancar" data-cs="lancar-aqui">＋ Lançar conta aqui</button><button type="button" class="cs-ver-venc cs-pdf-top" data-cs="pdf">📄 PDF deste local</button>${W.S?.isAdmin ? `<button type="button" class="cs-ver-venc" data-cs="editar-local">✏️ Editar local</button>` : ''}</div>
         </div>
         <div class="cs-hero-ring">${doAno.length ? ring(pct) : '<span class="cs-folha">🌿</span>'}</div>
         <svg class="cs-onda" viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22 C60 6 120 36 200 20 S330 4 400 18 V40 H0Z"/></svg>
@@ -530,7 +532,7 @@
     if (a === 'lancar-aqui') { manter(); return W.ccLancar ? W.ccLancar({secId, localId: st.local}) : W.ccOpenLancamentoModal?.(null, st.local); }
     if (a === 'editar-local') { const l = base(secId).locMap.get(st.local); return W.ccOpenLocalModal?.(st.local, l?.item_id); }
     if (a === 'pdf') return W.ccProcurarPdf?.(secId);
-    if (['vencimentos', 'relatorio', 'cadastro', 'fichas'].includes(a)) return W.ccSetModo?.(secId, a);
+    if (['vencimentos', 'relatorio', 'cadastro', 'fichas', 'procurar'].includes(a)) return W.ccSetModo?.(secId, a);
     if (a === 'rel-completo') return W.ccSetModo?.(secId, 'completo');
     if (a === 'completa') return W.ccSetModo?.(secId, 'resumo');
     if (a === 'ajustes') return W.openSecModal?.(secId);

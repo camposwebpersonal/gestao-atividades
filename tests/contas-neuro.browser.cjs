@@ -34,7 +34,7 @@ const conta = (id, cat, local, mes, valor, pago, venc) => row({id, atividade_id:
   assert.match(hero, /97,9%/, 'anel de progresso com o percentual pago');
   assert.ok(await page.isVisible('.ccn-cta'), 'atalho direto para as vencidas');
   assert.equal(await page.locator('.ccn-door').count(), 6, 'portas para cada tarefa');
-  assert.match(await page.getAttribute('.ccn-kpi.is-total', 'title'), /R\$ 2\.574\.316,48/);
+  assert.match(await page.textContent('.ccn-resumo-tipos'), /Resumo por tipo de conta.*Luz.*TOTAL.*R\$\s*2\.574\.316,48/s, 'resumo por tipo de conta no topo');
   // nenhum valor vaza do card, em nenhuma largura
   for (const width of [360, 390, 480, 600, 768, 900, 1024, 1180, 1280, 1366, 1600, 1920]) {
     await page.setViewportSize({width, height: 900});

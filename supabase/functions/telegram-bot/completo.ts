@@ -30,7 +30,7 @@ async function lerBase(db: any, grupos: Grupo[]): Promise<Rec> {
 
 export async function montarCompleto(db: any, grupos: Grupo[], p: Periodo, f: Filtro, now = Date.now()): Promise<Relatorio> {
   const q = f.completo || {};
-  const d = CC.dados({...await lerBase(db, grupos), hoje: hojeRecife(now), ano: q.ano, tipo: q.tipo, sit: q.sit, sec: q.sec, secBusca: q.secBusca});
+  const d = CC.dados({...await lerBase(db, grupos), hoje: hojeRecife(now), ano: q.ano, mes: q.mes, tipo: q.tipo, sit: q.sit, sec: q.sec, secBusca: q.secBusca});
   const s = CC.situacao(d), t = d.tot;
   // uma linha por conta em aberto (vencidas primeiro) e um resumo por secretaria: o texto do bot mostra os dois
   const linhas: Linha[] = d.pendentes.map((x: Rec, i: number) => ({id: 'p' + i, grupo: x.sec, nome: x.predio, criado: x.mes, situacao: x.sit === 'vencida' ? `Vencida há ${x.dias} dia(s)` : 'A pagar',

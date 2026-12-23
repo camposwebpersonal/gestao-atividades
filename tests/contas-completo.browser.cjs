@@ -23,6 +23,7 @@ const conta = (id, local, mes, ano, tipo, valor, pago, venc) => row({id, ativida
       row({id: 'l1', item_id: 'cat-esc', atividade_id: 'ccx', parent_type: 'item', description: 'ESCOLA VARGAS', extra_fields: {cadastro_id: 'cad1', 'Número Do Relógio Da Neoenergia': 'A20N169698'}}),
       row({id: 'l2', item_id: 'cat-sec', atividade_id: 'ccx', parent_type: 'item', description: 'USF HENRIQUE DIAS', extra_fields: {'Unidade Vinculada': 'SAÚDE'}}),
       row({id: 'l3', item_id: 'cat-sec', atividade_id: 'ccx', parent_type: 'item', description: 'PRAÇA SEM CONTA', extra_fields: {'Unidade Vinculada': 'INFRAESTRUTURA'}}),
+      row({id: 'l4', item_id: 'cat-sec', atividade_id: 'ccx', parent_type: 'item', description: 'USF MÁRIO MELO', extra_fields: {'Unidade Vinculada': 'SAÚDE'}}),
     ],
     contas: [
       conta('k1', 'l1', '01', ANO, 'Luz', 1234567.89, true, `${ANO}-01-20`), conta('k2', 'l1', '02', ANO, 'Luz', 549.38, false, `${ANT}-12-01`),
@@ -38,9 +39,9 @@ const conta = (id, local, mes, ano, tipo, valor, pago, venc) => row({id, ativida
   await page.click('.cs-rel-completo');
   await page.waitForSelector('.cmp .cmp-det');
   const txt = await page.textContent('.cmp');
-  assert.match(txt, new RegExp(`Relatório completo · ${ANO}`), 'abre no ano atual');
-  assert.match(txt, /Filtros aplicados:\s*Ano:\s*\d{4} · Secretaria:\s*Todas · Tipo de conta:\s*Todos · Situação:\s*Pagas e a pagar/);
-  for (const piece of ['Por secretaria', 'Por tipo de conta', 'Mês a mês', 'A pagar e vencidas', 'Detalhe por secretaria e prédio', 'TOTAL GERAL', 'EDUCAÇÃO', 'SAÚDE', 'R$ 1.234.567,89', 'PRAÇA SEM CONTA'])
+  assert.match(txt, new RegExp(`Relatório completo · Ano ${ANO}`), 'abre no ano atual');
+  assert.match(txt, /Filtros aplicados:\s*Ano:\s*\d{4} · Secretaria:\s*Todas · Local:\s*Todos · Tipo de conta:\s*Todos · Situação:\s*Pagas e a pagar/);
+  for (const piece of ['Resumo por tipo de conta', 'Por secretaria', 'Tipos de conta', 'Mês a mês', 'A pagar e vencidas', 'Detalhe: secretaria › prédio › tipo de conta', 'TOTAL GERAL', 'EDUCAÇÃO', 'SAÚDE', 'R$ 1.234.567,89', 'PRAÇA SEM CONTA'])
     assert.ok(txt.includes(piece), 'faltou na tela: ' + piece);
   assert.ok(!txt.includes('999,00'), 'conta do ano anterior fica de fora');
   assert.deepEqual(await page.$$eval('.cmp-det-nome b', b => b.map(x => x.textContent)), ['EDUCAÇÃO', 'SAÚDE']);
@@ -59,15 +60,33 @@ const conta = (id, local, mes, ano, tipo, valor, pago, venc) => row({id, ativida
   assert.ok(nomeW >= 150, 'nome do prédio espremido: ' + nomeW);
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.cmp'))), []);
   await page.screenshot({path: os.tmpdir() + `/cmp-${W}.png`, fullPage: true});
-  // filtros: ano anterior e situação
-  await page.locator('.cmp-chip', {hasText: String(ANT)}).click();
-  await page.waitForFunction(a => document.querySelector('.cmp')?.textContent.includes(`Relatório completo · ${a}`), ANT);
+  // filtros do topo (iguais em todas as abas): ano anterior, situação, mês, secretaria e grupo de unidades
+  assert.equal(await page.inputValue('#cc-filtro-ano'), String(ANO), 'ano atual por padrão');
+  assert.ok(await page.isVisible('.ccn-pdf-top'), 'PDF no topo');
+  await page.selectOption('#cc-filtro-ano', String(ANT));
+  await page.waitForFunction(a => document.querySelector('.cmp')?.textContent.includes(`Relatório completo · Ano ${a}`), ANT);
   assert.ok((await page.textContent('.cmp')).includes('999,00'));
-  await page.locator('.cmp-chip', {hasText: String(ANO)}).click();
-  await page.locator('.cmp-chip', {hasText: 'Só vencidas'}).click();
+  await page.selectOption('#cc-filtro-ano', String(ANO));
+  await page.waitForFunction(a => document.querySelector('.cmp')?.textContent.includes(`Relatório completo · Ano ${a}`), ANO);
+  await page.selectOption('#cc-filtro-pago', 'vencida');
   await page.waitForFunction(() => /Situação:\s*Só as vencidas/.test(document.querySelector('.cmp-aplicados')?.textContent || ''));
   assert.equal(await page.locator('.cmp-det').count(), 1);
-  await page.locator('.cmp-chip', {hasText: 'Pagas e a pagar'}).click();
+  await page.selectOption('#cc-filtro-pago', '');
+  await page.selectOption('#cc-filtro-mes', '1');
+  await page.waitForFunction(() => /Mês:\s*Janeiro/.test(document.querySelector('.cmp-aplicados')?.textContent || ''));
+  assert.ok(!(await page.textContent('.cmp')).includes('549,38'), 'fevereiro fica de fora com o mês de janeiro');
+  await page.selectOption('#cc-filtro-mes', '');
+  // grupo de unidades: escolher "USF" mostra todas as USF, cada uma separada com seus tipos de conta
+  const grupos = await page.$$eval('#cc-filtro-local optgroup:first-child option', o => o.map(x => x.value + '|' + x.textContent));
+  assert.ok(grupos.some(g => g.startsWith('f:USF|')), 'grupo das USF no filtro: ' + grupos.join(' ; '));
+  await page.selectOption('#cc-filtro-local', 'f:USF');
+  await page.waitForFunction(() => /Local:\s*USF \(todas as 2 unidades\)/.test(document.querySelector('.cmp-aplicados')?.textContent || ''));
+  const usf = await page.textContent('.cmp');
+  assert.match(usf, /USF: as 2 unidades, cada uma separada/);
+  assert.ok(usf.includes('USF HENRIQUE DIAS') && usf.includes('USF MÁRIO MELO') && usf.includes('Internet'), 'cada USF com seus tipos');
+  assert.ok(!usf.includes('PRESIDENTE VARGAS'), 'só as USF');
+  await page.click('.ccn-clear');
+  await page.waitForFunction(() => /Local:\s*Todos/.test(document.querySelector('.cmp-aplicados')?.textContent || ''));
   // PDF (o mais importante): timbre, filtros, resumo e detalhe
   if (process.env.LIBS) {
     await page.waitForSelector('.cmp-pdf');
@@ -78,8 +97,8 @@ const conta = (id, local, mes, ano, tipo, valor, pago, venc) => row({id, ativida
     const file = os.tmpdir() + '/cmp-' + W + '.pdf'; fs.writeFileSync(file, Buffer.from(b64, 'base64'));
     const text = execFileSync('pdftotext', ['-layout', file, '-']).toString();
     assert.equal(name, `RELATORIO-COMPLETO-DE-CONTAS-${ANO}.pdf`);
-    for (const piece of ['PREFEITURA MUNICIPAL DE SERTÂNIA', `RELATÓRIO COMPLETO DE CONTAS · ${ANO}`, 'Filtros aplicados: Ano:', 'Por secretaria', 'Mês a mês', 'A pagar e vencidas', 'Vencida há',
-      'Detalhe por secretaria e prédio', 'SECRETARIA: EDUCAÇÃO', 'CC 22143', '1.234.567,89', 'TOTAL GERAL', 'PRAÇA SEM CONTA', 'Página 1 de'])
+    for (const piece of ['PREFEITURA MUNICIPAL DE SERTÂNIA', `RELATÓRIO COMPLETO DE CONTAS · ANO ${ANO}`, 'Filtros aplicados: Ano:', 'Resumo por tipo de conta', 'Tipos de conta', 'Por secretaria', 'Mês a mês', 'A pagar e vencidas', 'Vencida há',
+      'Detalhe: secretaria', `SECRETARIA: EDUCAÇÃO · ANO ${ANO}`, 'CC 22143', '1.234.567,89', 'TOTAL GERAL', 'PRAÇA SEM CONTA', 'Página 1 de'])
       assert.ok(text.includes(piece), 'faltou no PDF: ' + piece);
   }
   assert.deepEqual(errors.filter(e => !/favicon|net::/.test(e)), []);

@@ -176,15 +176,18 @@
   /* ── 🔎 PROCURAR CONTAS ── */
   W.ccProcurarHtml = function(secId){
     const {cats, locMap, contas} = base(secId), s = estado(secId);
-    const tipoF = valorDe('cc-filtro-tipo'), anoF = valorDe('cc-filtro-ano'), pagoF = valorDe('cc-filtro-pago');
-    const busca = valorDe('cc-busca'), toks = tokens(busca);
+    // filtros de tudo (js/contas-filtros.js): ano, mês, período, secretaria, local/grupo, tipo, situação
+    const F = W.ccFiltros?.ler(secId), fx = W.ccFiltros?.extra(secId);
+    const tipoF = F ? F.tipo : valorDe('cc-filtro-tipo'), anoF = F ? (F.de || F.ate ? '' : F.ano) : valorDe('cc-filtro-ano'), pagoF = F ? (F.pago === 'vencida' ? 'pendente' : F.pago) : valorDe('cc-filtro-pago');
+    const busca = F ? F.busca : valorDe('cc-busca'), toks = tokens(busca);
     // situação dos chips: "Vencidas" é um recorte de "A pagar"
-    const sit = s.situacao || (pagoF === 'pago' ? 'pago' : pagoF === 'pendente' ? 'pendente' : '');
+    const sit = s.situacao || (F?.pago === 'vencida' ? 'vencida' : pagoF === 'pago' ? 'pago' : pagoF === 'pendente' ? 'pendente' : '');
     const linhas = [];
     for (const c of contas) {
       const local = locMap.get(c.subitem_id), cat = cats.get(local?.item_id || c.item_id);
       if (anoF && String(c.mes_ano || '').split('/')[1] !== anoF) continue;
       if (s.mes && c.mes_ano !== s.mes) continue;
+      if (fx && !fx.conta(c)) continue;
       if (s.secretaria && secretariaDo(local, cat) !== s.secretaria) continue;
       if (toks.length && !casa(textoBusca(c, local, cat), toks)) continue;
       linhas.push({c, local, cat, sit: situacaoDe(c)});
@@ -203,7 +206,7 @@
     const total = lista.reduce((a, x) => a + (Number(x.c.valor) || 0), 0), pago = lista.filter(x => x.sit === 'pago').reduce((a, x) => a + (Number(x.c.valor) || 0), 0);
     const nVenc = lista.filter(x => x.sit === 'vencida').length;
     // frase da situação (5 segundos para entender)
-    const filtrosTxt = [tipoF, anoF, s.mes && mesExtenso(s.mes), s.secretaria, busca && `“${busca.trim()}”`].filter(Boolean);
+    const filtrosTxt = F ? [W.ccFiltros.aplicadosTxt(secId, F), s.mes && mesExtenso(s.mes), s.secretaria].filter(Boolean) : [tipoF, anoF, s.mes && mesExtenso(s.mes), s.secretaria, busca && `“${busca.trim()}”`].filter(Boolean);
     let titulo, frase;
     if (!contas.length) { titulo = 'Nenhuma conta lançada ainda'; frase = 'Toque em “＋ Lançar conta” para registrar a primeira.'; }
     else if (!lista.length) { titulo = 'Nada encontrado'; frase = 'Tente outra palavra (ex.: só o nome do local) ou toque em “Limpar filtros”.'; }
@@ -356,13 +359,14 @@
     if (sel) sel.value = val === 'pago' ? 'pago' : val ? 'pendente' : '';
     rerender(secId);
   };
-  W.ccProcurarTipo = function(secId, tipo){ const sel = document.getElementById('cc-filtro-tipo'); if (sel) sel.value = tipo; rerender(secId); };
+  W.ccProcurarTipo = function(secId, tipo){ const sel = document.getElementById('cc-filtro-tipo'); if (sel) sel.value = tipo; if (W.ccFiltros) { estado(secId).limite = 60; return W.ccFiltros.set(secId, 'tipo', tipo); } rerender(secId); };
   W.ccProcurarSecretaria = function(secId, v){ estado(secId).secretaria = v; rerender(secId); };
   W.ccProcurarMes = function(secId, v){ estado(secId).mes = v; rerender(secId); };
   W.ccProcurarOrdem = function(secId, v){ estado(secId).ordem = v; rerender(secId); };
   W.ccProcurarMais = function(secId){ estado(secId).limite += 60; const y = W.scrollY; W.renderControleContas(secId); requestAnimationFrame(() => W.scrollTo({top: y, behavior: 'instant'})); };
   W.ccLimparFiltros = function(secId){
     ['cc-busca', 'cc-filtro-tipo', 'cc-filtro-ano', 'cc-filtro-pago'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    W.ccFiltros?.limpar(secId);
     _estado.delete(secId);
     if (typeof W.ccResetPaginaERender === 'function') W.ccResetPaginaERender(secId); else W.renderControleContas(secId);
   };
@@ -371,6 +375,7 @@
     const S = st(), c = S.contas.find(x => x.id === contaId); if (!c) return;
     const local = S.subitems.find(l => l.id === c.subitem_id); if (!local) return;
     ['cc-busca', 'cc-filtro-tipo', 'cc-filtro-ano', 'cc-filtro-pago'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    W.ccFiltros?.limpar(secId);
     const m = String(c.mes_ano || '').match(/^(\d{1,2})\/(\d{4})$/);
     try { _ccNavegacaoPorSecao.set(secId, {setor: local.item_id, local: local.id, tipo: c.tipo || 'Outros', ano: m ? m[2] : 'Sem ano', mes: m ? String(+m[1]) : '0'}); _ccModoPorSecao.set(secId, 'lancamentos'); _ccPaginaPorSecao.set(secId, 1); } catch (err) { /* sem navegação */ }
     W.renderControleContas(secId);

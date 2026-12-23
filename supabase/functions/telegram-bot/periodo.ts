@@ -178,7 +178,7 @@ export type Filtro = {sit?: Situacao; resp?: string; busca?: string; subs?: bool
   /** Fichas dos locais do Controle de Contas (js/fichas-locais.js). */
   fichas?: {sit: string; modo: string; termos: string[]; ids?: string[]; soNumeros?: boolean};
   /** Relatório completo de contas por secretaria e prédio, por ano (js/contas-completo.js). */
-  completo?: {ano?: string; tipo?: string; sit?: string; sec?: string; secBusca?: string; pdf?: boolean}};
+  completo?: {ano?: string; mes?: number; tipo?: string; sit?: string; sec?: string; secBusca?: string; pdf?: boolean}};
 // Palavras que encerram um nome de responsável ou um bairro escrito no meio do pedido.
 const FIM = `(?=\\s+(?:em|de|do|da|dos|das|no|na|nos|nas|pdf|texto|hoje|ontem|ultimos?|ultimas?|este|esse|neste|nesse|mes|ano|desde|tudo|bairro|localidade|rua|responsavel|so|somente|apenas|com|e|pendentes?|concluid[oa]s?|atrasad[oa]s?|vencid[oa]s?|pag[oa]s?|abert[oa]s?|nao|semana|ate|a partir|por|pra|para|${MESES.map(norm).join('|')}|${MES_ABREV.join('|')})\\b|\\s+\\d|$)`;
 const RE_RESP = new RegExp(`\\b(?:do |da |pelo |pela )?responsavel(?: e)?\\s+([a-z0-9 ]+?)${FIM}`);

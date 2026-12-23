@@ -143,10 +143,13 @@ window.renderControleContas = function(secId,opcoes={}){
   if((_ccModoPorSecao.get(secId)||'inicio')==='inicio'&&typeof window.csRender==='function'){window.csRender(secId);return;}
   const modo=_ccModoPorSecao.get(secId)||'resumo';
   const items = [...S.items.filter(i=>i.atividade_id===secId)].sort((a,b)=>(a.order_num||0)-(b.order_num||0));
-  const tipoFiltro = document.getElementById('cc-filtro-tipo')?.value || '';
-  const anoFiltro = document.getElementById('cc-filtro-ano')?.value || '';
-  const pagoFiltro = document.getElementById('cc-filtro-pago')?.value || '';
-  const buscaFiltro = document.getElementById('cc-busca')?.value || '';
+  // filtros de tudo, iguais em todas as abas (js/contas-filtros.js): ano, mês, período, secretaria, local/grupo, tipo, situação
+  const _fx = window.ccFiltros ? window.ccFiltros.extra(secId) : null, _F = _fx?.F;
+  const tipoFiltro = _F ? _F.tipo : (document.getElementById('cc-filtro-tipo')?.value || '');
+  const anoFiltro = _F ? (_F.de || _F.ate ? '' : _F.ano) : (document.getElementById('cc-filtro-ano')?.value || '');
+  const pagoFiltro = _F ? (_F.pago === 'vencida' ? 'pendente' : _F.pago) : (document.getElementById('cc-filtro-pago')?.value || '');
+  const buscaFiltro = _F ? _F.busca : (document.getElementById('cc-busca')?.value || '');
+  const _fxOn = !!_fx?.ativo;
   const buscaTokens = _ccNorm(buscaFiltro).split(/\s+/).filter(Boolean);
 
   // Um unico indice substitui milhares de varreduras completas em S.contas/S.subitems.
@@ -164,14 +167,14 @@ window.renderControleContas = function(secId,opcoes={}){
   });
   // A navegação afeta apenas os detalhes; o resumo geral mantém seus totais.
   const nav={...(_ccNavegacaoPorSecao.get(secId)||{})};
-  const matchesFiltros=c=>(!tipoFiltro||c.tipo===tipoFiltro)&&(!anoFiltro||ccAno(c)===anoFiltro)&&(!pagoFiltro||(pagoFiltro==='pago'?c.pago:!c.pago));
-  const locaisElegiveis=item=>(locaisPorCategoria.get(item.id)||[]).filter(local=>_ccLocalMatchesBusca(item,local,buscaTokens,contasPorLocal.get(local.id)||[]));
+  const matchesFiltros=c=>(!tipoFiltro||c.tipo===tipoFiltro)&&(!anoFiltro||ccAno(c)===anoFiltro)&&(!pagoFiltro||(pagoFiltro==='pago'?c.pago:!c.pago))&&(!_fx||_fx.conta(c));
+  const locaisElegiveis=item=>(locaisPorCategoria.get(item.id)||[]).filter(local=>(!_fx||_fx.local(local))&&_ccLocalMatchesBusca(item,local,buscaTokens,contasPorLocal.get(local.id)||[]));
   const contasPorSetor=new Map(items.map(item=>[item.id,locaisElegiveis(item).flatMap(local=>contasPorLocal.get(local.id)||[]).filter(matchesFiltros)]));
   const contasSetor=item=>contasPorSetor.get(item.id)||[];
-  const setoresNavegaveis=items.filter(item=>contasSetor(item).length||(!tipoFiltro&&!anoFiltro&&!pagoFiltro&&(!buscaTokens.length||locaisElegiveis(item).length)));
+  const setoresNavegaveis=items.filter(item=>contasSetor(item).length||(!tipoFiltro&&!anoFiltro&&!pagoFiltro&&!_fxOn&&(!buscaTokens.length||locaisElegiveis(item).length)));
   if(!setoresNavegaveis.some(i=>i.id===nav.setor))nav.setor=setoresNavegaveis[0]?.id||'';
   const setorAtivo=items.find(i=>i.id===nav.setor);
-  const locaisNavegaveis=(setorAtivo?locaisElegiveis(setorAtivo):[]).filter(local=>!(tipoFiltro||anoFiltro||pagoFiltro)||(contasPorLocal.get(local.id)||[]).some(matchesFiltros)).sort(_ccOrdemLocal);
+  const locaisNavegaveis=(setorAtivo?locaisElegiveis(setorAtivo):[]).filter(local=>!(tipoFiltro||anoFiltro||pagoFiltro||_fxOn)||(contasPorLocal.get(local.id)||[]).some(matchesFiltros)).sort(_ccOrdemLocal);
   if(!locaisNavegaveis.some(local=>local.id===nav.local))nav.local=locaisNavegaveis[0]?.id||'';
   const localAtivo=locaisNavegaveis.find(local=>local.id===nav.local);
   const contasAtivas=(contasPorLocal.get(nav.local)||[]).filter(matchesFiltros);
@@ -223,15 +226,17 @@ window.renderControleContas = function(secId,opcoes={}){
         const db = (b.mes_ano||'').split('/').reverse().join('-');
         return da.localeCompare(db);
       });
+      if(_fx&&!_fx.local(local)) return;
       if(!_ccLocalMatchesBusca(item, local, buscaTokens, lancamentos)) return;
       let locRows = lancamentos.filter(c=>{
+        if(_fx && !_fx.conta(c)) return false;
         if(tipoFiltro && c.tipo !== tipoFiltro) return false;
         if(anoFiltro && !String(c.mes_ano||'').includes('/'+anoFiltro)) return false;
         if(pagoFiltro === 'pago' && !c.pago) return false;
         if(pagoFiltro === 'pendente' && c.pago) return false;
         return true;
       });
-      if(!locRows.length && (tipoFiltro || anoFiltro || pagoFiltro)) return '';
+      if(!locRows.length && (tipoFiltro || anoFiltro || pagoFiltro || _fxOn)) return '';
       const detailRows=locRows.filter(c=>item.id===nav.setor&&local.id===nav.local&&(c.tipo||'Outros')===nav.tipo&&ccAno(c)===nav.ano&&numeroMes(c)===nav.mes);
       const localSelecionado=item.id===nav.setor&&local.id===nav.local;
       const ordemLocal = localSelecionado?quantidadeLocaisEncontrados++:-1;
@@ -337,7 +342,7 @@ window.renderControleContas = function(secId,opcoes={}){
     const catMeta = Object.entries(catEf).filter(([k,v])=>String(v==null?'':v).trim()).map(([k,v])=>`<span class="cc-badge" style="font-size:11px">${esc(k)}: ${esc(v)}</span>`).join(' ');
     const catPend = catTotal - catPago;
     if(catQtd > 0) resumoCats.push({ nome: item.description || 'Categoria', qtd: catQtd, qPago: catQPago, qPendente: catQPendente, total: catTotal, pago: catPago, pendente: catPend });
-    const mostrarCategoriaVazia = item.id===nav.setor && !locais.length && paginaSolicitada===1 && !buscaTokens.length && !tipoFiltro && !anoFiltro && !pagoFiltro;
+    const mostrarCategoriaVazia = item.id===nav.setor && !locais.length && paginaSolicitada===1 && !buscaTokens.length && !tipoFiltro && !anoFiltro && !pagoFiltro && !_fxOn;
     if(!locaisHtml && !mostrarCategoriaVazia) return '';
     return `<div class="ccn-catblock">
       <div class="ccn-catblock-head">
@@ -376,7 +381,7 @@ window.renderControleContas = function(secId,opcoes={}){
   const hoje = new Date(); hoje.setHours(0,0,0,0);
   const fmtBR = d => { const [y,m,dd] = d.split('-'); return `${dd}/${m}/${y}`; };
   const pendComData = contasSecao
-    .filter(c => !c.pago && c.data_vencimento)
+    .filter(c => !c.pago && c.data_vencimento && (!tipoFiltro || c.tipo === tipoFiltro) && (!_fx || _fx.conta(c)))
     .map(c => {
       const dt = new Date(c.data_vencimento+'T00:00:00');
       const dias = Math.round((dt-hoje)/86400000);
@@ -437,7 +442,7 @@ window.renderControleContas = function(secId,opcoes={}){
     requestAnimationFrame(()=>window.refreshStickyTableScroll?.());
     return;
   }
-  const _ccTemFiltro=!!(tipoFiltro||anoFiltro||pagoFiltro||String(buscaFiltro||'').trim()||window.ccProcurarTemFiltro?.(secId));
+  const _ccTemFiltro=window.ccFiltros?(window.ccFiltros.temFiltro(secId)||!!window.ccProcurarTemFiltro?.(secId)):!!(tipoFiltro||anoFiltro||pagoFiltro||String(buscaFiltro||'').trim()||window.ccProcurarTemFiltro?.(secId));
   setC(`<div class="ccn-top">
     <div class="ccn-title">
       ${sec.cover_url?`<img src="${esc(sec.cover_url)}" alt="" class="ccn-cover">`:''}
@@ -449,18 +454,21 @@ window.renderControleContas = function(secId,opcoes={}){
       <button type="button" class="gcb-item" onclick="openSecModal('${secId}')">✏️ Editar este controle<small>nome, descrição e campos</small></button>
       <button type="button" class="gcb-item" onclick="ccOpenColunasModal('${secId}')">🧱 Colunas da tabela<small>o que aparece em cada conta</small></button></div></div></details>`:''}
   </div>
-  <div class="cc-filtros-fixas ccn-filterbar">
+  <div class="cc-filtros-fixas ccn-filterbar" id="cc-filtros-bar" data-sec="${esc(secId)}">
     <input id="cc-busca" type="search" value="${esc(buscaFiltro)}" placeholder="🔍 Procurar: local, conta contrato, nº da fatura, valor, mês (dez 2026)…" oninput="ccBuscaInput('${secId}')" onkeydown="if(event.key==='Enter'&&window.ccProcurarHtml&&_ccModoPorSecao.get('${secId}')!=='procurar'){event.preventDefault();ccSetModo('${secId}','procurar');}" class="cc-busca-input" aria-label="Procurar no controle de contas">
     ${window.ccLancar?`<button type="button" class="btn-action primary ccf-new-top" onclick="ccLancar({secId:'${secId}'})" title="Registrar uma conta nova (ou várias de uma vez)">＋ Lançar conta</button>`:''}
-    <div class="cc-filtros">
+    ${`<button type="button" class="btn-action ccn-pdf ccn-pdf-top" onclick="ccPdfDaAba('${secId}','${modo}')" title="Gera o PDF da aba aberta agora">${CC_PDF_ABA[modo]||'📄 PDF'}${_ccTemFiltro&&(modo==='resumo'||modo==='lancamentos'||modo==='procurar')?' (filtrado)':''}</button>`}
+${window.ccFiltros?`    <div class="cc-filtros cc-filtros-tudo">${window.ccFiltros.campos(secId)}</div>
+  </div>
+`:`    <div class="cc-filtros">
       <select id="cc-filtro-tipo" aria-label="Tipo de conta" onchange="ccResetPaginaERender('${secId}')"><option value="">⚡ Todos os tipos</option>${tipoOptions}</select>
       <select id="cc-filtro-ano" aria-label="Ano" onchange="ccResetPaginaERender('${secId}')"><option value="">📅 Todos os anos</option>${anoOptions}</select>
       <select id="cc-filtro-pago" aria-label="Situação" onchange="ccResetPaginaERender('${secId}')"><option value="">● Pagas e pendentes</option><option value="pago" ${pagoFiltro==='pago'?'selected':''}>✅ Só pagas</option><option value="pendente" ${pagoFiltro==='pendente'?'selected':''}>⏳ Só pendentes</option></select>
       ${_ccTemFiltro?`<button class="btn-action ccn-clear" onclick="if(window.ccLimparFiltros){ccLimparFiltros('${secId}');return;}document.getElementById('cc-busca').value='';document.getElementById('cc-filtro-tipo').value='';document.getElementById('cc-filtro-ano').value='';document.getElementById('cc-filtro-pago').value='';ccResetPaginaERender('${secId}')">✕ Limpar filtros</button>`:''}
-      <button class="btn-action ccn-pdf" onclick="ccPdfDaAba('${secId}','${modo}')" title="Gera o PDF da aba aberta agora">${CC_PDF_ABA[modo]||'📄 PDF'}${_ccTemFiltro&&(modo==='resumo'||modo==='lancamentos'||modo==='procurar')?' (filtrado)':''}</button>
+
     </div>
   </div>
-  <nav class="cc-workspace-tabs" aria-label="Áreas do controle de contas">
+`}  <nav class="cc-workspace-tabs" aria-label="Áreas do controle de contas">
     ${window.csRender?`<button class="cc-workspace-tab cc-tab-inicio" onclick="ccSetModo('${secId}','inicio')">🏠 Início simples</button>`:''}
     <button class="cc-workspace-tab ${modo==='resumo'?'active':''}" onclick="ccSetModo('${secId}','resumo')">📊 Visão geral</button>
     ${window.ccProcurarHtml?`<button class="cc-workspace-tab ${modo==='procurar'?'active':''}" onclick="ccSetModo('${secId}','procurar')">🔎 Procurar contas</button>`:''}
@@ -658,7 +666,7 @@ function _ccOverviewHtml(secId, d){
   const pct=d.totalGeral?(d.totalPago>=d.totalGeral?100:Math.min(99.9,Math.round(d.totalPago/d.totalGeral*1000)/10)):0;
   const pctTxt=(Math.round(pct*10)/10).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
   const filtros=[d.tipoFiltro,d.anoFiltro,d.pagoFiltro==='pago'?'pagas':d.pagoFiltro==='pendente'?'pendentes':'',d.buscaFiltro&&`“${d.buscaFiltro}”`].filter(Boolean);
-  const escopo=filtros.length?`Mostrando: ${filtros.map(esc).join(' · ')}`:'Todas as contas lançadas';
+  const escopo=window.ccFiltros?`Filtros aplicados: ${esc(window.ccFiltros.aplicadosTxt(secId))}`:filtros.length?`Mostrando: ${filtros.map(esc).join(' · ')}`:'Todas as contas lançadas';
   const nVenc=d.vencidas.length, nProx=d.proximas.length, nVig=d.vigItens.length;
   let mood='calm', titulo, frase;
   if(!d.qtdTotal){ titulo='Vamos começar?'; frase='Ainda não há contas lançadas aqui. Toque em “＋ Lançar conta” para registrar a primeira.'; mood='calm'; }
@@ -676,12 +684,13 @@ function _ccOverviewHtml(secId, d){
     ${go('fichas','🗃️','Fichas dos locais','Uma tabelinha por prédio: Celpe, Compesa e todo o cadastro')}
   </div>`;
   const kpi=(cls,icon,label,full,short,sub)=>`<div class="ccn-kpi ${cls}" title="${esc(label)}: ${esc(full)}"><span class="ccn-kpi-ico" aria-hidden="true">${icon}</span><div class="ccn-kpi-body"><span class="ccn-kpi-lbl">${label}</span><b class="ccn-kpi-val" data-full="${esc(full)}">${esc(short)}</b>${sub?`<small>${sub}</small>`:''}</div></div>`;
-  const kpis=`<div class="ccn-kpis">
-    ${kpi('is-total','💰','Total em contas',_ccMoney(d.totalGeral),_ccMoney(d.totalGeral),`${d.qtdTotal.toLocaleString('pt-BR')} conta(s)`)}
-    ${kpi('is-paid','✅','Pago',_ccMoney(d.totalPago),_ccMoney(d.totalPago),`${d.qtdPago.toLocaleString('pt-BR')} conta(s) · ${pctTxt}`)}
-    ${kpi(d.totalPendente?'is-pend':'is-zero','⏳','Pendente',_ccMoney(d.totalPendente),_ccMoney(d.totalPendente),d.qtdPendente?`${d.qtdPendente.toLocaleString('pt-BR')} conta(s)`:'nada pendente 🎉')}
-    ${kpi(nVenc?'is-late':'is-zero','⏰','Vencidas',_ccMoney(d.totVencido),nVenc?_ccMoney(d.totVencido):'Nenhuma',nVenc?`${nVenc} conta(s) em atraso`:'continue assim')}
-  </div>`;
+  // resumo por TIPO DE CONTA (pedido do Ricardo, 23/12/2026: nada de fichas soltas no topo; tudo com o tipo da conta)
+  const _tiposR=Object.entries(d.tipoMap).sort((a,b)=>b[1].total-a[1].total);
+  const kpis=d.qtdTotal?`<section class="ccn-card ccn-resumo-tipos"><header class="ccn-head"><h3>🧾 Resumo por tipo de conta</h3><small>${esc(escopo)}</small></header>
+    <div class="cc-table-wrap ccn-table-wrap"><table class="cc-table ccn-table ccn-rt"><thead><tr><th>Tipo de conta</th><th class="n">Contas</th><th class="n">Pagas</th><th class="m">Total</th><th class="m">Pago</th><th class="m">A pagar</th><th class="n">% pago</th></tr></thead>
+    <tbody>${_tiposR.map(([t,v])=>{const pe=v.total-v.pago;return `<tr><td><b>${esc(t)}</b></td><td class="n">${v.qtd.toLocaleString('pt-BR')}</td><td class="n">${v.qPago.toLocaleString('pt-BR')}</td><td class="m"><b>${_ccMoney(v.total)}</b></td><td class="m ok">${_ccMoney(v.pago)}</td>${pe>0.004?`<td class="m bad">${_ccMoney(pe)}</td>`:'<td class="ccn-zero">—</td>'}<td class="n">${v.total?Math.round(v.pago/v.total*100):0}%</td></tr>`;}).join('')}</tbody>
+    <tfoot><tr><td>TOTAL</td><td class="n">${d.qtdTotal.toLocaleString('pt-BR')}</td><td class="n">${d.qtdPago.toLocaleString('pt-BR')}</td><td class="m">${_ccMoney(d.totalGeral)}</td><td class="m">${_ccMoney(d.totalPago)}</td><td class="m">${d.totalPendente?_ccMoney(d.totalPendente):'—'}</td><td class="n">${pctTxt}</td></tr></tfoot></table></div>
+    ${nVenc?`<p class="ccn-rt-venc">⏰ <b>${nVenc} conta(s) vencida(s)</b> · ${_ccMoney(d.totVencido)} em atraso</p>`:''}</section>`:'';
   const maxCat=Math.max(1,...d.resumoCats.map(c=>c.total));
   const cats=d.resumoCats.length?`<section class="ccn-card"><header class="ccn-head"><h3>🗂️ Onde está o dinheiro</h3><small>Por categoria · toque para ver os lançamentos</small></header>
     <div class="ccn-cats">${[...d.resumoCats].sort((a,b)=>b.total-a.total).map(c=>{const p=c.total?Math.round(c.pago/c.total*100):0,share=Math.round(c.total/maxCat*100);return `<button type="button" class="ccn-cat" onclick="ccFiltrarCategoria('${secId}',${JSON.stringify(String(c.nome)).replace(/"/g,'&quot;')})" title="${esc(c.nome)}: ${_ccMoney(c.total)} (${p}% pago)">
@@ -708,7 +717,6 @@ function _ccOverviewHtml(secId, d){
     ${kpis}
     ${doors}
     ${cats}
-    ${tiposHtml}
     ${det}
   </div>`;
 }
@@ -1048,10 +1056,11 @@ window.ccSaveRenovacao = async function(subitemId){
 };
 
 function _ccFiltrosTela(secId){
-  const tipo = document.getElementById('cc-filtro-tipo')?.value || '';
-  const ano = document.getElementById('cc-filtro-ano')?.value || '';
-  const pago = document.getElementById('cc-filtro-pago')?.value || '';
-  const busca = document.getElementById('cc-busca')?.value || '';
+  const F = window.ccFiltros?.ler(secId);
+  const tipo = F ? F.tipo : (document.getElementById('cc-filtro-tipo')?.value || '');
+  const ano = F ? (F.de || F.ate ? '' : F.ano) : (document.getElementById('cc-filtro-ano')?.value || '');
+  const pago = F ? (F.pago === 'vencida' ? 'pendente' : F.pago) : (document.getElementById('cc-filtro-pago')?.value || '');
+  const busca = F ? F.busca : (document.getElementById('cc-busca')?.value || '');
   const buscaTokens = _ccNorm(busca).split(/\s+/).filter(Boolean);
   return { tipo, ano, pago, busca: busca.trim(), buscaTokens };
 }
@@ -1093,7 +1102,9 @@ window.ccConfirmarPdf = function(){
     tipo: ft.tipo,
     pago: apenasPagas ? 'pago' : ft.pago,
     busca: ft.busca,
-    buscaTokens: ft.buscaTokens
+    buscaTokens: ft.buscaTokens,
+    fx: window.ccFiltros?.extra(_pdfOptsSecId),
+    aplicados: window.ccFiltros ? window.ccFiltros.aplicados(_pdfOptsSecId).map(f => f.rot === 'Ano' ? {...f, val: todos ? 'Todos os anos' : ano} : f).map(f => `${f.rot}: ${f.val}`) : null
   });
 };
 
@@ -1116,6 +1127,7 @@ window.ccGerarPdf = async function(secId, opts){
   if(opts.ano) filtros.push('Ano: '+opts.ano); else filtros.push('Todos os anos');
   if(opts.pago==='pago') filtros.push('Apenas contas pagas');
   if(opts.pago==='pendente') filtros.push('Apenas contas pendentes');
+  if(opts.aplicados) filtros.splice(0, filtros.length, ...opts.aplicados);
   const hojeIso = (()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;})();
   let qtdVencidas=0, totVencido=0;
   let totalGeral=0, totalPago=0, qtdPago=0, qtdTotal=0;
@@ -1127,12 +1139,14 @@ window.ccGerarPdf = async function(secId, opts){
     const locais=[...S.subitems.filter(s=>s.item_id===item.id && s.parent_type!=='subitem')].sort((a,b)=>(a.order_num||0)-(b.order_num||0));
     let catQtd=0, catPago=0, catTotal=0;
     locais.forEach(local=>{
+      if(opts.fx && !opts.fx.local(local)) return;
       if(!_ccLocalMatchesBusca(item, local, opts.buscaTokens)) return;
       let lancs=S.contas.filter(c=>c.subitem_id===local.id).sort((a,b)=>{const da=(a.mes_ano||'').split('/').reverse().join('-');const db=(b.mes_ano||'').split('/').reverse().join('-');return da.localeCompare(db);});
       if(opts.tipo) lancs=lancs.filter(c=>c.tipo===opts.tipo);
       if(opts.ano) lancs=lancs.filter(c=>String(c.mes_ano||'').includes('/'+opts.ano));
       if(opts.pago==='pago') lancs=lancs.filter(c=>c.pago);
       if(opts.pago==='pendente') lancs=lancs.filter(c=>!c.pago);
+      if(opts.fx) lancs=lancs.filter(opts.fx.conta);
       let locQtd=0, locPago=0, locTotal=0;
       lancs.forEach(c=>{
         const v=parseFloat(c.valor)||0;

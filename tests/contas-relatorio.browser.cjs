@@ -41,11 +41,13 @@ const conta = (id, local, mes, valor, pago, obs, extra = {}) => row({id, ativida
   const {page, errors} = await boot(browser, {width: W, seed, tz: 'America/Recife'});
   page.setDefaultTimeout(9000);
   await page.evaluate(() => { window.renderControleContas('ccx'); window.ccSetModo('ccx', 'relatorio'); });
-  await page.waitForFunction(() => document.querySelectorAll('.ccr-sec-head h3').length >= 3);
+  await page.waitForFunction(() => document.querySelectorAll('.ccr-sec-head h3').length >= 2);
   const secs = await page.$$eval('.ccr-sec-head h3', h => h.map(x => x.textContent.replace(/^\S+\s*/, '')));
-  // locais ligados ao cadastro por secretaria; resumos/sem cadastro num bloco 📦 no fim
-  assert.deepEqual(secs, ['EDUCAÇÃO', 'UNIDADES DE SAÚDE', 'CONTAS SEM ESTABELECIMENTO CADASTRADO']);
-  assert.ok((await page.locator('.ccr-sec').nth(2).textContent()).includes('RESUMOS E CONTAS AINDA SEM CADASTRO'));
+  // tudo com secretaria (pedido do Ricardo, 23/12/2026): o resumo sem cadastro fica na secretaria da categoria, marcado
+  assert.deepEqual(secs, ['EDUCAÇÃO', 'UNIDADES DE SAÚDE']);
+  assert.match(await page.locator('.ccr-sec').first().locator('.ccr-sec-head small').textContent(), /SECRETARIA · ANO 2025 · TODOS OS TIPOS DE CONTA/);
+  // no lugar das fichas soltas: resumo por tipo de conta e por secretaria
+  assert.match(await page.textContent('.ccr-resumo'), /Resumo por tipo de conta.*Luz.*Resumo por secretaria.*EDUCAÇÃO.*Luz/s);
   // nome do cadastro vale (CRECHE BARTOLOMEU → CRECHE MUNICIPAL BARTOLOMEU) e o selo 🔗 aparece
   assert.match(await page.textContent('.ccr'), /CRECHE MUNICIPAL BARTOLOMEU/);
   assert.equal(await page.locator('.ccr-sec').first().locator('.ccr-linked').count(), 2);
@@ -53,22 +55,22 @@ const conta = (id, local, mes, valor, pago, obs, extra = {}) => row({id, ativida
   const locals = await edu.locator('.ccr-local-row').allTextContents();
   assert.match(locals.find(t => /VARGAS/.test(t)) || '', /ESCOLA MUNICIPAL PRESIDENTE VARGAS.*Conta contrato: 22143 - ELO 2106.*Relógio: A20N169698/);
   assert.deepEqual(await edu.locator('tbody.ccr-local', {hasText: 'PRESIDENTE VARGAS'}).locator('.ccr-mes').allTextContents(), ['JAN/2025', '↳ FEV/2025', '↳ FEV/2025']);
-  assert.match(await edu.locator('tfoot').textContent(), /TOTAL EDUCAÇÃO\s*R\$\s*4\.997,96.*Pendente R\$\s*100,00/);
+  assert.match(await edu.locator('tfoot').textContent(), /TOTAL EDUCAÇÃO · ANO 2025\s*R\$\s*4\.997,96.*Pendente R\$\s*100,00/);
   assert.match(await edu.locator('.ccr-month-row').textContent(), /FEV\/2025\s*2 contas no mês/);
   assert.match(await edu.locator('.ccr-month-total').textContent(), /Total de FEV\/2025 · 2 contas\s*R\$\s*587,06/);
-  assert.match(await page.locator('.ccr-sec').nth(2).textContent(), /Sem lançamentos no período: POSTO SEM CONTA/);
+  assert.match(await page.locator('.ccr-sec').nth(1).textContent(), /Sem lançamentos no período: POSTO SEM CONTA/);
   // ano padrão = mais recente (2025): conta de 2024 fica de fora
   assert.doesNotMatch(await page.textContent('.ccr'), /ano anterior/);
   // colunas vazias (leitura/consumo) não aparecem
   const th = await edu.locator('thead th').allTextContents();
-  assert.deepEqual(th, ['Mês/Ano', 'Vencimento', 'Pagamento', 'Valor', 'Situação', 'Observações']);
+  assert.deepEqual(th, ['Mês/Ano', 'Tipo', 'Vencimento', 'Pagamento', 'Valor', 'Situação', 'Observações'], 'a coluna do tipo de conta aparece sempre');
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('.ccr'))), []);
   await page.screenshot({path: os.tmpdir() + `/ccr-${W}.png`, fullPage: true});
   // filtro de secretaria
-  await page.selectOption('.ccr-controls label:nth-child(3) select', 'UNIDADES DE SAÚDE');
+  await page.selectOption('#cc-filtro-sec', 'UNIDADES DE SAÚDE');
   await page.waitForFunction(() => document.querySelectorAll('.ccr-sec').length === 1);
-  await page.selectOption('.ccr-controls label:nth-child(3) select', '');
-  await page.waitForFunction(() => document.querySelectorAll('.ccr-sec').length === 3);
+  await page.selectOption('#cc-filtro-sec', '');
+  await page.waitForFunction(() => document.querySelectorAll('.ccr-sec').length === 2);
   // PDF
   if (process.env.LIBS) {
     await page.evaluate(() => { window.__pdf = null; window.jspdf.jsPDF.API.save = function (name) { window.__pdf = {name, b64: this.output('datauristring').split(',')[1]}; }; });
@@ -77,8 +79,8 @@ const conta = (id, local, mes, valor, pago, obs, extra = {}) => row({id, ativida
     const {b64, name} = await page.evaluate(() => window.__pdf);
     const file = os.tmpdir() + '/ccr-' + W + '.pdf'; fs.writeFileSync(file, Buffer.from(b64, 'base64'));
     const text = execFileSync('pdftotext', ['-layout', file, '-']).toString();
-    assert.equal(name, 'RELATORIO-CONTAS-POR-SECRETARIA-LUZ-2025.pdf');
-    for (const piece of ['RELATÓRIO POR SECRETARIA', 'SECRETARIA: EDUCAÇÃO', 'ESCOLA MUNICIPAL PRESIDENTE VARGAS', 'Conta contrato: 22143 - ELO 2106', 'Relógio: A20N169698', 'JAN/2025', 'Diversos - 931075020', 'Total do local', '2 contas no mês', 'Total de FEV/2025 · 2 contas', 'TOTAL EDUCAÇÃO', 'SECRETARIA: UNIDADES DE SAÚDE', 'Página 1 de'])
+    assert.equal(name, 'RELATORIO-CONTAS-POR-SECRETARIA-2025.pdf');
+    for (const piece of ['RELATÓRIO POR SECRETARIA', 'SECRETARIA: EDUCAÇÃO', 'ESCOLA MUNICIPAL PRESIDENTE VARGAS', 'Conta contrato: 22143 - ELO 2106', 'Relógio: A20N169698', 'JAN/2025', 'Diversos - 931075020', 'Total do local', '2 contas no mês', 'Total de FEV/2025 · 2 contas', 'TOTAL EDUCAÇÃO', 'SECRETARIA: UNIDADES DE SAÚDE', 'RESUMO POR TIPO DE CONTA', 'RESUMO POR SECRETARIA', 'LOCAL: ESCOLA MUNICIPAL', 'Tipos: Luz', 'Filtros aplicados: Ano: 2025', 'ANO 2025', 'Página 1 de'])
       assert.ok(text.includes(piece), 'faltou no PDF: ' + piece);
     assert.ok(!text.includes('ano anterior'));
   }

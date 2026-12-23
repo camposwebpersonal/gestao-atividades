@@ -46,7 +46,7 @@ assert.equal(d.mesMaior.mes, 2);
 assert.deepEqual(d.pendentes.map(x => [x.predio, x.sit]), [['ESCOLA MUNICIPAL PRESIDENTE VARGAS', 'vencida'], ['USF HENRIQUE DIAS', 'apagar']], 'vencidas primeiro');
 assert.equal(d.pendentes[0].dias, 316);
 assert.equal(d.top[0].nome, 'ILUMINAÇÃO PÚBLICA');
-assert.match(CC.filtrosTxt(d), /^Ano: 2026 · Secretaria: Todas · Tipo de conta: Todos · Situação: Pagas e a pagar · Posição em 23\/12\/2026$/);
+assert.match(CC.filtrosTxt(d), /^Ano: 2026 · Secretaria: Todas · Local: Todos · Tipo de conta: Todos · Situação: Pagas e a pagar · Posição em 23\/12\/2026$/);
 assert.equal(CC.situacao(d).mood, 'alert');
 // filtros
 d = CC.dados({...base, ano: '2025'}); assert.equal(d.tot.total, 999);
@@ -85,4 +85,20 @@ assert.deepEqual([e.fmt, e.sel.f.completo.ano], ['p', '2025']);
 e = entender('relatório das contas pagas e a pagar de Henrique Dias', G, false, NOW);
 assert.equal(e.sel.f?.completo, undefined, 'lugar dito sem "completo": relatório de contas de sempre');
 assert.equal(frase({completo: {}, resumo: 'X'}), 'X');
+// ── pedido do Ricardo (23/12/2026): mês, intervalo de datas, local e grupos de unidades (ex.: todas as USF) ──
+assert.deepEqual(CC.familias([{id: 1, nome: 'USF NOVA SERTÂNIA'}, {id: 2, nome: 'USF MÁRIO MELO'}, {id: 3, nome: 'POSTO DE SAÚDE DE MODERNA'}, {id: 4, nome: 'POSTO DE SAÚDE DE X'}, {id: 5, nome: 'CAPS'}]).map(g => [g.rot, g.ids.length]),
+  [['POSTO DE SAÚDE', 2], ['USF', 2]], 'grupo = primeira palavra repetida; palavra genérica leva a seguinte junto');
+let dm = CC.dados({...base, mes: 1});
+assert.equal(dm.tot.qtd, 2, 'só janeiro'); assert.ok(dm.filtros.some(f => f.rot === 'Mês' && f.val === 'Janeiro'));
+dm = CC.dados({...base, de: '2026-02-01', ate: '2026-03-31'});
+assert.deepEqual(dm.tot.qtd, 3, 'intervalo pelo vencimento (fev a mar)'); assert.ok(dm.filtros.some(f => f.rot === 'Período' && f.val === '01/02/2026 a 31/03/2026'));
+dm = CC.dados({...base, local: 'l1'});
+assert.deepEqual([dm.tot.qtd, dm.localRot], [3, 'ESCOLA MUNICIPAL PRESIDENTE VARGAS']);
+const subs2 = [...subitems, {id: 'l6', item_id: 'cS', parent_type: 'item', description: 'USF MÁRIO MELO', extra_fields: {'Unidade Vinculada': 'SAÚDE'}}];
+dm = CC.dados({...base, subitems: subs2, local: 'f:USF'});
+assert.equal(dm.grupo.rot, 'USF'); assert.deepEqual(dm.unidades.map(p => [p.nome, p.qtd, p.nomesTipos.join(',')]), [['USF HENRIQUE DIAS', 1, 'Água'], ['USF MÁRIO MELO', 0, '']], 'cada USF separada, com seus tipos');
+assert.ok(dm.filtros.some(f => f.rot === 'Local' && f.val === 'USF (todas as 2 unidades)'));
+assert.deepEqual(CC.dados(base).porTipo.map(x => [x.tipo, x.nPredios]), [['Luz', 2], ['Água', 2], ['Internet', 1]], 'resumo por tipo com o nº de prédios');
+assert.deepEqual(CC.lerPedido('relatório completo das contas de março de 2026', '2026-12-23').mes, 3);
+assert.equal(CC.lerPedido('relatório completo das contas da usf 13 de maio', '2026-12-23').mes, undefined, '"13 de maio" é nome de lugar');
 console.log('contas-completo: ok');

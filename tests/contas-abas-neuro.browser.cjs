@@ -88,9 +88,9 @@ const conta = (id, local, mes, valor, pago, venc) => row({id, atividade_id: 'ccx
 
   // 📑 Relatório e 🏢 Cadastro: situação + fichas
   await page.evaluate(() => window.ccSetModo('ccx', 'relatorio'));
-  await page.waitForSelector('.ccr .ccn-kpi');
+  await page.waitForSelector('.ccr .ccr-resumo');
   assert.match(await txt('.ccr .ccn-hero'), /Relatório por secretaria.*Já foram pagos/);
-  assert.equal(await page.locator('.ccr .ccn-kpi').count(), 4);
+  assert.equal(await page.locator('.ccr .ccr-resumo-col').count(), 2, 'resumo por tipo de conta e por secretaria');
   await sweep('relatorio');
   await page.evaluate(() => window.ccSetModo('ccx', 'cadastro'));
   await page.waitForSelector('.ccr-cadastro .ccn-kpi');

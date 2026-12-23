@@ -735,7 +735,7 @@ function leitePdf(gid, kind, anchor, api) {
 export function gruposCompleto() { return W.contasCompleto ? gruposContas().filter(W.contasCompleto.ehControle) : []; }
 function completoRel(p) {
   const CC = W.contasCompleto, gs = gruposCompleto(), q = p.completo;
-  const o = {secs: gs, gids: gs.map(g => g.id), items: S().items || [], subitems: S().subitems || [], contas: S().contas || [], hoje: hoje(), ano: q.ano, tipo: q.tipo, sit: q.sit, secBusca: q.secBusca};
+  const o = {secs: gs, gids: gs.map(g => g.id), items: S().items || [], subitems: S().subitems || [], contas: S().contas || [], hoje: hoje(), ano: q.ano, mes: q.mes, tipo: q.tipo, sit: q.sit, secBusca: q.secBusca};
   const d = CC.dados(o), s = CC.situacao(d), t = d.tot, falta = t.apagar + t.vencido, pct = t.total ? Math.round(t.pago / t.total * 100) : 0;
   const k = guardar({completo: true, o: {...o, sec: d.sec, secBusca: ''}, gid: gs[0]?.id});
   const outros = d.anos.filter(a => a !== d.ano).slice(0, 3).map(a => `<button type="button" class="ajr-chip ajr-chip--big" data-rel="pergunta" data-q="${esc(`relatório completo das contas de ${a}`)}">📅 ${esc(a)}</button>`).join('');
