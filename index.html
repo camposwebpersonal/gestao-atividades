@@ -38,9 +38,9 @@
 <script src="js/vendor/qrcode.js?v=2b135d3d"></script>
 <script src="js/blocos.js?v=201e8162"></script>
 <script src="js/universo.js?v=222fa522"></script>
-<script src="js/mulher-home.js?v=9047f08c"></script>
-<script src="js/secretaria-mulher.js?v=7a5f48a1"></script>
-<script src="js/mulher-atendimentos.js?v=bf3d74fe"></script>
+<script src="js/mulher-home.js?v=e2598979"></script>
+<script src="js/secretaria-mulher.js?v=31b38959"></script>
+<script src="js/mulher-atendimentos.js?v=fe2c9ea6"></script>
 <script src="js/link-conferencia.js?v=f5d8f1cf"></script>
 <script src="js/contas-pdf-neuro.js?v=2bbae695"></script>
 <script src="js/seguros-pdf.js"></script>
@@ -491,7 +491,7 @@ mark.cc-hl{background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font
 <link rel="stylesheet" href="css/veiculo-mulher.css?v=1715fd48">
 <link rel="stylesheet" href="css/acoes-mulher.css?v=e30df8fa">
 <link rel="stylesheet" href="css/mulher-atendimentos-tela.css?v=025cf045">
-<link rel="stylesheet" href="css/mulher-bairros.css?v=0">
+<link rel="stylesheet" href="css/mulher-bairros.css?v=4845b088">
 <link rel="stylesheet" href="css/bulk-compact.css?v=1f397407">
 <link rel="stylesheet" href="css/image-viewer.css?v=b3b2bf04">
 <link rel="stylesheet" href="css/universo.css?v=81424f98">
@@ -616,11 +616,11 @@ import './js/mail-settings.js?v=cc25a98b';
 import './js/pwned-check.js?v=e0db86b9';
 import './js/whatsapp-avisos.js?v=0d2e59f1';
 import './js/plano-anual.js?v=cd2b5af9';
-import './js/sala-lilas.js?v=c3bfec4c';
-import './js/veiculo-mulher.js?v=5dd8415c';
-import './js/acoes-mulher.js?v=1126cfba';
+import './js/sala-lilas.js?v=e80e64eb';
+import './js/veiculo-mulher.js?v=d5e7ef15';
+import './js/acoes-mulher.js?v=63fd659b';
 import './js/mulher-atendimentos-tela.js?v=42a15ac6';
-import './js/mulher-bairros.js?v=0';
+import './js/mulher-bairros.js?v=92328ee7';
 import './js/telegram-vincular.js?v=b79eb098';
 import {recordSecretary,secretaryIsFixed} from './js/record-context.js';
 import './js/field-labels.js?v=b924ccca';
@@ -1021,7 +1021,7 @@ window.workspaceFromHash=workspaceFromHash;
 // ── PWA SERVICE WORKER ──
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=b8b9fc7f';
+    const swPath=location.pathname.replace(/\/[^\/]*$/,'')+'/sw.js?v=bc7221e4';
     navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(registration=>{
       // Sem internet a atualização falha: tenta de novo em silêncio quando a rede voltar.
       const atualizar=()=>{if(navigator.onLine===false)return;registration.update().catch(e=>console.info('SW: atualização fica para quando a internet voltar.',e?.message||e));};
@@ -5332,9 +5332,9 @@ window.importarContatosExpocose52=async function(){
 </script>
 <script src="js/pdf-guardado.js?v=d9253832" defer></script>
 <script src="js/pdf-viewer.js?v=a1c0bb69" defer></script>
-<script src="js/pepe-telas.js?v=0d42d6b5" defer></script>
-<script src="js/ajuda-robo.js?v=6fabb17b" defer></script>
-<script type="module" src="js/ajuda-relatorio.js?v=3b2e2628"></script>
+<script src="js/pepe-telas.js?v=3912b67d" defer></script>
+<script src="js/ajuda-robo.js?v=fa78a39f" defer></script>
+<script type="module" src="js/ajuda-relatorio.js?v=0ff4723a"></script>
 <script type="module" src="js/pepe-bot.js?v=7c15420b"></script>
 <script src="js/offline-aviso.js?v=55cea2e1" defer></script>
 <script type="module" src="js/image-viewer.js?v=873b491f"></script>
