@@ -224,6 +224,6 @@
     const lista = (S().items || []).filter(i => grupos.has(i.atividade_id) && ef(i)._mulher_id === m.id)
       .sort((a, b) => String(b.start_date || b.created_at || '').localeCompare(String(a.start_date || a.created_at || '')));
     if (!lista.length) return '';
-    return `<section class="mu-sec"><h4>🗣️ Atendimentos <em>${lista.length}</em></h4><ul class="ma-ficha-lista">${lista.map(a => `<li><button type="button" onclick="closeModal();openActivity('${esc(a.atividade_id)}');setTimeout(()=>openItemModal('${esc(a.id)}','${esc(a.atividade_id)}',false,null),80)"><b>${esc(dBR(a.start_date || a.created_at) || 'Sem data')}</b><span>${esc(a.observacao || 'Atendimento registrado')}</span></button></li>`).join('')}</ul></section>`;
+    return `<section class="mu-sec"><h4>🗣️ Atendimentos <em>${lista.length}</em></h4><ul class="ma-ficha-lista">${lista.map(a => `<li><button type="button" onclick="closeModal();openActivity('${esc(a.atividade_id)}');setTimeout(()=>window.maVer?maVer('${esc(a.atividade_id)}','${esc(a.id)}'):openItemModal('${esc(a.id)}','${esc(a.atividade_id)}',false,null),80)"><b>${esc(dBR(a.start_date || a.created_at) || 'Sem data')}</b><span>${esc(a.observacao || 'Atendimento registrado')}</span></button></li>`).join('')}</ul></section>`;
   };
 })();

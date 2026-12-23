@@ -192,7 +192,12 @@
     agua: () => call('renderWaterCollectionPoints'),
     salalilas: () => abrirGrupo(g => !!W.isSalaLilasGroup?.(g)),
     veiculomulher: () => abrirGrupo(g => !!W.isVeiculoMulherGroup?.(g)),
-    veiculomulherPdf: () => !!W.vmAbrir?.({pdf: true})
+    veiculomulherPdf: () => !!W.vmAbrir?.({pdf: true}),
+    mulherAtendimentos: () => abrirGrupo(g => !!W.isMulherAtendGroup?.(g)),
+    mulherAtendPsico: () => !!W.maAbrir?.({tipo: 'psicoterapia'}),
+    mulherAtendJuridica: () => !!W.maAbrir?.({tipo: 'juridica'}),
+    mulherAtendSocial: () => !!W.maAbrir?.({tipo: 'social'}),
+    mulherAtendPdf: () => !!W.maAbrir?.({pdf: true})
   });
   const searchSel = () => (mobile() ? '.global-search-mobile' : '#global-search-wrap');
   const menuSel = () => (mobile() ? '#sidebar-toggle' : '#sidebar-modules');
@@ -398,6 +403,15 @@
         'Cada saída vira um card com a data na frente. Use as abas (Tudo, Visitas, Viagens, Cedência), o <b>📅 Período</b> e a busca; o <b>📄 PDF</b> do topo sai com o timbre e os filtros aplicados.',
         'Aqui no chat ou no Telegram, peça: <i>visitas domiciliares do veículo da mulher</i>, <i>viagens da secmulher de dezembro</i> ou <i>diário de bordo em pdf</i>.'],
       a: [{l: '🚐 Abrir o diário de bordo', go: GO.veiculomulher}, {l: '📄 PDF do diário de bordo', go: GO.veiculomulherPdf}]},
+    {id: 'mulherAtendimentos', cat: 'Telas especiais', ic: '🗣️', t: 'Atendimentos da Secretaria da Mulher: Psicoterapia, Orientação jurídica e Acompanhamento social',
+      k: 'atendimento atendimentos mulher secmulher psicoterapia psicologa psicologo terapia sessao orientacao juridica advogada juridico direitos acompanhamento social assistente bairro bairros distrito distritos anamnese registrar lancar',
+      // Só para quem tem acesso ao grupo ATENDIMENTOS da Secretaria da Mulher (dados das mulheres atendidas).
+      pode: () => !!grupoCom(g => !!W.isMulherAtendGroup?.(g)),
+      p: ['Abra a <b>Secretaria da Mulher</b> e toque em <b>🗣️ ATENDIMENTOS</b>: aparecem três cards grandes, <b>🌱 Psicoterapia</b>, <b>⚖️ Orientação jurídica</b> e <b>🤝 Acompanhamento social</b>, cada um com quantos atendimentos tem.',
+        'Toque no card para ver só os atendimentos dele (toque de novo para ver todos). Para lançar, use <b>＋ Registrar</b> no card: escolha a mulher pela lista (nome, CPF ou data de nascimento; se ela ainda não tem ficha, <b>＋ Cadastrar nova mulher</b> ali mesmo), a data, o <b>bairro ou distrito</b> (obrigatório; vem sozinho da ficha dela) e as anotações. Dá para anexar PDF ou foto.',
+        '<b>📍 Por bairro ou distrito</b> mostra quantos atendimentos houve em cada lugar; toque num bairro para filtrar. Use também o <b>📅 Período</b> e a busca. O <b>📄 PDF</b> do topo sai com o timbre da Prefeitura e os filtros aplicados.',
+        'As fichas próprias de Psicoterapia e de Acompanhamento social entram assim que a equipe mandar os modelos. Aqui no chat ou no Telegram, peça: <i>atendimentos da mulher deste mês</i> ou <i>atendimentos da mulher em pdf</i>.'],
+      a: [{l: '🗣️ Abrir Atendimentos', go: GO.mulherAtendimentos}, {l: '🌱 Psicoterapia', go: GO.mulherAtendPsico}, {l: '⚖️ Orientação jurídica', go: GO.mulherAtendJuridica}, {l: '🤝 Acompanhamento social', go: GO.mulherAtendSocial}, {l: '📄 PDF dos atendimentos', go: GO.mulherAtendPdf}]},
     {id: 'extintores', cat: 'Telas especiais', ic: '🧯', t: 'Controle de Extintores: validade, recarga e relatório',
       k: 'extintor extintores validade recarga vencido vencidos vencer inspecao localizacao abc co2 bombeiro',
       pode: () => modVis('extintores'),

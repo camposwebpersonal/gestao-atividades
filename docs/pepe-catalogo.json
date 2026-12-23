@@ -354,6 +354,11 @@
    "tela:veiculomulher",
    "ajuda:veiculomulher",
    "relatorio"
+  ],
+  "js/mulher-atendimentos-tela.js": [
+   "tela:mulherAtendimentos",
+   "ajuda:mulherAtendimentos",
+   "relatorio"
   ]
  },
  "provas": {
@@ -410,6 +415,11 @@
    "js/contas-relatorio.js::ccCompletoHtml",
    "supabase/functions/telegram-bot/relatorio.ts::montarCompleto",
    "supabase/functions/telegram-bot/site.ts::pdfCompletoDoSite"
+  ],
+  "atendimentos da Secretaria da Mulher (site e Telegram)": [
+   "js/pepe-telas.js::mulherAtendimentos",
+   "js/ajuda-robo.js::mulherAtendimentos",
+   "js/mulher-atendimentos-tela.js::gerarPdfDemanda"
   ],
   "veículo da Secretaria da Mulher (site e Telegram)": [
    "js/pepe-telas.js::veiculomulher",
