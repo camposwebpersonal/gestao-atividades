@@ -88,7 +88,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('#modal-ov .modal-box'))), []);
   await page.screenshot({path: os.tmpdir() + `/anexos-form-${W}.png`, fullPage: true});
   await page.click('.ccf-save');
-  await page.waitForFunction(() => window.__fakeDb.anexo_links.some(l => l.entidade_id === 'k1' && Number(l.pagina) === 3));
+  await page.waitForFunction(() => window.__fakeDb.anexo_links.some(l => l.entidade_id === 'k1' && Number(l.pagina) === 3), null, {timeout: 25000}); // subir o arquivo e ligar pode demorar no GitHub (falhou por tempo em 23/12/2026)
   const up = await page.evaluate(() => window.__fakeUploads);
   assert.equal(up.length, 1);
   assert.equal(up[0].bucket, 'anexos');
@@ -107,7 +107,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   await page.setInputFiles('.cca-pick label:first-child input[type=file]', {name: 'fatura-dezembro.pdf', mimeType: 'application/pdf', buffer: PDF});
   await page.waitForSelector('.cca-pend >> text=fatura-dezembro.pdf');
   await page.click('.ccf-save');
-  await page.waitForFunction(() => { const c = window.S.contas.find(x => x.subitem_id === 'l2' && x.mes_ano === '12/2026'); return c && window.__fakeDb.anexo_links.some(l => l.entidade === 'conta' && l.entidade_id === c.id); });
+  await page.waitForFunction(() => { const c = window.S.contas.find(x => x.subitem_id === 'l2' && x.mes_ano === '12/2026'); return c && window.__fakeDb.anexo_links.some(l => l.entidade === 'conta' && l.entidade_id === c.id); }, null, {timeout: 25000});
   assert.equal(await page.evaluate(() => window.__fakeUploads.length), 2);
   assert.match(await page.evaluate(() => window.__fakeUploads[1].path), /\.pdf$/);
 
