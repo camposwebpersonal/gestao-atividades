@@ -102,6 +102,31 @@ const audit = async (page, sel, nome) => assert.deepEqual(await page.evaluate(s 
     const pdfs = await page.evaluate(() => window.__pdfs);
     assert.equal(pdfs.length, 2); assert.match(pdfs[0].name, /^NOTIFICACAO-BEATRIZ-SOUZA-/); assert.match(pdfs[1].name, /^SALA-LILAS-NOTIFICACOES-/);
   }
+  // excluir: encaminhamento (pela aba) e notificação (pela lista), sempre com confirmação e indo para a lixeira
+  await page.evaluate(() => { window.__confirms = []; window.confirm = m => (window.__confirms.push(m), true); window.closeModal?.(); window.slAba('sl', 'enc'); });
+  await page.waitForSelector('.sl-filtros');
+  assert.equal(await page.locator('.mu-list .sl-row .sl-del').count(), 1, 'cada encaminhamento tem 🗑️ Excluir');
+  await audit(page, '#content', 'encaminhamentos com excluir');
+  await page.click('.mu-list .sl-row .sl-del');
+  await page.waitForFunction(id => !window.S.subitems.some(s => String(s.id) === String(id)), sub.id);
+  assert.match(await page.evaluate(() => window.__confirms.at(-1)), /Excluir o encaminhamento para SECRETARIA DE SAÚDE\?[\s\S]*lixeira/);
+  await page.waitForFunction(id => { const i = window.S.items.find(x => x.id === id); const e = typeof i.extra_fields === 'string' ? JSON.parse(i.extra_fields) : i.extra_fields; return e['Situação da notificação'] === 'Conferida'; }, bid);
+  assert.ok(await page.evaluate(id => (window.__fakeDb.trash_items || []).some(t => t.source_id === id), sub.id), 'encaminhamento foi para a lixeira');
+  await page.evaluate(() => window.slAba('sl', 'not'));
+  await page.waitForSelector('.sl-row[data-id="n1"] .sl-del');
+  assert.equal(await page.locator('.mu-list .sl-row .sl-del').count(), 2, 'cada notificação tem 🗑️ Excluir');
+  await audit(page, '#content', 'notificações com excluir');
+  await page.screenshot({path: os.tmpdir() + `/sala-lilas-excluir-${W}.png`, fullPage: true});
+  await page.click('.sl-row[data-id="n1"] .sl-del');
+  await page.waitForFunction(() => !window.S.items.some(i => i.id === 'n1'));
+  assert.match(await page.evaluate(() => window.__confirms.at(-1)), /Excluir a notificação de ANA MARIA DA SILVA\?/);
+  await page.waitForFunction(() => document.querySelectorAll('.mu-list .sl-row').length === 1);
+  // dentro da ficha também tem o botão
+  await page.evaluate(id => window.slVer('sl', id), bid);
+  await page.waitForSelector('.sl-ver-acoes .sl-btn-del');
+  await audit(page, '#modal-ov', 'ficha com excluir');
+  await page.click('.sl-ver-acoes .sl-btn-del');
+  await page.waitForFunction(id => !window.S.items.some(i => i.id === id), bid);
   assert.deepEqual(errors, []);
   await browser.close();
   console.log(`sala-lilas (${W}): ok`);

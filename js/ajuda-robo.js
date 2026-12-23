@@ -386,6 +386,7 @@
       // Só para quem tem acesso ao grupo SALA LILÁS da Secretaria da Mulher (dados sigilosos).
       pode: () => !!grupoCom(g => !!W.isSalaLilasGroup?.(g)),
       p: ['Abra a <b>Secretaria da Mulher</b> e toque no card <b>🟣 Sala Lilás</b>.', 'Em <b>＋ Nova notificação</b> a ficha (modelo SINAN) vem em 7 passos curtos: notificação, pessoa atendida, residência, violência, provável autor, encaminhamento e quem preencheu. Dá para anexar PDF ou foto da ficha.',
+        'Para apagar, use <b>🗑️ Excluir</b> na linha da notificação, na ficha ou no encaminhamento: o sistema pede confirmação, cancela o aviso de e-mail que ainda não saiu e manda para a lixeira (dá para restaurar).',
         'Na ficha, toque em <b>🔎 Marcar como conferida</b> e em <b>➡️ Encaminhar</b> para mandar a uma secretaria. A aba <b>✉️ E-mails das secretarias</b> guarda para onde vai o aviso: com o envio automático ligado, o e-mail sai em até 1 minuto; se a secretaria ainda não tem e-mail, o aviso espera e sai sozinho quando cadastrar (o e-mail leva só o protocolo, sem dados da pessoa).',
         'No Telegram, peça ao PEPE: <i>sala lilás</i> ou <i>notificações da sala lilás</i>.'],
       a: [{l: '🟣 Abrir a Sala Lilás', go: GO.salalilas}]},
