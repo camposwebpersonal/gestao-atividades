@@ -25,6 +25,8 @@ const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d
 const dBR = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(v || ''); };
 const idade = nasc => { const m = String(nasc || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return null; const h = new Date(), n = new Date(+m[1], +m[2] - 1, +m[3]); let a = h.getFullYear() - n.getFullYear(); if (h < new Date(h.getFullYear(), n.getMonth(), n.getDate())) a--; return a >= 0 && a < 130 ? a : null; };
 const can = g => S().isAdmin || window.userCanGroup?.(g, 'editar');
+// excluir = poder editar a Sala Lilás e ter permissão de excluir lançamentos (vai para a lixeira, dá para restaurar)
+const podeExcluir = g => can(g) && (S().isAdmin || window.userCanDeleteItems?.() !== false);
 const toast = (m, t, ms) => window.toast?.(m, t, ms);
 
 const isSala = g => flag(g, 'sala_lilas');
@@ -99,7 +101,7 @@ const ENC = [
   {k: 'Situação do encaminhamento', t: 'pills', o: ['Aguardando retorno', 'Atendido pela secretaria', 'Sem retorno']},
   {k: 'Observação interna', t: 'textarea', dica: 'Fica só no sistema: não vai no e-mail'},
 ];
-const ENVIO = {registrado: ['🗂️', 'Registrado (envio automático desligado)', 'calm'], pendente: ['⏳', 'Na fila: o e-mail sai sozinho', 'amber'], enviando: ['⏳', 'Enviando', 'amber'], enviado: ['✅', 'E-mail enviado', 'ok'], falhou: ['⚠️', 'E-mail não saiu', 'red'], sem_email: ['⏳', 'Esperando o e-mail da secretaria: sai sozinho quando cadastrar', 'amber']};
+const ENVIO = {registrado: ['🗂️', 'Registrado (envio automático desligado)', 'calm'], pendente: ['⏳', 'Na fila: o e-mail sai sozinho', 'amber'], enviando: ['⏳', 'Enviando', 'amber'], enviado: ['✅', 'E-mail enviado', 'ok'], falhou: ['⚠️', 'E-mail não saiu', 'red'], sem_email: ['⏳', 'Esperando o e-mail da secretaria: sai sozinho quando cadastrar', 'amber'], cancelado: ['🚫', 'Aviso cancelado (encaminhamento excluído)', 'calm']};
 
 // ── peças de formulário (mesmo visual da ficha das mulheres: classes mu-*) ──
 const fid = k => 'sl-' + norm(k).replace(/[^a-z0-9]+/g, '-');
@@ -222,6 +224,7 @@ function linha(gid, g, n) {
       <span class="mu-chips"><em class="sl-sit sl-sit-${norm(sit)}">${SIT_ICO[sit]} ${esc(sit)}</em>${val(n, 'Nº da notificação no SINAN') ? `<em class="c-oc">SINAN ${esc(val(n, 'Nº da notificação no SINAN'))}</em>` : '<em class="c-oc">sem nº SINAN</em>'}${encs.length ? `<em class="c-oc">➡️ ${encs.map(e => esc(val(e, 'Secretaria de destino'))).join(', ')}</em>` : ''}</span>
     </button>
     ${can(g) ? `<button type="button" class="mu-row-add" onclick="slEncaminhar('${gid}','${esc(n.id)}')" title="Encaminhar para uma secretaria">➡️ Encaminhar</button>` : ''}
+    ${podeExcluir(g) ? `<button type="button" class="mu-row-add sl-del" onclick="slExcluir('${gid}','${esc(n.id)}')" title="Excluir esta notificação" aria-label="Excluir a notificação de ${esc(n.description || 'sem nome')}">🗑️ Excluir</button>` : ''}
   </article>`;
 }
 window.slFiltro = (gid, f) => { st[gid].f = st[gid].f === f && f !== 'todas' ? 'todas' : f; desenhar(gid); };
@@ -244,6 +247,7 @@ function telaEncaminhamentos(gid, encs) {
         <span class="mu-chips">${val(e, 'Situação do encaminhamento') ? `<em class="c-oc">${esc(val(e, 'Situação do encaminhamento'))}</em>` : ''}${chipEnvio(e)}</span>
       </button>
       ${can(g) ? `<button type="button" class="mu-row-add" onclick="slEncaminhar('${gid}','${esc(n.id)}','${esc(e.id)}')">✏️ Editar</button>` : ''}
+      ${podeExcluir(g) ? `<button type="button" class="mu-row-add sl-del" onclick="slApagarEnc('${gid}','${esc(n.id)}','${esc(e.id)}',true)" title="Excluir este encaminhamento" aria-label="Excluir o encaminhamento para ${esc(val(e, 'Secretaria de destino') || 'a secretaria')}">🗑️ Excluir</button>` : ''}
     </article>`).join('') || `<p class="mu-empty">${encs.length ? 'Nenhum encaminhamento com esse filtro.' : 'Nenhum encaminhamento ainda. Abra uma notificação e toque em “➡️ Encaminhar”.'}</p>`}</section>`;
 }
 window.slFiltroEnc = (gid, f) => { st[gid].ef = f; desenhar(gid); };
@@ -360,8 +364,9 @@ window.slVer = async function (gid, id) {
       <em class="sl-sit sl-sit-${norm(sit)}">${SIT_ICO[sit]} ${esc(sit)}</em></div>
     <div class="sl-ver-acoes">${ed && proxima ? `<button type="button" class="btn-action primary" onclick="slMarcar('${gid}','${esc(id)}','${proxima}')">🔎 Marcar como conferida</button>` : ''}
       ${ed ? `<button type="button" class="btn-action" onclick="slEncaminhar('${gid}','${esc(id)}')">➡️ Encaminhar</button><button type="button" class="btn-action" onclick="slFicha('${gid}','${esc(id)}')">✏️ Editar</button>` : ''}
-      <button type="button" class="btn-action" onclick="slPdfFicha('${gid}','${esc(id)}')">📄 PDF da ficha</button>${window.anexoSlot?.('item', id) || ''}</div>
-    <section class="sl-sec"><h4>➡️ Encaminhamentos (${encs.length})</h4>${encs.length ? `<ul class="sl-encs">${encs.map(e => `<li><b>${esc(val(e, 'Secretaria de destino'))}</b><small>${[val(e, 'Serviço solicitado'), dBR(val(e, 'Data do encaminhamento') || e.created_at), val(e, 'Situação do encaminhamento')].filter(Boolean).map(esc).join(' · ')}</small>${chipEnvio(e)}${ed ? `<button type="button" class="sl-mini" onclick="slEncaminhar('${gid}','${esc(id)}','${esc(e.id)}')">✏️</button>` : ''}</li>`).join('')}</ul>` : '<p class="sl-vazio">Ainda não foi encaminhada.</p>'}</section>
+      <button type="button" class="btn-action" onclick="slPdfFicha('${gid}','${esc(id)}')">📄 PDF da ficha</button>${window.anexoSlot?.('item', id) || ''}
+      ${podeExcluir(g) ? `<button type="button" class="btn-action sl-btn-del" onclick="slExcluir('${gid}','${esc(id)}')">🗑️ Excluir notificação</button>` : ''}</div>
+    <section class="sl-sec"><h4>➡️ Encaminhamentos (${encs.length})</h4>${encs.length ? `<ul class="sl-encs">${encs.map(e => `<li><b>${esc(val(e, 'Secretaria de destino'))}</b><small>${[val(e, 'Serviço solicitado'), dBR(val(e, 'Data do encaminhamento') || e.created_at), val(e, 'Situação do encaminhamento')].filter(Boolean).map(esc).join(' · ')}</small>${chipEnvio(e)}${ed ? `<button type="button" class="sl-mini" onclick="slEncaminhar('${gid}','${esc(id)}','${esc(e.id)}')" aria-label="Editar encaminhamento">✏️</button>` : ''}${podeExcluir(g) ? `<button type="button" class="sl-mini sl-mini-del" onclick="slApagarEnc('${gid}','${esc(id)}','${esc(e.id)}')" aria-label="Excluir encaminhamento" title="Excluir encaminhamento">🗑️</button>` : ''}</li>`).join('')}</ul>` : '<p class="sl-vazio">Ainda não foi encaminhada.</p>'}</section>
     ${FICHA.map(secao).join('')}
     <div class="mu-foot"><button type="button" class="btn-action" onclick="closeModal()">Fechar</button></div></div>`;
   window.openModal('🟣 Notificação compulsória', 'Secretaria da Mulher · Sala Lilás', html);
@@ -389,7 +394,7 @@ window.slEncaminhar = async function (gid, nid, eid) {
     <label class="mu-f is-full"><span>Secretaria de destino *</span><select id="sl-dest" ${enviado ? 'disabled' : ''}><option value="">— escolha —</option>${opts}</select></label>
     <div class="mu-grid">${ENC.map(c => field(c, v(c))).join('')}</div>
     <p class="sl-aviso">${cache.config?.envio_auto ? '✉️ Ao salvar, a secretaria recebe um e-mail com o protocolo e o serviço solicitado (sem dados da pessoa atendida).' : '🗂️ O envio automático de e-mails está desligado: o encaminhamento fica registrado no sistema.'}</p>
-    <div class="mu-foot">${e && S().isAdmin ? `<button type="button" class="btn-action" onclick="slApagarEnc('${gid}','${esc(nid)}','${esc(e.id)}')">🗑️ Apagar</button>` : ''}<button type="button" class="btn-action" onclick="slVer('${gid}','${esc(nid)}')">Cancelar</button><button type="button" class="btn-action primary" id="sl-enc-salvar" onclick="slSalvarEnc('${gid}','${esc(nid)}','${esc(eid || '')}')">💾 ${e ? 'Salvar' : 'Encaminhar'}</button></div>
+    <div class="mu-foot">${e && podeExcluir(groupOf(gid)) ? `<button type="button" class="btn-action sl-btn-del" onclick="slApagarEnc('${gid}','${esc(nid)}','${esc(e.id)}')">🗑️ Excluir</button>` : ''}<button type="button" class="btn-action" onclick="slVer('${gid}','${esc(nid)}')">Cancelar</button><button type="button" class="btn-action primary" id="sl-enc-salvar" onclick="slSalvarEnc('${gid}','${esc(nid)}','${esc(eid || '')}')">💾 ${e ? 'Salvar' : 'Encaminhar'}</button></div>
   </form>`;
   window.openModal(e ? '✏️ Editar encaminhamento' : '➡️ Encaminhar para uma secretaria', 'Sala Lilás · Secretaria da Mulher', html);
 };
@@ -420,10 +425,35 @@ window.slSalvarEnc = async function (gid, nid, eid) {
     if (document.querySelector('.sl')) desenhar(gid);
   } catch (err) { btn.disabled = false; toast(window.friendlyDbError?.(err) || err.message, 'error', 7000); }
 };
-window.slApagarEnc = async function (gid, nid, eid) {
-  if (!S().isAdmin || !confirm('Apagar este encaminhamento?')) return;
-  try { await window.deleteDoc?.(window.doc(window.db, 'subitems', eid)); await window.loadData(); window.slVer(gid, nid); }
-  catch (err) { toast(window.friendlyDbError?.(err) || err.message, 'error'); }
+// ════════════ EXCLUIR (vai para a lixeira do sistema: o administrador pode restaurar) ════════════
+// O aviso de e-mail que ainda estava na fila é cancelado no banco (gatilho), para não sair e-mail de algo excluído.
+window.slApagarEnc = async function (gid, nid, eid, daLista) {
+  const g = groupOf(gid), e = (S().subitems || []).find(x => x.id === eid);
+  if (!e || !podeExcluir(g)) { toast('Você não pode excluir este encaminhamento.', 'error'); return; }
+  const env = cache.envios[eid], jaFoi = env?.situacao === 'enviado';
+  if (!confirm(`Excluir o encaminhamento para ${val(e, 'Secretaria de destino') || 'a secretaria'}?\n\n${jaFoi ? 'O e-mail dele já foi enviado.' : 'O aviso por e-mail que ainda não saiu é cancelado.'} Ele vai para a lixeira do sistema e pode ser restaurado.`)) return;
+  try {
+    await window.deleteDoc(window.doc(window.db, 'subitems', eid));
+    const n = (S().items || []).find(i => i.id === nid);
+    if (n && situacao(n) === 'Encaminhada' && !encaminhamentos(n).some(x => x.id !== eid))
+      await window.updateDoc(window.doc(window.db, 'items', nid), {extra_fields: {...ef(n), 'Situação da notificação': 'Conferida'}, updated_at: window.serverTimestamp()});
+    await window.loadData(); await carregarApoio(true);
+    toast('🗑️ Encaminhamento enviado para a lixeira.', 'success');
+    if (daLista) { window.closeModal?.(); desenhar(gid); } else { window.slVer(gid, nid); if (document.querySelector('.sl')) desenhar(gid); }
+  } catch (err) { toast(window.friendlyDbError?.(err) || err.message, 'error', 7000); }
+};
+window.slExcluir = async function (gid, id) {
+  const g = groupOf(gid), n = (S().items || []).find(i => i.id === id);
+  if (!n || !podeExcluir(g)) { toast('Você não pode excluir esta notificação.', 'error'); return; }
+  const encs = encaminhamentos(n);
+  if (!confirm(`Excluir a notificação de ${n.description || 'sem nome'}?\n\n${encs.length ? `Os ${encs.length} encaminhamento(s) dela também saem, e os avisos por e-mail que ainda não saíram são cancelados. ` : ''}Tudo vai para a lixeira do sistema e pode ser restaurado.`)) return;
+  const batchId = crypto.randomUUID?.() || String(Date.now());
+  try {
+    for (const e of encs) await window.deleteDoc(window.doc(window.db, 'subitems', e.id), {batchId});
+    await window.deleteDoc(window.doc(window.db, 'items', id), {batchId});
+    await window.loadData(); await carregarApoio(true);
+    window.closeModal?.(); toast('🗑️ Notificação enviada para a lixeira.', 'success'); desenhar(gid);
+  } catch (err) { toast(window.friendlyDbError?.(err) || err.message, 'error', 7000); await window.loadData?.(); desenhar(gid); }
 };
 
 // ════════════ PDFs (timbre da Prefeitura; filtros no topo) ════════════

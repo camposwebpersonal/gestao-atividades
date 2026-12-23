@@ -77,3 +77,8 @@
   .sl-sec dl{grid-template-columns:1fr}
   .sl-sec dt{margin-top:4px}
 }
+/* excluir: vermelho claro com texto escuro (fundo claro → texto escuro) */
+.mu-row-add.sl-del,.sl-btn-del{border-color:#fecaca;background:#fff1f2;color:#9f1239}
+.mu-row-add.sl-del:hover,.sl-btn-del:hover{background:#ffe4e6}
+.sl-mini-del{border-color:#fecaca;background:#fff1f2;color:#9f1239;margin-left:4px}
+@media (max-width:640px){.mu-row-add.sl-del{margin-left:0}}
