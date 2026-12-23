@@ -45,6 +45,11 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
   assert.ok(await page.locator('label[data-se="Pessoa com deficiência"]').isVisible());
   await page.click('[data-mk="Tipos de violência"] label:has-text("Psicológica")');
   await page.click('[data-mk="Situação do acompanhamento"] label:has-text("Em acompanhamento")');
+  // 📍 bairro ou distrito é obrigatório: sem ele não salva; "cohab" vira "Vila da COHAB"
+  await page.click('#mu-salvar'); await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(() => window.S.items.some(i => i.description === 'JOANA PEREIRA')), false, 'sem bairro não salva');
+  await page.fill('[data-mk="Bairro / localidade"]', 'cohab'); await page.locator('#mu-nome').focus(); await page.waitForTimeout(200);
+  assert.equal(await page.inputValue('[data-mk="Bairro / localidade"]'), 'Vila da COHAB');
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.querySelector('#modal-ov'))), [], 'contraste formulário');
   await page.click('#mu-salvar');
   await page.waitForFunction(() => window.S.items.some(i => i.description === 'JOANA PEREIRA'));

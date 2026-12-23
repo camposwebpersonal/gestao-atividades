@@ -196,6 +196,13 @@ export async function pdfAcoesDoSite(mod: Rec, JsPDF: any, logo: Logo | null, re
   return gerarNoSite(mod, JsPDF, logo, {}, '', () => mod.gerarAcoesMulherPdf(limpos, opts));
 }
 
+/** Cuidado por bairro da Secretaria da Mulher → o mesmo PDF do site (js/mulher-bairros-pdf.js). Dados já filtrados pelo acesso. */
+export async function pdfBairrosDoSite(mod: Rec, JsPDF: any, logo: Logo | null, lista: Rec[], opts: Rec) {
+  if (typeof mod.gerarMulherBairrosPdf !== 'function') return null;
+  const limpos = lista.map(({rec: _r, ...l}) => l); // só o que o PDF usa: título, tipo, data e bairro
+  return gerarNoSite(mod, JsPDF, logo, {}, '', () => mod.gerarMulherBairrosPdf(limpos, opts));
+}
+
 // ── imagens do relatório institucional (capa do evento, fotos dos itens): o site as baixa no navegador; aqui, pela rede ──
 function medidas(b: Uint8Array): {w: number; h: number} | null {
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) { const v = new DataView(b.buffer, b.byteOffset); return {w: v.getUint32(16), h: v.getUint32(20)}; }

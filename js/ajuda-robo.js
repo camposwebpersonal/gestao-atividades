@@ -195,7 +195,10 @@
     veiculomulherPdf: () => !!W.vmAbrir?.({pdf: true}),
     veiculomulherRoteiro: () => !!W.vmAbrir?.({tipo: 'visita', roteiro: true}),
     acoesmulher: () => abrirGrupo(g => !!W.isAcoesMulherGroup?.(g)),
-    acoesmulherPdf: () => !!W.aeAbrir?.({aba: 'tudo', pdf: true})
+    acoesmulherPdf: () => !!W.aeAbrir?.({aba: 'tudo', pdf: true}),
+    mulherbairros: () => !!W.mbAbrir?.(),
+    mulherbairrosPdf: () => !!W.mbAbrir?.({pdf: true}),
+    mulherbairrosCompletar: () => !!W.mbAbrir?.({completar: true})
   });
   const searchSel = () => (mobile() ? '.global-search-mobile' : '#global-search-wrap');
   const menuSel = () => (mobile() ? '#sidebar-toggle' : '#sidebar-modules');
@@ -410,6 +413,16 @@
         'O próximo evento fica em destaque com a contagem regressiva, <b>🗺️ Ver no mapa</b> e <b>📅 Pôr na minha agenda</b> (o celular salva com lembrete um dia antes). Abaixo, a linha do tempo por mês; os que já passaram ficam em <b>✅ Já aconteceram</b>. As pílulas <b>📍 Por bairro</b> filtram por bairro ou distrito.',
         'O <b>📄 PDF</b> do topo sai com o timbre, os filtros aplicados e uma tabela por bairro. Aqui no chat ou no Telegram, peça: <i>próximos eventos da mulher</i> ou <i>ações e eventos da mulher em pdf</i>.'],
       a: [{l: '🌺 Abrir a agenda de eventos', go: GO.acoesmulher}, {l: '📄 PDF da agenda', go: GO.acoesmulherPdf}]},
+    {id: 'mulherbairros', cat: 'Telas especiais', ic: '📍', t: 'Bairro ou distrito na Secretaria da Mulher e o Cuidado por bairro (relatório por bairro)',
+      k: 'bairro bairros distrito distritos povoado povoados localidade zona rural mulher mulheres secmulher cuidado mapa constelacao ranking completar obrigatorio regiao onde moram',
+      // Só para quem tem acesso a algum espaço da Secretaria da Mulher (os dados são das mulheres atendidas).
+      pode: () => !!grupoCom(g => !!W.mbPedeBairro?.(g)),
+      p: ['Em <b>todo lançamento da Secretaria da Mulher</b> (ficha, ocorrência, atendimento, Sala Lilás, veículo, ações e os demais espaços) o campo <b>📍 Bairro ou distrito</b> é obrigatório. Toque nele e escolha na lista: bairros da cidade, distritos (Albuquerque Né, Algodões, Henrique Dias, Rio da Barra), povoados, zona rural ou outro município. Se não achar, digite o nome e toque em <b>＋ Usar</b>: a grafia fica padronizada sozinha.',
+        'Mora num distrito ou povoado? No campo bairro vai o distrito ou o povoado. A ocorrência e o atendimento já vêm com o bairro da ficha da mulher.',
+        'Na Casa Lilás, o cartão <b>📍 Cuidado por bairro</b> abre o mapa do cuidado: a constelação dos lugares (a cidade no meio, os distritos em volta), o ranking com as cores de cada tipo de lançamento, filtros de período, região e tipo, e a lista de cada bairro. O <b>📄 PDF</b> sai com o timbre e os filtros aplicados no topo.',
+        'Lançamentos antigos sem bairro aparecem em <b>🧩 Completar bairros</b>, com sugestão pelo endereço quando dá para ter certeza: um toque em cada.',
+        'Aqui no chat ou no Telegram, peça: <i>atendimentos da mulher por bairro</i>, <i>mulheres do bairro Centro</i> ou <i>mapa do cuidado em pdf</i>.'],
+      a: [{l: '📍 Abrir o Cuidado por bairro', go: GO.mulherbairros}, {l: '📄 PDF por bairro', go: GO.mulherbairrosPdf}, {l: '🧩 Completar bairros', go: GO.mulherbairrosCompletar}]},
     {id: 'extintores', cat: 'Telas especiais', ic: '🧯', t: 'Controle de Extintores: validade, recarga e relatório',
       k: 'extintor extintores validade recarga vencido vencidos vencer inspecao localizacao abc co2 bombeiro',
       pode: () => modVis('extintores'),

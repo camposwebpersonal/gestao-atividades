@@ -48,6 +48,11 @@ const audit = async (page, sel, nome) => assert.deepEqual(await page.evaluate(s 
   await page.click('[data-mk="Violência sexual"] label:has-text("Estupro")');
   await audit(page, '#modal-ov', 'passo violência');
   await page.screenshot({path: os.tmpdir() + `/sala-lilas-ficha-${W}.png`, fullPage: false});
+  // 📍 bairro ou distrito obrigatório: sem ele não salva e a ficha vai para o passo da residência
+  await page.click('#sl-salvar'); await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(() => window.S.items.some(i => i.description === 'BEATRIZ SOUZA')), false, 'sem bairro não salva');
+  assert.ok(await page.locator('[data-mk="Bairro / localidade"]').isVisible(), 'abre o passo do bairro');
+  await page.fill('[data-mk="Bairro / localidade"]', 'Rio da Barra');
   await page.click('#sl-salvar');
   await page.waitForFunction(() => window.S.items.some(i => i.description === 'BEATRIZ SOUZA'));
   const b = await page.evaluate(() => { const i = window.S.items.find(x => x.description === 'BEATRIZ SOUZA'); const e = typeof i.extra_fields === 'string' ? JSON.parse(i.extra_fields) : i.extra_fields; return e; });

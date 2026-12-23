@@ -14,7 +14,7 @@ import {jsPDF} from 'npm:jspdf@2.5.2';
 import {periodo, ultimosMeses, lerDatas, filtrosLabel, lerFiltros, lerPeriodo, lerFormato, norm, hojeRecife, type Formato, type Filtro} from './periodo.ts';
 import {acesso, contagens, montar, texto, nomeArquivo, frase, isSensivel, entender, escolhidos, ehModulo, SITE, MODULOS, EXTINTORES_ID, type Grupo, type Tipo, type Sel} from './relatorio.ts';
 import {gerarPdf, lerLogo, type Logo} from './pdf.ts';
-import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite, pdfSegurosDoSite, pdfLeiteDoSite, pdfFichasDoSite, pdfCompletoDoSite, pdfVeiculoDoSite, pdfAcoesDoSite, pdfRoteiroDoSite} from './site.ts';
+import {codigoDoSite, pdfDemandasDoSite, pdfContasDoSite, pdfPlanoDoSite, pdfAtividadeDoSite, pdfSegurosDoSite, pdfLeiteDoSite, pdfFichasDoSite, pdfCompletoDoSite, pdfVeiculoDoSite, pdfAcoesDoSite, pdfRoteiroDoSite, pdfBairrosDoSite} from './site.ts';
 import {pedePlano, lerPedidoPlano, acharPlano, textoAnoSemPlano, filtrarPlano, rotuloFiltro, resumo, textoPlano, statusDeCod, STATUS, type PedidoPlano, type StatusPlano, type FormatoPlano} from './plano.ts';
 import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, lerPedidoAnexo, MAX_POR_VEZ, type Tipo as TipoAnexo} from './anexos.ts';
 import {ehPedidoDeLancamento} from './lancar.ts';
@@ -22,6 +22,7 @@ import {FL, interpretar, fichaPeloNome, ehContasDePredios, montarFichas, contasD
 import {perguntaDeTela, textoTela} from './telas.ts';
 import {pedeVeiculo, lerPedidoVeiculo, ehGrupoVeiculo, saidasVeiculo, filtrosVeiculo, textoVeiculo, cbVeiculo, cbAgendaVeiculo, cbRoteiroVeiculo, lerCbVeiculo, textoAgendaVisitas, roteiroVeiculo, filtrosRoteiro, textoRoteiro, type PedidoVeiculo} from './veiculo.ts';
 import {pedeAcoes, lerPedidoAcoes, ehGrupoAcoes, eventosAcoes, filtrosAcoes, textoAcoes, cbAcoes, lerCbAcoes, type PedidoAcoes} from './acoes.ts';
+import {pedeBairrosMulher, lerPedidoBairrosTg, lancamentosDoPedido, filtrosBairros, textoBairros, cbBairros, lerCbBairros, type PedidoBairros} from './bairros.ts';
 import {buscar, textoBusca, textoNaoAchei} from './busca.ts';
 import {ehPedidoGrafico, montarGrafico, legendaGrafico, nomeArquivoGrafico, type Forma} from './grafico.ts';
 import {gerarPdfGrafico} from './grafico-pdf.ts';
@@ -413,6 +414,42 @@ async function enviarPdf(chat: string, bytes: Uint8Array, arquivo: string, capti
 const b64bytes = (b64: string) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
 const cbPlano = (id: string, st: StatusPlano | null, fmt: FormatoPlano, mes: number | null) => `pa:${id}:${st ? STATUS[st].cod : '*'}:${fmt}:${mes || 0}`;
 
+// 📍 Cuidado por bairro da Secretaria da Mulher (Ricardo, 23/12/2026): todos os lançamentos da Mulher separados por bairro
+// ou distrito. Só sai para o login ligado que tem os espaços da Mulher no site (o mesmo acesso do site); o PDF é o do site.
+async function bairrosMulher(chat: string, msgId: number | null, dest: Rec, pedido: PedidoBairros) {
+  if (!dest.user_id) return send(chat, '🔐 O cuidado por bairro da Secretaria da Mulher aparece aqui quando este Telegram está ligado ao seu login do site e esse login tem acesso à Secretaria da Mulher.', {inline_keyboard: [[btn('🔐 Ligar ao meu login do site', 'vinc')]]});
+  const daMulher = (await meus(dest)).filter(g => g.mulher);
+  const {data: ativs} = daMulher.length ? await db.from('atividades').select('id,name,extra_fields,demanda_secretaria_id').in('id', daMulher.map(g => g.id)) : {data: []};
+  const conta = new Map<string, number>(); (ativs || []).forEach(a => conta.set(String(a.demanda_secretaria_id), (conta.get(String(a.demanda_secretaria_id)) || 0) + 1));
+  const sec = [...conta.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+  const grupos = (ativs || []).filter(a => String(a.demanda_secretaria_id) === sec);
+  if (!grupos.length) return send(chat, '🔒 O cuidado por bairro fica na Secretaria da Mulher, e o seu login não tem acesso a esses espaços no site. Peça acesso a quem administra o sistema.', MENU_KB);
+  const ids = grupos.map(g => g.id);
+  const [{data: items}, {data: subitems}] = await Promise.all([
+    db.from('items').select('id,atividade_id,description,extra_fields,start_date,created_at').in('atividade_id', ids).limit(10000),
+    db.from('subitems').select('id,atividade_id,item_id,parent_id,description,extra_fields,start_date,created_at').in('atividade_id', ids).limit(20000),
+  ]);
+  const {lista} = lancamentosDoPedido({grupos, items: items || [], subitems: subitems || []}, sec, pedido);
+  const titulo = cut(`Mulher por bairro · ${filtrosBairros(pedido).join(' · ')}`, 200);
+  const log = (fmt: string, linhas: number, status: string, detalhe: string | null) => db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo, periodo: pedido.per, formato: fmt, linhas, status, detalhe});
+  const kb = {inline_keyboard: [
+    [btn('📄 PDF', cbBairros(pedido.bairro, true, pedido.per)), btn('🗺️ Todos os bairros', cbBairros('', false, pedido.per))],
+    [btn('📅 Este mês', cbBairros(pedido.bairro, false, 'mes')), btn('📅 Este ano', cbBairros(pedido.bairro, false, 'ano')), btn('📅 Todas', cbBairros(pedido.bairro, false, 'tudo'))],
+  ]};
+  if (!pedido.pdf) { await show(chat, msgId, textoBairros(lista, pedido), kb); await log('t', lista.length, 'enviado', null); return; }
+  try {
+    await tg('sendChatAction', {chat_id: chat, action: 'upload_document'});
+    const mod = await codigoDoSite(SITE);
+    const pdf = mod ? await pdfBairrosDoSite(mod, jsPDF, await brasao(), lista, {filtros: filtrosBairros(pedido), detalhe: !!pedido.bairro || lista.length <= 80, nome: pedido.bairro ? 'MULHER-BAIRRO-' + pedido.bairro : 'MULHER-CUIDADO-POR-BAIRRO'}) : null;
+    if (!pdf) { await send(chat, '⚠️ Não consegui montar o PDF agora. Vai em texto, e você pode pedir o PDF de novo daqui a pouco.\n\n' + textoBairros(lista, pedido), kb); await log('p', lista.length, 'erro', 'PDF do site indisponível'); return; }
+    await enviarPdf(chat, pdf.bytes, pdf.nome || 'MULHER-POR-BAIRRO.pdf', `📍 <b>Secretaria da Mulher · cuidado por bairro</b>\n🔎 ${esc(filtrosBairros(pedido).join(' · '))}\n${lista.length} lançamento(s)`, kb);
+    await log('p', lista.length, 'enviado', null);
+  } catch (e) {
+    await send(chat, '⚠️ Não consegui mandar o PDF agora: ' + esc(String((e as Error)?.message || e).slice(0, 160)), kb);
+    await log('p', lista.length, 'erro', String((e as Error)?.message || e).slice(0, 300));
+  }
+}
+
 // 🚐 Diário de bordo do veículo da Secretaria da Mulher (Ricardo, 23/12/2026): visitas domiciliares, viagens e cedência,
 // com km rodados. Só sai para o login ligado que tem o grupo no site (o mesmo acesso do site); o PDF é o do site.
 async function veiculoMulher(chat: string, msgId: number | null, dest: Rec, pedido: PedidoVeiculo) {
@@ -784,6 +821,7 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
     if (d === 'vinc') return destFixo ? send(chat, NO_SITE_LOGADO, MENU_KB) : vincular(chat, dest, st);
     if (d.startsWith('ae:')) { const p = lerCbAcoes(d); if (p) return acoesMulher(chat, p.pdf ? null : msgId, dest, p); return; }
     if (d.startsWith('vm:')) { const p = lerCbVeiculo(d); if (p) return veiculoMulher(chat, p.pdf ? null : msgId, dest, p); return; }
+    if (d.startsWith('mb:')) { const p = lerCbBairros(d); if (p) return bairrosMulher(chat, p.pdf ? null : msgId, dest, p); return; }
     if (d === 'pa') return planoAnual(chat, msgId, dest, '', {status: null, mes: null, atrasados: false, fmt: 't', ano: null});
     if (d.startsWith('pa:')) {
       const [, id, s, f, m] = d.split(':');
@@ -893,6 +931,8 @@ async function aoReceber(update: Rec, destFixo?: Rec) {
   if (!st.await && !esperaLancar && txt && !txt.startsWith('/') && pedeAcoes(txt) && !pedeVeiculo(txt) && !ehPedidoDeLancamento(txt)) return acoesMulher(chat, null, dest, lerPedidoAcoes(txt));
   // "visitas domiciliares do veículo da mulher", "viagens da secmulher em pdf": o diário de bordo do veículo (o mesmo do site).
   if (!st.await && !esperaLancar && txt && !txt.startsWith('/') && pedeVeiculo(txt) && !ehPedidoDeLancamento(txt)) return veiculoMulher(chat, null, dest, lerPedidoVeiculo(txt));
+  // "atendimentos da mulher por bairro", "mulheres do bairro Centro", "mapa do cuidado em pdf": o cuidado por bairro (o mesmo do site).
+  if (!st.await && !esperaLancar && txt && !txt.startsWith('/') && pedeBairrosMulher(txt) && !ehPedidoDeLancamento(txt)) return bairrosMulher(chat, null, dest, lerPedidoBairrosTg(txt));
   // "quero todas as informações cadastradas do mercado público": a ficha do local dito pelo nome (js/fichas-locais.js).
   if (!st.await && !esperaLancar && txt && !txt.startsWith('/') && FL.lerNome(txt) && !pedeAnexo(txt) && await tudoSobre(chat, dest, st, txt)) return;
   if (!st.await && ehPergunta(txt) && !pedeAnexo(txt) && !ehPedidoDeLancamento(txt)) return responderPergunta(chat, dest, st, txt);

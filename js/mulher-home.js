@@ -113,6 +113,7 @@
       <section class="mh-pulso" aria-label="Pulso do cuidado">
         ${[['🤝', em, 'em acompanhamento', 'lilac'], ['🛡️', mp, 'com medida protetiva', 'rose'], ['🕊️', oc30, 'ocorrências em 30 dias', 'sky'], ['📅', semana, 'retornos nesta semana', 'mint']].map(([i, n, l, t]) => `<div class="mh-bolha is-${t}"><span aria-hidden="true">${i}</span><b>${n}</b><small>${l}</small></div>`).join('')}
       </section>
+      ${window.mbCasaLilasCard?.() || ''}
       ${(() => { // medidas protetivas perto de vencer: 45 dias verde · 30 amarelo · 15 vermelho · vencida
         const al = window.mulherMedidaAlerta; if (!al || !cad) return '';
         const lista = mulheres.map(m => ({m, a: al(m)})).filter(x => x.a?.alerta).sort((p, q) => p.a.dias - q.a.dias);
