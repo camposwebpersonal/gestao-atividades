@@ -1,7 +1,7 @@
 // PEPE: diário de bordo do veículo da Secretaria da Mulher (visitas domiciliares, viagens, cedência) pelo Telegram e pelo
 // Pepe do site: entender o pedido, separar as saídas por tipo e período, km rodados e o texto. Os dados são de mentira.
 import assert from 'node:assert/strict';
-import {pedeVeiculo, lerPedidoVeiculo, ehGrupoVeiculo, saidasVeiculo, filtrosVeiculo, textoVeiculo, cbVeiculo, lerCbVeiculo} from '../supabase/functions/telegram-bot/veiculo.ts';
+import {pedeVeiculo, lerPedidoVeiculo, ehGrupoVeiculo, saidasVeiculo, filtrosVeiculo, textoVeiculo, cbVeiculo, lerCbVeiculo, textoAgendaVisitas} from '../supabase/functions/telegram-bot/veiculo.ts';
 import {perguntaDeTela} from '../supabase/functions/telegram-bot/telas.ts';
 import {kmNum, kmRodados, resumoVm, fraseVm, dataVm, tipoVm} from '../js/veiculo-mulher-dados.js';
 import {pedeVeiculo as pedeVeiculoSite} from '../js/bot-periodo.js';
@@ -55,5 +55,17 @@ assert.deepEqual(lerCbVeiculo(cb), {tipo: 'viagem', pdf: true, per: 'r:2026-12-0
 assert.deepEqual(lerCbVeiculo('vm:*:t:tudo'), {tipo: null, pdf: false, per: 'tudo'});
 assert.equal(lerCbVeiculo('vm:x:t:lixo').per, 'tudo');
 
+for (const t of ['quais mulheres têm visita vencida', 'próximas visitas domiciliares', 'visitas atrasadas das mulheres acompanhadas']) { assert.equal(pedeVeiculo(t), true, t); assert.equal(lerPedidoVeiculo(t, NOW).agenda, true, t); }
+assert.equal(pedeVeiculo('próximas visitas da saúde'), false);
+const ag = [
+  {id: 'a1', item_id: 'i1', created_at: '2026-12-01T10:00:00Z', extra_fields: {_vm_tipo: 'visita', 'Data da visita': '2026-12-01', Nome: 'PESSOA A', _mulher_id: 'm1', 'Data da próxima visita': '2026-12-20'}},
+  {id: 'a2', item_id: 'i1', created_at: '2026-12-02T10:00:00Z', extra_fields: {_vm_tipo: 'visita', 'Data da visita': '2026-12-02', Nome: 'PESSOA B', _mulher_id: 'm2', 'Data da próxima visita': '2026-12-26'}},
+  {id: 'a3', item_id: 'i1', created_at: '2026-12-03T10:00:00Z', extra_fields: {_vm_tipo: 'visita', 'Data da visita': '2026-12-03', Nome: 'PESSOA C', _mulher_id: 'm3', 'Data da próxima visita': '2026-12-24'}},
+];
+const tAg = textoAgendaVisitas(ag, '2026-12-23', new Set(['m3']));
+assert.match(tAg, /⚠️ 1 vencida\(s\) · ⏳ 1 em até 5 dias · ✅ 0 em dia/);
+assert.match(tAg, /⚠️ <b>PESSOA A<\/b> · Visita vencida há 3 dias \(era 20\/12\/2026\)\n⏳ <b>PESSOA B<\/b> · Próxima visita em 26\/12\/2026 · faltam 3 dias/);
+assert.doesNotMatch(tAg, /PESSOA C/, 'acompanhamento encerrado sai da agenda');
+assert.deepEqual(lerCbVeiculo('vm:ag'), {tipo: 'visita', per: 'tudo', pdf: false, agenda: true});
 assert.equal(perguntaDeTela('onde fica o diário de bordo do veículo da mulher?')?.id, 'veiculomulher');
 console.log('telegram-veiculo: ok');

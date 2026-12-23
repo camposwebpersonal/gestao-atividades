@@ -20,11 +20,13 @@ const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e ===
       // como no banco: extra_fields do grupo gravado como texto JSON e sem a marca (o nome basta)
       row({id: 'vm', name: 'VEÍCULO SECMULHER', demanda_secretaria_id: 'smu', extra_fields: JSON.stringify({modulo: 'atendimentos', items_view_mode: 'list'})}),
       row({id: 'fro', name: 'VEÍCULO DA MULHER', extra_fields: {modulo: 'frota'}}),
+      row({id: 'vmcad', name: 'MULHERES CADASTRADAS', demanda_secretaria_id: 'smu', extra_fields: {modulo: 'atendimentos', mulher_cadastro: 1}}),
     ],
     items: [
       row({id: 'vmi1', atividade_id: 'vm', description: 'VISITAS DOMICILIARES', order_num: 1004}),
       row({id: 'vmi2', atividade_id: 'vm', description: 'VIAGENS', order_num: 1005}),
       row({id: 'vmi3', atividade_id: 'vm', description: 'CEDÊNCIA', order_num: 1006}),
+      row({id: 'vmw1', atividade_id: 'vmcad', description: 'FICHA FICTÍCIA DE TESTE', extra_fields: {'Bairro / localidade': 'Bairro de Teste', 'Endereço': 'Rua Fictícia, 5', Telefone: '(87) 90000-1111', 'Situação do acompanhamento': 'Em acompanhamento', mulher_token: 'T1'}}),
       row({id: 'vmdoc', atividade_id: 'fro', description: 'DOCUMENTO DO VEÍCULO', extra_fields: {PLACA: 'ABC1D23', MODELO: 'MARCA/MODELO TESTE 1.0', COR: 'BRANCA'}}),
     ],
     subitems: [
@@ -112,6 +114,32 @@ const ef = r => { let e = r?.extra_fields; for (let i = 0; i < 2 && typeof e ===
   await page.dispatchEvent('#vm-nome-do-motorista', 'change');
   assert.equal(await page.inputValue('#vm-cnh-do-motorista'), '00000000000');
   await page.evaluate(() => window.closeModal());
+
+  // visita ligada à ficha da mulher: escolhe pela busca, completa o endereço, pede a próxima visita e aparece na ficha
+  await page.click('.vm-gesto.vm-visita');
+  await page.waitForSelector('.vm-form');
+  await page.fill('#vm-nome', 'ficticia');
+  await page.waitForSelector('#vm-mulher-res button');
+  await page.click('#vm-mulher-res button');
+  assert.equal(await page.inputValue('#vm-endereco'), 'Rua Fictícia, 5');
+  assert.equal(await page.inputValue('#vm-bairro-localidade'), 'Bairro de Teste');
+  assert.match(await txt(page, '#vm-mulher-ligada'), /Ligada à ficha de FICHA FICTÍCIA DE TESTE/);
+  await page.click('#vm-salvar');
+  await page.waitForTimeout(300);
+  assert.ok(!(await page.evaluate(() => window.S.subitems.some(s => s.description === 'FICHA FICTÍCIA DE TESTE'))), 'sem a próxima visita não salva');
+  await page.click('.vm-prox-atalhos button:has-text("+15")');
+  await audit(page, '#modal-ov', 'visita ligada à ficha');
+  await page.click('#vm-salvar');
+  await page.waitForFunction(() => window.S.subitems.some(s => s.description === 'FICHA FICTÍCIA DE TESTE'));
+  const lig = ef(await page.evaluate(() => window.S.subitems.find(s => s.description === 'FICHA FICTÍCIA DE TESTE')));
+  assert.equal(lig._mulher_id, 'vmw1');
+  assert.ok(lig['Data da próxima visita']);
+  await page.waitForSelector('.vm-agenda');
+  assert.match(await txt(page, '.vm-agenda'), /Próximas visitas.*FICHA FICTÍCIA DE TESTE/);
+  const sec = await page.evaluate(() => window.vmVisitasDaFicha('vmcad', window.S.items.find(i => i.id === 'vmw1')));
+  assert.match(sec.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), /Visitas domiciliares 1 .*Próxima visita em .*faltam 15 dias/);
+  const agenda = await page.evaluate(() => window.vmAgendaVisitas('vmcad'));
+  assert.equal(agenda.length, 1); assert.equal(agenda[0].d, 15); assert.equal(agenda[0].o.item_id, 'vmw1');
 
   // modo clássico uma vez; ao abrir de novo, volta o diário de bordo
   await page.evaluate(() => window.vmClassico('vm'));

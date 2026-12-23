@@ -21,6 +21,7 @@ export const TIPOS_VM = {
       {k: 'Quem fez a visita', t: 'multi', o: QUEM_VISITA, full: true, dica: 'Pode marcar mais de uma'},
       {k: 'Observação situacional', t: 'textarea', full: true},
       {k: 'Encaminhamento', t: 'textarea', full: true},
+      {k: 'Data da próxima visita', t: 'proxima', dica: 'Para acompanhar quantos dias faltam'},
       {k: 'Nome do motorista', t: 'motorista'},
       {k: 'KM inicial', t: 'km'}, {k: 'KM final', t: 'km'},
     ]},
@@ -136,4 +137,40 @@ export function porBairroVm(regs) {
   });
   return [...m.values()].map(o => ({...o, km: Math.round(o.km * 10) / 10, bairro: o.chave ? [...o.nomes.entries()].sort((a, b) => b[1] - a[1])[0][0] : SEM_BAIRRO}))
     .sort((a, b) => (!a.chave) - (!b.chave) || b.total - a.total || a.bairro.localeCompare(b.bairro, 'pt-BR'));
+}
+
+// ── acompanhamento das visitas (Ricardo, 23/12/2026): "data da próxima visita… quantos dias falta para visitar essa mesma
+// mulher", no estilo do reabastecimento das pipas: vencida (vermelho), faltam até 5 dias (âmbar), em dia (verde).
+export const ALERTA_VISITA_DIAS = 5;
+export const ESTADOS_VISITA = {
+  vencida: {rotulo: 'Visita vencida', ico: '⚠️'},
+  alerta: {rotulo: `Visita em até ${ALERTA_VISITA_DIAS} dias`, ico: '⏳'},
+  'em-dia': {rotulo: 'Em dia', ico: '✅'},
+  'sem-data': {rotulo: 'Sem próxima visita marcada', ico: '📅'},
+};
+const diaUTC = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null; };
+/** Dias entre hoje (AAAA-MM-DD) e a data: negativo = já passou. */
+export const diasAte = (iso, hoje) => { const a = diaUTC(hoje), b = diaUTC(iso); return a == null || b == null ? null : Math.round((b - a) / 864e5); };
+/** Mulher da visita: a ficha ligada (extra_fields._mulher_id) ou, sem ficha, o nome digitado. */
+export const chaveMulherVm = r => { const id = efVm(r)._mulher_id; return id ? 'id:' + id : 'nome:' + norm(valVm(r, 'Nome')).replace(/\s+/g, ' '); };
+/** Situação da próxima visita de uma pessoa a partir das visitas dela (a mais recente manda). */
+export function situacaoVisita(visitas, hoje) {
+  const ord = [...visitas].sort((a, b) => dataVm(b, 'visita').localeCompare(dataVm(a, 'visita')) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  const ultima = ord[0] || null, prox = ultima ? String(valVm(ultima, 'Data da próxima visita') || '').slice(0, 10) : '';
+  const dias = prox ? diasAte(prox, hoje) : null;
+  const estado = dias == null ? 'sem-data' : dias < 0 ? 'vencida' : dias <= ALERTA_VISITA_DIAS ? 'alerta' : 'em-dia';
+  const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  const texto = dias == null ? (ultima ? 'Sem próxima visita marcada' : 'Nenhuma visita ainda')
+    : dias < 0 ? `Visita vencida há ${plural(-dias, 'dia', 'dias')} (era ${dataBrVm(prox)})`
+      : dias === 0 ? `Visita marcada para hoje (${dataBrVm(prox)})`
+        : `Próxima visita em ${dataBrVm(prox)} · faltam ${plural(dias, 'dia', 'dias')}`;
+  return {ultima, proxima: prox, dias, estado, texto, total: visitas.length};
+}
+/** Agenda das visitas: uma linha por mulher (ficha ou nome), vencidas primeiro e depois as mais próximas. */
+export function agendaVisitasVm(visitas, hoje) {
+  const m = new Map();
+  visitas.forEach(v => { const k = chaveMulherVm(v); m.set(k, [...(m.get(k) || []), v]); });
+  const ordem = {vencida: 0, alerta: 1, 'em-dia': 2, 'sem-data': 3};
+  return [...m.entries()].map(([k, vs]) => { const s = situacaoVisita(vs, hoje); return {chave: k, mulherId: efVm(s.ultima)._mulher_id || '', nome: tituloVm(s.ultima, 'visita'), ...s}; })
+    .sort((a, b) => ordem[a.estado] - ordem[b.estado] || (a.dias ?? 1e9) - (b.dias ?? 1e9) || a.nome.localeCompare(b.nome, 'pt-BR'));
 }

@@ -74,6 +74,8 @@
     const retornos = ocs.map(o => ({o, d: dias(val(o, 'Próximo retorno'))})).filter(x => x.d != null && x.d <= 14 && x.d >= -30)
       // só o retorno mais recente de cada mulher conta (os antigos já foram atendidos)
       .filter(x => !ocs.some(o2 => o2.item_id === x.o.item_id && String(val(o2, 'Data') || '') > String(val(x.o, 'Data') || '')))
+      // próximas visitas domiciliares e as vencidas (diário de bordo do veículo, js/veiculo-mulher.js)
+      .concat(window.vmAgendaVisitas?.(cad.id) || [])
       .sort((a, b) => a.d - b.d);
     const semana = retornos.filter(x => x.d >= 0 && x.d <= 7).length, atrasados = retornos.filter(x => x.d < 0).length;
     const ultimas = [...ocs].sort((a, b) => String(val(b, 'Data') || b.created_at || '').localeCompare(String(val(a, 'Data') || a.created_at || ''))).slice(0, 5);

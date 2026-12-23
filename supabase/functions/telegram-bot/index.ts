@@ -20,7 +20,7 @@ import {listar, filtrar, remessa, enviar, textoEscolha, contagem, pedeAnexo, ler
 import {ehPedidoDeLancamento} from './lancar.ts';
 import {FL, interpretar, fichaPeloNome, ehContasDePredios, montarFichas, contasDosLocais} from './fichas.ts';
 import {perguntaDeTela, textoTela} from './telas.ts';
-import {pedeVeiculo, lerPedidoVeiculo, ehGrupoVeiculo, saidasVeiculo, filtrosVeiculo, textoVeiculo, cbVeiculo, lerCbVeiculo, type PedidoVeiculo} from './veiculo.ts';
+import {pedeVeiculo, lerPedidoVeiculo, ehGrupoVeiculo, saidasVeiculo, filtrosVeiculo, textoVeiculo, cbVeiculo, cbAgendaVeiculo, lerCbVeiculo, textoAgendaVisitas, type PedidoVeiculo} from './veiculo.ts';
 import {pedeAcoes, lerPedidoAcoes, ehGrupoAcoes, eventosAcoes, filtrosAcoes, textoAcoes, cbAcoes, lerCbAcoes, type PedidoAcoes} from './acoes.ts';
 import {buscar, textoBusca, textoNaoAchei} from './busca.ts';
 import {ehPedidoGrafico, montarGrafico, legendaGrafico, nomeArquivoGrafico, type Forma} from './grafico.ts';
@@ -374,7 +374,7 @@ Ou escreva o pedido do seu jeito, por exemplo:
 
 🎯 <b>Plano anual</b>: escreva <i>plano anual</i>, <i>plano da mulher executados</i>, <i>plano de março</i>, <i>plano atrasados</i> ou <i>plano em pdf</i>. Quem vê tudo no site também pode pedir <i>pdf completo do plano</i>.
 
-🚐 <b>Veículo da Secretaria da Mulher</b> (diário de bordo): escreva <i>visitas domiciliares do veículo da mulher</i>, <i>viagens da secmulher de dezembro</i>, <i>cedências do carro da mulher</i> ou <i>diário de bordo em pdf</i>. Só para quem tem acesso à Secretaria da Mulher.
+🚐 <b>Veículo da Secretaria da Mulher</b> (diário de bordo): escreva <i>visitas domiciliares do veículo da mulher</i>, <i>viagens da secmulher de dezembro</i>, <i>cedências do carro da mulher</i>, <i>quais mulheres têm visita vencida</i> ou <i>diário de bordo em pdf</i>. Só para quem tem acesso à Secretaria da Mulher.
 
 🔐 <b>/vincular</b> liga este Telegram ao seu login do site: aí você pede tudo o que vê no site, e só isso.
 <b>/desvincular</b> desfaz a ligação.
@@ -426,11 +426,22 @@ async function veiculoMulher(chat: string, msgId: number | null, dest: Rec, pedi
     db.from('subitems').select('*').eq('atividade_id', grupo.id).limit(5000),
   ]);
   const regs = saidasVeiculo(itens || [], subs || [], pedido);
+  if (pedido.agenda) {
+    // quem já teve o acompanhamento encerrado na ficha (MULHERES CADASTRADAS) sai da agenda
+    const {data: cads} = await db.from('atividades').select('id,extra_fields').in('id', daMulher.map(g => g.id));
+    const cad = (cads || []).find(g => { try { const e = typeof g.extra_fields === 'string' ? JSON.parse(g.extra_fields) : g.extra_fields; return Number(e?.mulher_cadastro) === 1; } catch (_) { return false; } });
+    const {data: fichas} = cad ? await db.from('items').select('id,extra_fields').eq('atividade_id', cad.id).limit(5000) : {data: []};
+    const enc = new Set((fichas || []).filter(f => { try { const e = typeof f.extra_fields === 'string' ? JSON.parse(f.extra_fields) : f.extra_fields; return e?.['Situação do acompanhamento'] === 'Encerrado'; } catch (_) { return false; } }).map(f => String(f.id)));
+    await show(chat, msgId, textoAgendaVisitas(regs, hojeRecife(), enc), {inline_keyboard: [[btn('🏠 Visitas registradas', cbVeiculo('visita', false, 'tudo')), btn('🚐 Diário de bordo', cbVeiculo(null, false, 'tudo'))]]});
+    await db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo: 'Próximas visitas domiciliares', periodo: 'tudo', formato: 't', linhas: regs.length, status: 'enviado', detalhe: null});
+    return;
+  }
   const titulo = cut(`Veículo da Mulher · ${filtrosVeiculo(pedido).join(' · ')}`, 200);
   const log = (fmt: string, linhas: number, status: string, detalhe: string | null) => db.from('telegram_relatorios_log').insert({recipient_id: dest.id, nome: dest.nome, titulo, periodo: pedido.per, formato: fmt, linhas, status, detalhe});
   const kb = {inline_keyboard: [
     [btn('📄 PDF', cbVeiculo(pedido.tipo, true, pedido.per)), btn('🧭 Tudo', cbVeiculo(null, false, pedido.per))],
     [btn('🏠 Visitas', cbVeiculo('visita', false, pedido.per)), btn('🛣️ Viagens', cbVeiculo('viagem', false, pedido.per)), btn('🤝 Cedência', cbVeiculo('cedencia', false, pedido.per))],
+    [btn('⏰ Próximas visitas', cbAgendaVeiculo)],
     [btn('📅 Este mês', cbVeiculo(pedido.tipo, false, 'mes')), btn('📅 Mês passado', cbVeiculo(pedido.tipo, false, 'mesp')), btn('📅 Todas', cbVeiculo(pedido.tipo, false, 'tudo'))],
   ]};
   if (!pedido.pdf) { await show(chat, msgId, textoVeiculo(regs, pedido), kb); await log('t', regs.length, 'enviado', null); return; }
