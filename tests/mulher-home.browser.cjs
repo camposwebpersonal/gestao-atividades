@@ -104,6 +104,9 @@ const txt = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, '
   assert.match(await txt(page, '.nav-trail'), new RegExp(`Visão geral.*SECRETARIA DA MULHER.*Plano anual ${BASE}`));
   assert.deepEqual(await page.evaluate(() => window.__contrastAudit(document.getElementById('content'))), []);
   await page.screenshot({path: os.tmpdir() + `/plano-anual-${W}.png`, fullPage: true});
+  await page.setViewportSize({width: 360, height: 800}); await page.waitForTimeout(250);
+  await page.screenshot({path: os.tmpdir() + '/plano-anual-360.png', fullPage: true});
+  await page.setViewportSize({width: W, height: 900}); await page.waitForTimeout(150);
   await page.click('.nav-trail-back');
   await page.waitForSelector('.mh .pa-card');
   assert.deepEqual(errors.filter(e => !/favicon|net::/.test(e)), []);
