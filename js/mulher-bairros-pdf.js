@@ -4,8 +4,8 @@
 // acesso de quem pediu.
 import {drawCompactHeader, drawSituacao, pdfSafe, safePdf} from './pdf-records.js?v=71d7bd18';
 import {tabelaCompacta} from './pdf-tabela.js?v=a899e466';
-import {TIPOS_LUGAR, ORDEM_TIPOS, agruparB, fraseB} from './mulher-bairros-dados.js?v=c89da15c';
-export * from './mulher-bairros-dados.js?v=c89da15c';
+import {TIPOS_LUGAR, ORDEM_TIPOS, agruparB, fraseB} from './mulher-bairros-dados.js?v=6dd94f04';
+export * from './mulher-bairros-dados.js?v=6dd94f04';
 
 const arquivo = nome => String(nome || 'MULHER-POR-BAIRRO').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toUpperCase();
 const dBR = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
